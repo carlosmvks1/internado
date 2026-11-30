@@ -46,7 +46,8 @@ const MAX_MESSAGE_LENGTH = 4096;
 export class HttpTelegramClient implements TelegramClient {
   constructor(
     private readonly token: string,
-    private readonly fetchFn: typeof fetch = fetch,
+    // Envolver fetch: en Workers, llamarlo como método de otro objeto lanza "Illegal invocation".
+    private readonly fetchFn: typeof fetch = (input, init) => fetch(input, init),
   ) {}
 
   private async call(method: string, body: unknown): Promise<void> {

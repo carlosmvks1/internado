@@ -66,3 +66,14 @@ describe("configuración desde el navegador", () => {
     expect(await r.text()).toContain("Unauthorized");
   });
 });
+
+describe("cliente de Telegram", () => {
+  it("llama a fetch sin depender de `this` (regresión: Illegal invocation en Workers)", async () => {
+    const { HttpTelegramClient } = await import("../src/telegram");
+    vi.stubGlobal("fetch", function (this: unknown) {
+      if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+      return Promise.resolve(new Response('{"ok":true}'));
+    });
+    await expect(new HttpTelegramClient("t").sendMessage(1, "hola")).resolves.toBeUndefined();
+  });
+});
