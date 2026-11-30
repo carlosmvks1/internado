@@ -9,7 +9,7 @@ TIME_ZONE = "America/Tegucigalpa"
 ALLOWED_USER_ID = "0"
 
 # Secretos (no van en este archivo): `npx wrangler secret put <NOMBRE>`
-#   TELEGRAM_BOT_TOKEN, WEBHOOK_SECRET
+#   TELEGRAM_BOT_TOKEN (se carga en el panel: Worker → Settings → Variables and Secrets)
 
 [[d1_databases]]
 binding = "DB"

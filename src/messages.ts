@@ -40,3 +40,11 @@ export const UNSUPPORTED_MEDIA =
 export const EDIT_IGNORED = "⚠️ Esa nota ya fue procesada; la edición no se aplicó.";
 
 export const SAVED_FALLBACK = "✓ guardada";
+
+/** Menú de comandos que muestra Telegram (botón "Menú" en el iPhone). */
+export const BOT_COMMANDS = [
+  { command: "pase", description: "Abrir jornada y anotar" },
+  { command: "bandeja", description: "Notas guardadas sin procesar" },
+  { command: "cerrar", description: "Cerrar jornada (no borra notas)" },
+  { command: "ayuda", description: "Cómo usar Ronda MD" },
+];

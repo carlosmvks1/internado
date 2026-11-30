@@ -71,6 +71,19 @@ export class HttpTelegramClient implements TelegramClient {
     }
   }
 
+  async setWebhook(url: string, secretToken: string): Promise<void> {
+    await this.call("setWebhook", {
+      url,
+      secret_token: secretToken,
+      allowed_updates: ["message", "edited_message"],
+      drop_pending_updates: false,
+    });
+  }
+
+  async setMyCommands(commands: { command: string; description: string }[]): Promise<void> {
+    await this.call("setMyCommands", { commands });
+  }
+
   async react(chatId: number, messageId: number, emoji: string): Promise<void> {
     await this.call("setMessageReaction", {
       chat_id: chatId,

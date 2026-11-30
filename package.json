@@ -9,10 +9,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
-    "dev": "wrangler dev",
     "db:migrate": "wrangler d1 migrations apply ronda-md --remote",
     "deploy": "wrangler deploy",
-    "telegram:setup": "node scripts/setup-telegram.mjs",
     "eval": "vitest run --config vitest.eval.config.ts"
   },
   "repository": {

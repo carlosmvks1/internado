@@ -24,35 +24,19 @@ Garantías de la v0.1: sin duplicados ante reintentos de Telegram, sin confirmac
 aviso explícito si se envía algo que no es texto, ediciones aplicadas a la nota, hora de envío y de recepción por separado,
 usuarios desconocidos ignorados.
 
-## Puesta en marcha (una sola vez)
+## Puesta en marcha (sin computadora)
 
-Requisitos: Node.js 22.13+ y una cuenta gratuita de Cloudflare. Se puede hacer desde cualquier computadora; después no se vuelve a necesitar.
+Todo se hace desde el iPhone; el despliegue lo ejecuta una sesión de Claude Code en la nube.
 
-1. **Crear el bot:** en Telegram, abrir `@BotFather` → `/newbot`. Guardar el token (no compartirlo en chats).
-2. **Instalar y autenticar:**
-   ```bash
-   npm install
-   npx wrangler login
-   ```
-3. **Crear la base de datos** y copiar el `database_id` que imprime en `wrangler.toml`:
-   ```bash
-   npx wrangler d1 create ronda-md
-   npm run db:migrate
-   ```
-4. **Guardar los secretos** (el `WEBHOOK_SECRET` es una cadena aleatoria que inventás, solo letras, números, `_` y `-`):
-   ```bash
-   npx wrangler secret put TELEGRAM_BOT_TOKEN
-   npx wrangler secret put WEBHOOK_SECRET
-   ```
-5. **Desplegar** y anotar la URL `https://ronda-md.<subdominio>.workers.dev`:
-   ```bash
-   npm run deploy
-   ```
-6. **Conectar Telegram** (con las mismas variables):
-   ```bash
-   TELEGRAM_BOT_TOKEN=... WEBHOOK_SECRET=... WORKER_URL=https://ronda-md.<subdominio>.workers.dev npm run telegram:setup
-   ```
-7. **Autorizarte:** mandá `/start` al bot. Responde con tu ID. Ponelo en `ALLOWED_USER_ID` dentro de `wrangler.toml` y volvé a desplegar (`npm run deploy`).
+1. **Bot:** en Telegram, `@BotFather` → `/newbot`. Guardar el token (nunca pegarlo en chats).
+2. **Cloudflare:** crear cuenta gratuita y un token de API (plantilla *Edit Cloudflare Workers* + permisos *D1: Edit* y *Workers AI: Read*).
+3. **Despliegue** (lo hace Claude Code con ese token): `wrangler d1 create ronda-md`, `npm run db:migrate`, `npm run deploy`.
+4. **Secreto del bot:** panel de Cloudflare → *Workers & Pages* → `ronda-md` → *Settings* → *Variables and Secrets* →
+   *Add* → tipo **Secret**, nombre `TELEGRAM_BOT_TOKEN`, valor: el token de BotFather.
+5. **Conectar Telegram:** abrir en Safari `https://ronda-md.<subdominio>.workers.dev/telegram/setup`. Debe decir ✅.
+6. **Autorizarte:** mandar `/start` al bot; responde con tu ID. Ponerlo en `ALLOWED_USER_ID` (`wrangler.toml`) y volver a desplegar.
+
+El secreto del webhook se deriva del token del bot: no hay que crear otro. Si cambiás el token, repetí el paso 5.
 
 ## Desarrollo
 
