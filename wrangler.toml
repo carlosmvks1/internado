@@ -1,0 +1,18 @@
+name = "ronda-md"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[vars]
+TIME_ZONE = "America/Tegucigalpa"
+# Tu ID numérico de Telegram. Dejalo en "0" para el modo configuración:
+# el bot te responde a /start con tu ID y no guarda nada.
+ALLOWED_USER_ID = "0"
+
+# Secretos (no van en este archivo): `npx wrangler secret put <NOMBRE>`
+#   TELEGRAM_BOT_TOKEN, WEBHOOK_SECRET
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ronda-md"
+database_id = "REEMPLAZAR_CON_EL_ID_DE_wrangler_d1_create"
+migrations_dir = "migrations"

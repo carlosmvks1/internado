@@ -1,0 +1,3 @@
+# Copiar a .dev.vars para `npm run dev`. Nunca subir .dev.vars al repositorio.
+TELEGRAM_BOT_TOKEN=
+WEBHOOK_SECRET=
