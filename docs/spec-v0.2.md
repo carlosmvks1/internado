@@ -132,7 +132,7 @@ notas sin interpretar (se muestran con su texto original) y dependencias inváli
 - **Prioridad por reglas** (§7 del plan maestro), no por la IA, para no alterar el prompt evaluado. Corregible siempre.
 - **"Confirmar todo"** excluye propuestas con duda, alerta del validador o corrección automática.
 - **Evaluación**: conjunto de desarrollo (`evals/dev/`) separado del de validación (`evals/holdout/`).
-- **Cuota**: cada `/procesar` de ~20 notas usa ~400 Neurons medidos (la estimación previa de ~5 800 era excesiva) de 10 000 diarios gratuitos: ~25 procesamientos por día. En el plan gratuito, superar
+- **Cuota**: cada `/procesar` de ~20 notas usa ~400 Neurons medidos, en línea con la estimación de §2, de 10 000 diarios gratuitos: ~25 procesamientos por día. En el plan gratuito, superar
   la cuota produce un error (no un cobro); las notas quedan en la bandeja.
 
 ## 11. Hoja de ruta
