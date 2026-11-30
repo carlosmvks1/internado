@@ -124,7 +124,7 @@ notas sin interpretar (se muestran con su texto original) y dependencias inváli
 
 | Versión | Entregable | Estado |
 |---|---|---|
-| v0.1 | Captura silenciosa: Workers, D1, reacciones, bandeja, jornadas | Implementada, sin desplegar |
+| v0.1 | Captura silenciosa: Workers, D1, reacciones, bandeja, jornadas | Desplegada y probada en iPhone (incl. modo avión) |
 | v0.2 | `/procesar`, diccionario, validación y confirmación de tareas | Motor de IA y evals listos; falta interfaz en Telegram |
 | v0.3 | Estados, prioridades explícitas, filtros, entregas | — |
 | v0.4 | Resiliencia: duplicados, reintentos, recuperación, límites de consumo, retención | — |
