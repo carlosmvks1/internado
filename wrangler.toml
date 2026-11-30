@@ -16,3 +16,18 @@ binding = "DB"
 database_name = "ronda-md"
 database_id = "f4f5776e-b439-4cc8-97af-12dc43991e7d"
 migrations_dir = "migrations"
+
+# IA bajo demanda (/procesar). Plan gratuito: 10 000 Neurons/día.
+[ai]
+binding = "AI"
+
+# Cola: la IA tarda ~1 min y Telegram no espera tanto; /procesar encola y el consumidor responde.
+[[queues.producers]]
+queue = "ronda-md-procesar"
+binding = "PROCESS_QUEUE"
+
+[[queues.consumers]]
+queue = "ronda-md-procesar"
+max_batch_size = 1
+max_batch_timeout = 1
+max_retries = 2

@@ -1,11 +1,15 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import type { Database, Statement } from "../src/db";
 
 /** Adaptador de node:sqlite con la forma de D1, para probar el SQL real. */
 export function createTestDb(): Database & { raw: DatabaseSync; failNext: () => void } {
   const raw = new DatabaseSync(":memory:");
-  raw.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
+  raw.exec("PRAGMA foreign_keys = ON"); // como D1
+  const dir = new URL("../migrations/", import.meta.url);
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
+    raw.exec(readFileSync(new URL(f, dir), "utf8"));
+  }
   let fail = false;
 
   const prepare = (sql: string, values: unknown[] = []): Statement => {

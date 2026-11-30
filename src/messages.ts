@@ -10,23 +10,24 @@ export function formatTime(iso: string | Date, timeZone: string): string {
   }).format(d);
 }
 
-export const HELP = `Ronda MD · v0.1 (captura silenciosa)
+export const HELP = `Ronda MD · v0.2
 
-Escribí tus pendientes como mensajes normales. Cada nota guardada recibe 👍; si no ves el 👍, la nota todavía no llegó.
+Durante el pase escribí tus pendientes como mensajes normales. Cada nota guardada recibe 👍; si no ves el 👍, la nota todavía no llegó.
 
 /pase — abrir jornada y empezar a anotar
 /bandeja — ver las notas guardadas sin procesar
+/procesar — convertir las notas en un borrador de tareas (IA)
+/pendientes — lista de trabajo con botones
+/espera — tareas en espera
 /cerrar — cerrar la jornada (las notas no se borran)
 /ayuda — esta ayuda
 
-Próximamente: /procesar, /pendientes, /espera, /entrega.`;
+En el borrador, cada tarea tiene ✓ Confirmar, ✏️ Editar y ✗ Descartar. "Confirmar todo" solo incluye las tareas sin alertas.
+Próximamente: /entrega.`;
 
 export const SAVED_EMOJI = "👍";
 
 export const COMING_SOON: Record<string, string> = {
-  procesar: "v0.2",
-  pendientes: "v0.3",
-  espera: "v0.3",
   entrega: "v0.3",
 };
 
@@ -37,7 +38,8 @@ export function comingSoon(command: string, version: string): string {
 export const UNSUPPORTED_MEDIA =
   "⚠️ Por ahora solo guardo texto. Este mensaje NO quedó registrado; escribilo como texto.";
 
-export const EDIT_IGNORED = "⚠️ Esa nota ya fue procesada; la edición no se aplicó.";
+export const EDIT_IGNORED =
+  "⚠️ Esa nota ya está en un borrador o fue procesada; la edición no se aplicó. Corregí la tarea con ✏️ Editar.";
 
 export const SAVED_FALLBACK = "✓ guardada";
 
@@ -45,6 +47,9 @@ export const SAVED_FALLBACK = "✓ guardada";
 export const BOT_COMMANDS = [
   { command: "pase", description: "Abrir jornada y anotar" },
   { command: "bandeja", description: "Notas guardadas sin procesar" },
+  { command: "procesar", description: "Convertir notas en tareas (IA)" },
+  { command: "pendientes", description: "Lista de trabajo" },
+  { command: "espera", description: "Tareas en espera" },
   { command: "cerrar", description: "Cerrar jornada (no borra notas)" },
   { command: "ayuda", description: "Cómo usar Ronda MD" },
 ];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import ideal from "../evals/cases/pase-01.ideal.json";
-import { pase01 } from "../evals/cases/pase-01";
+import ideal from "../evals/dev/pase-01.ideal.json";
+import { pase01 } from "../evals/dev/pase-01";
 import { grade } from "../evals/grade";
 import { interpretNotes, type AiRunner } from "../src/ai/interpreter";
 import { DRAFT_JSON_SCHEMA, type Draft } from "../src/ai/schema";

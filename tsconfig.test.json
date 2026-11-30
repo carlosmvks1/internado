@@ -1,5 +1,17 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "types": ["node", "@cloudflare/workers-types"], "resolveJsonModule": true },
-  "include": ["src", "test", "evals", "*.config.ts"]
+  "compilerOptions": {
+    "types": [
+      "node",
+      "@cloudflare/workers-types",
+      "vite/client"
+    ],
+    "resolveJsonModule": true
+  },
+  "include": [
+    "src",
+    "test",
+    "evals",
+    "*.config.ts"
+  ]
 }

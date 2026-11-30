@@ -1,58 +1,23 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { handleUpdate, parseCommand, type Deps } from "../src/bot";
-import { Repo } from "../src/db";
-import { splitMessage, type Message, type TelegramClient, type Update } from "../src/telegram";
-import { createTestDb } from "./sqlite-d1";
+import { handleUpdate, parseCommand } from "../src/bot";
+import { splitMessage } from "../src/telegram";
+import { ME, STRANGER, setup } from "./harness";
 
-const ME = 111;
-const STRANGER = 999;
-const TZ = "America/Tegucigalpa"; // UTC-6
-
-class FakeTelegram implements TelegramClient {
-  sent: { chatId: number; text: string; replyTo?: number }[] = [];
-  reactions: { chatId: number; messageId: number; emoji: string }[] = [];
-  failReactions = false;
-  failSends = false;
-  async sendMessage(chatId: number, text: string, replyTo?: number) {
-    if (this.failSends) throw new Error("network");
-    this.sent.push({ chatId, text, replyTo });
-  }
-  async react(chatId: number, messageId: number, emoji: string) {
-    if (this.failReactions) throw new Error("reaction failed");
-    this.reactions.push({ chatId, messageId, emoji });
-  }
-  get lastText() {
-    return this.sent.at(-1)?.text ?? "";
-  }
-}
-
-let db: ReturnType<typeof createTestDb>;
-let tg: FakeTelegram;
-let deps: Deps;
-let nextUpdate = 1;
-let nextMessage = 1;
-// 2027-02-01 07:00 en Honduras = 13:00 UTC
-let clock = new Date("2027-02-01T13:00:00Z");
-
-function msg(text: string | undefined, opts: { from?: number; at?: Date; id?: number } = {}): Message {
-  const from = opts.from ?? ME;
-  return {
-    message_id: opts.id ?? nextMessage++,
-    date: Math.floor((opts.at ?? clock).getTime() / 1000),
-    from: { id: from, is_bot: false, first_name: "x" },
-    chat: { id: from, type: "private" },
-    ...(text !== undefined ? { text } : {}),
-  };
-}
-const send = (m: Message): Promise<void> => handleUpdate({ update_id: nextUpdate++, message: m }, deps);
-const say = (text: string, opts?: Parameters<typeof msg>[1]) => send(msg(text, opts));
+let h: ReturnType<typeof setup>;
+let db: ReturnType<typeof setup>["db"];
+let tg: ReturnType<typeof setup>["tg"];
+let deps: ReturnType<typeof setup>["deps"];
+let msg: ReturnType<typeof setup>["msg"];
+let send: ReturnType<typeof setup>["send"];
+let say: ReturnType<typeof setup>["say"];
+let nextUpdate = 10_000;
 
 beforeEach(() => {
-  db = createTestDb();
-  tg = new FakeTelegram();
-  clock = new Date("2027-02-01T13:00:00Z");
-  deps = { repo: new Repo(db), tg, config: { allowedUserId: ME, timeZone: TZ }, now: () => clock };
+  h = setup();
+  ({ db, tg, deps, msg, send, say } = h);
 });
+let clock: Date;
+const setClock = (d: Date) => ((clock = d), h.setClock(d));
 
 describe("captura silenciosa", () => {
   it("guarda la nota y reacciona con 👍 sin enviar texto", async () => {
@@ -70,7 +35,7 @@ describe("captura silenciosa", () => {
 
   it("registra hora de envío y de recepción por separado (nota tardía sin señal)", async () => {
     const written = new Date("2027-02-01T13:12:00Z");
-    clock = new Date("2027-02-01T13:40:00Z");
+    setClock(new Date("2027-02-01T13:40:00Z"));
     await say("B IC cirugía antes 11", { at: written });
     const [n] = await deps.repo.listInbox(ME);
     expect(n!.sent_at).toBe(written.toISOString());
@@ -136,7 +101,7 @@ describe("captura silenciosa", () => {
     await send(m);
     db.raw.exec("UPDATE notes SET status = 'processed'");
     await handleUpdate({ update_id: nextUpdate++, edited_message: { ...m, text: "otra cosa" } }, deps);
-    expect(tg.lastText).toContain("ya fue procesada");
+    expect(tg.lastText).toContain("ya está en un borrador o fue procesada");
   });
 });
 
@@ -219,9 +184,9 @@ describe("comandos", () => {
 
   it("los comandos no se guardan como notas", async () => {
     await say("/ayuda");
-    await say("/procesar");
+    await say("/entrega");
     expect(await deps.repo.countInbox(ME)).toBe(0);
-    expect(tg.lastText).toContain("v0.2");
+    expect(tg.lastText).toContain("v0.3");
   });
 
   it("comando desconocido sugiere /ayuda", async () => {

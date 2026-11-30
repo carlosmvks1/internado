@@ -120,12 +120,27 @@ Caso de referencia `pase-01`: 20 notas ficticias escritas por el usuario. Pone a
 Además, un validador determinista revisa cada borrador en producción: horas y pacientes que no estén en las notas citadas,
 notas sin interpretar (se muestran con su texto original) y dependencias inválidas.
 
-## 10. Hoja de ruta
+## 10. Decisiones de la v0.2
+
+- **Cola de procesamiento.** La IA tarda ~1 min y Telegram reintenta si el webhook no responde rápido:
+  `/procesar` reserva las notas, encola y responde; el consumidor de la cola interpreta y envía el borrador.
+- **Reserva de notas.** Al empezar se reservan las notas disponibles; las que lleguen después quedan en la bandeja.
+  Si la IA falla o no interpreta una nota, vuelve a la bandeja. Las notas pasan a "procesadas" solo cuando
+  todas las propuestas del borrador fueron confirmadas o descartadas.
+- **Edición por respuesta.** Para cambiar un texto, el bot pide responder a un mensaje concreto. Un mensaje que no
+  responde a ese pedido sigue siendo una nota: nunca se "traga" una anotación del pase.
+- **Prioridad por reglas** (§7 del plan maestro), no por la IA, para no alterar el prompt evaluado. Corregible siempre.
+- **"Confirmar todo"** excluye propuestas con duda, alerta del validador o corrección automática.
+- **Evaluación**: conjunto de desarrollo (`evals/dev/`) separado del de validación (`evals/holdout/`).
+- **Cuota**: cada `/procesar` de ~20 notas usa ~400 Neurons medidos (la estimación previa de ~5 800 era excesiva) de 10 000 diarios gratuitos: ~25 procesamientos por día. En el plan gratuito, superar
+  la cuota produce un error (no un cobro); las notas quedan en la bandeja.
+
+## 11. Hoja de ruta
 
 | Versión | Entregable | Estado |
 |---|---|---|
 | v0.1 | Captura silenciosa: Workers, D1, reacciones, bandeja, jornadas | Desplegada y probada en iPhone (incl. modo avión) |
-| v0.2 | `/procesar`, diccionario, validación y confirmación de tareas | Motor de IA y evals listos; falta interfaz en Telegram |
+| v0.2 | `/procesar`, diccionario, validación y confirmación de tareas, `/pendientes` | Desplegada; pendiente de prueba en iPhone y de validación con casos inéditos |
 | v0.3 | Estados, prioridades explícitas, filtros, entregas | — |
 | v0.4 | Resiliencia: duplicados, reintentos, recuperación, límites de consumo, retención | — |
 | v0.5 | Recordatorios no críticos y notas de voz | — |

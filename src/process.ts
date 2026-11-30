@@ -1,0 +1,220 @@
+/**
+ * /procesar: notas → IA → borrador → decisiones → tareas.
+ *
+ * Garantías:
+ * - Las notas se reservan al empezar; las que lleguen después quedan en la bandeja.
+ * - Si la IA falla, las notas vuelven a la bandeja y nada se marca como procesado.
+ * - Un solo procesamiento activo por chat; reintentos y toques repetidos no duplican.
+ * - Las notas pasan a "procesadas" solo cuando todas las propuestas fueron decididas.
+ */
+import type { Deps } from "./bot";
+import type { DraftItem, NewDraftItem } from "./db";
+import { interpretNotes, DEFAULT_MODEL } from "./ai/interpreter";
+import { DraftParseError } from "./ai/validate";
+import { formatTime } from "./messages";
+import { suggestPriority } from "./priority";
+import { headerKeyboard, headerText, itemKeyboard, itemText, needsReview, sortItems } from "./views";
+
+/** Un procesamiento en cola o interpretando por más de esto se considera colgado. */
+export const STALE_MS = 10 * 60 * 1000;
+
+export async function startProcessing(chatId: number, deps: Deps): Promise<void> {
+  const { repo, tg } = deps;
+  const now = deps.now();
+  let active = await repo.getActiveBatch(chatId);
+
+  if (active && active.status !== "draft" && now.getTime() - Date.parse(active.updated_at) > STALE_MS) {
+    if (await repo.transitionBatch(active.id, ["queued", "interpreting"], "failed", now, "tiempo agotado")) {
+      await repo.releaseNotes(active.id);
+    }
+    active = null;
+  }
+  if (active?.status === "draft") {
+    const pending = (await repo.listItems(active.id)).filter((i) => i.decision === "pending").length;
+    await tg.sendMessage(
+      chatId,
+      `Tenés un borrador abierto con ${pending} tarea(s) por decidir. Te lo reenvío; cuando lo cierres podés procesar las notas nuevas.`,
+    );
+    await sendDraft(active.id, deps, { onlyPending: true });
+    return;
+  }
+  if (active) {
+    await tg.sendMessage(chatId, "⏳ Ya estoy procesando tus notas. Te aviso al terminar.");
+    return;
+  }
+  if (!(await repo.countInbox(chatId))) {
+    await tg.sendMessage(chatId, "📥 No hay notas nuevas para procesar.");
+    return;
+  }
+  const batchId = await repo.createBatch(chatId, now);
+  if (batchId === null) {
+    await tg.sendMessage(chatId, "⏳ Ya estoy procesando tus notas. Te aviso al terminar.");
+    return;
+  }
+  const notes = await repo.claimInbox(chatId, batchId);
+  if (!notes.length) {
+    await repo.transitionBatch(batchId, ["queued"], "failed", now, "sin notas");
+    await tg.sendMessage(chatId, "📥 No hay notas nuevas para procesar.");
+    return;
+  }
+  try {
+    await deps.enqueue(batchId);
+  } catch (err) {
+    await repo.transitionBatch(batchId, ["queued"], "failed", deps.now(), String(err));
+    await repo.releaseNotes(batchId);
+    throw err;
+  }
+  await tg.sendMessage(
+    chatId,
+    `⏳ Procesando ${notes.length} nota(s). Lo que anotes mientras tanto queda para el próximo /procesar.`,
+  );
+}
+
+/** Consumidor de la cola: interpreta las notas reservadas y envía el borrador. */
+export async function runBatch(batchId: number, deps: Deps): Promise<void> {
+  const { repo, tg } = deps;
+  // Transición condicional: una entrega duplicada de la cola no vuelve a procesar.
+  if (!(await repo.transitionBatch(batchId, ["queued"], "interpreting", deps.now()))) return;
+  const batch = (await repo.getBatch(batchId))!;
+  const notes = await repo.notesOfBatch(batchId);
+  const model = deps.model ?? DEFAULT_MODEL;
+
+  try {
+    const promptNotes = notes.map((n, i) => ({ n: i + 1, time: formatTime(n.sent_at, deps.config.timeZone), text: n.text }));
+    const result = await interpretNotes(deps.ai, promptNotes, model);
+    const noteId = (n: number) => notes[n - 1]?.id;
+    const textOf = (ns: number[]) => ns.map((n) => notes[n - 1]?.text ?? "").join("\n");
+
+    const items: NewDraftItem[] = result.draft.tasks.map((t) => ({
+      n: t.n,
+      patient: t.patient,
+      category: t.category,
+      action: t.action,
+      status: t.status,
+      priority: suggestPriority({ ...t, sourceText: textOf(t.source_notes) }),
+      due_time: t.due_time,
+      due_kind: t.due_kind,
+      due_text: t.due_text,
+      depends_on_n: t.depends_on,
+      doubt: t.doubt,
+      alerts: [...new Set(result.issues.filter((i) => i.task === t.n).map((i) => i.text))],
+      noteIds: t.source_notes.map(noteId).filter((id): id is number => id !== undefined),
+    }));
+
+    const uncovered = result.uncoveredNotes.map((n) => notes[n - 1]!).filter(Boolean);
+    const general = result.issues
+      .filter((i) => i.task === undefined && i.code !== "uncovered")
+      .map((i) => i.text);
+    for (const n of uncovered) general.push(`No se interpretó «${n.text}»: volvió a /bandeja.`);
+
+    await repo.insertItems(batchId, items);
+    await repo.releaseNotes(batchId, uncovered.map((n) => n.id));
+    await repo.saveDraftMeta(batchId, {
+      model,
+      alerts: [...new Set(general)],
+      no_action: result.draft.no_action
+        .filter((x) => notes[x.note - 1])
+        .map((x) => ({ noteId: notes[x.note - 1]!.id, text: notes[x.note - 1]!.text, reason: x.reason })),
+    });
+    await repo.transitionBatch(batchId, ["interpreting"], "draft", deps.now());
+  } catch (err) {
+    await failBatch(batch.id, batch.chat_id, err, deps);
+    return;
+  }
+
+  await sendDraft(batchId, deps);
+  await maybeFinish(batchId, deps);
+}
+
+async function failBatch(batchId: number, chatId: number, err: unknown, deps: Deps): Promise<void> {
+  const { repo, tg } = deps;
+  console.error("batch failed", batchId, err);
+  await repo.transitionBatch(batchId, ["queued", "interpreting"], "failed", deps.now(), String(err).slice(0, 500));
+  await repo.releaseNotes(batchId);
+  const reason =
+    err instanceof DraftParseError
+      ? "la IA devolvió una respuesta que no pasó la validación"
+      : "la IA no respondió (puede ser el límite diario gratuito)";
+  await tg.sendMessage(
+    chatId,
+    `❌ No pude procesar: ${reason}.\nTus notas siguen en /bandeja y no se marcó nada como procesado. Probá de nuevo con /procesar.`,
+  );
+}
+
+/** Envía (o reenvía) el encabezado y las propuestas del borrador. */
+export async function sendDraft(batchId: number, deps: Deps, opts: { onlyPending?: boolean } = {}): Promise<void> {
+  const { repo, tg } = deps;
+  const batch = (await repo.getBatch(batchId))!;
+  const items = await repo.listItems(batchId);
+  const headerId = await tg.sendMessage(batch.chat_id, headerText(batch, items), {
+    keyboard: headerKeyboard(batch, items),
+  });
+  await repo.setBatchHeader(batchId, headerId);
+  for (const item of sortItems(items)) {
+    if (opts.onlyPending && item.decision !== "pending") continue;
+    const id = await tg.sendMessage(batch.chat_id, itemText(item), { keyboard: itemKeyboard(item) });
+    await repo.setItemMessage(item.id, id);
+  }
+}
+
+export async function refreshHeader(batchId: number, deps: Deps): Promise<void> {
+  const batch = await deps.repo.getBatch(batchId);
+  if (!batch?.header_message_id) return;
+  const items = await deps.repo.listItems(batchId);
+  await deps.tg
+    .editMessage(batch.chat_id, batch.header_message_id, headerText(batch, items), headerKeyboard(batch, items))
+    .catch((e) => console.warn("header edit failed", e));
+}
+
+/**
+ * Confirma una propuesta. Idempotente y autorreparable: si un intento anterior
+ * marcó la decisión pero no llegó a crear la tarea, este la crea.
+ */
+export async function confirmItem(item: DraftItem, deps: Deps): Promise<"confirmed" | "already" | "discarded"> {
+  if (item.decision === "discarded") return "discarded";
+  const changed = await deps.repo.decideItem(item.id, "confirmed", deps.now());
+  const fresh = (await deps.repo.getItem(item.id))!;
+  if (fresh.decision !== "confirmed") return "discarded";
+  await deps.repo.createTaskFromItem(fresh, deps.now());
+  return changed ? "confirmed" : "already";
+}
+
+export async function confirmAll(batchId: number, deps: Deps): Promise<number> {
+  const items = (await deps.repo.listItems(batchId)).filter((i) => i.decision === "pending" && !needsReview(i));
+  let count = 0;
+  for (const item of items) {
+    if ((await confirmItem(item, deps)) === "confirmed") {
+      count++;
+      if (item.message_id) {
+        const fresh = (await deps.repo.getItem(item.id))!;
+        await deps.tg.editMessage(item.chat_id, item.message_id, itemText(fresh)).catch(() => undefined);
+      }
+    }
+  }
+  return count;
+}
+
+/** Cierra el borrador cuando no quedan propuestas por decidir. */
+export async function maybeFinish(batchId: number, deps: Deps): Promise<void> {
+  const { repo, tg } = deps;
+  if (await repo.countUndecided(batchId)) return refreshHeader(batchId, deps);
+  if (!(await repo.transitionBatch(batchId, ["draft"], "finished", deps.now()))) return;
+  await repo.markBatchNotesProcessed(batchId);
+  await refreshHeader(batchId, deps);
+  const batch = (await repo.getBatch(batchId))!;
+  const items = await repo.listItems(batchId);
+  const confirmed = items.filter((i) => i.decision === "confirmed").length;
+  const discarded = items.filter((i) => i.decision === "discarded").length;
+  const fresh = await repo.countInbox(batch.chat_id);
+  await tg.sendMessage(
+    batch.chat_id,
+    [
+      `✅ Borrador cerrado: ${confirmed} tarea(s) confirmada(s), ${discarded} descartada(s).`,
+      "Las notas originales quedan guardadas y vinculadas a sus tareas.",
+      "Ver lista: /pendientes",
+      fresh ? `📥 Tenés ${fresh} nota(s) nueva(s) en /bandeja.` : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  );
+}

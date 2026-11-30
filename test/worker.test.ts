@@ -3,6 +3,8 @@ import worker, { SETUP_PATH, WEBHOOK_PATH, webhookSecret, type Env } from "../sr
 
 const env: Env = {
   DB: {} as Env["DB"],
+  AI: {} as Env["AI"],
+  PROCESS_QUEUE: {} as Env["PROCESS_QUEUE"],
   TELEGRAM_BOT_TOKEN: "123:abc",
   ALLOWED_USER_ID: "111",
   TIME_ZONE: "America/Tegucigalpa",
@@ -55,7 +57,7 @@ describe("configuración desde el navegador", () => {
     expect(calls[0]!.body).toMatchObject({
       url: `${BASE}${WEBHOOK_PATH}`,
       secret_token: await webhookSecret(env.TELEGRAM_BOT_TOKEN),
-      allowed_updates: ["message", "edited_message"],
+      allowed_updates: ["message", "edited_message", "callback_query"],
     });
   });
 
@@ -72,8 +74,8 @@ describe("cliente de Telegram", () => {
     const { HttpTelegramClient } = await import("../src/telegram");
     vi.stubGlobal("fetch", function (this: unknown) {
       if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
-      return Promise.resolve(new Response('{"ok":true}'));
+      return Promise.resolve(new Response('{"ok":true,"result":{"message_id":7}}'));
     });
-    await expect(new HttpTelegramClient("t").sendMessage(1, "hola")).resolves.toBeUndefined();
+    await expect(new HttpTelegramClient("t").sendMessage(1, "hola")).resolves.toBe(7);
   });
 });

@@ -17,16 +17,41 @@ export interface Message {
   chat: Chat;
   text?: string;
   caption?: string;
+  reply_to_message?: Message;
+}
+export interface CallbackQuery {
+  id: string;
+  from: User;
+  message?: Message;
+  data?: string;
 }
 export interface Update {
   update_id: number;
   message?: Message;
   edited_message?: Message;
+  callback_query?: CallbackQuery;
+}
+
+export interface InlineButton {
+  text: string;
+  callback_data: string;
+}
+export type Keyboard = InlineButton[][];
+
+export interface SendOptions {
+  replyTo?: number;
+  keyboard?: Keyboard;
+  /** Pide al usuario responder a este mensaje (abre el teclado en modo respuesta). */
+  forceReply?: { placeholder?: string };
 }
 
 /** Lo que el bot necesita de Telegram. Permite reemplazarlo en tests. */
 export interface TelegramClient {
-  sendMessage(chatId: number, text: string, replyTo?: number): Promise<void>;
+  /** Devuelve el message_id del (último) mensaje enviado. */
+  sendMessage(chatId: number, text: string, opts?: SendOptions): Promise<number>;
+  /** Reemplaza texto y botones de un mensaje. Sin keyboard, quita los botones. */
+  editMessage(chatId: number, messageId: number, text: string, keyboard?: Keyboard): Promise<void>;
+  answerCallback(callbackId: string, text?: string): Promise<void>;
   /** Reacciona a un mensaje. Solo admite emojis de la lista oficial (ej. 👍). */
   react(chatId: number, messageId: number, emoji: string): Promise<void>;
 }
@@ -35,48 +60,96 @@ export class TelegramApiError extends Error {
   constructor(
     readonly method: string,
     readonly status: number,
-    description: string,
+    readonly description: string,
   ) {
     super(`Telegram ${method} → ${status}: ${description}`);
   }
 }
 
 const MAX_MESSAGE_LENGTH = 4096;
+const MAX_RETRY_AFTER_S = 15;
 
 export class HttpTelegramClient implements TelegramClient {
   constructor(
     private readonly token: string,
     // Envolver fetch: en Workers, llamarlo como método de otro objeto lanza "Illegal invocation".
     private readonly fetchFn: typeof fetch = (input, init) => fetch(input, init),
+    private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
   ) {}
 
-  private async call(method: string, body: unknown): Promise<void> {
-    const res = await this.fetchFn(`https://api.telegram.org/bot${this.token}/${method}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) {
-      const data = (await res.json().catch(() => ({}))) as { description?: string };
+  private async call<T = unknown>(method: string, body: unknown): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      const res = await this.fetchFn(`https://api.telegram.org/bot${this.token}/${method}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        result?: T;
+        description?: string;
+        parameters?: { retry_after?: number };
+      };
+      if (res.ok && data.ok !== false) return data.result as T;
+      // Límite de frecuencia: esperar lo que Telegram indique y reintentar.
+      const wait = data.parameters?.retry_after;
+      if (res.status === 429 && wait !== undefined && wait <= MAX_RETRY_AFTER_S && attempt < 3) {
+        await this.sleep(wait * 1000);
+        continue;
+      }
       throw new TelegramApiError(method, res.status, data.description ?? res.statusText);
     }
   }
 
-  async sendMessage(chatId: number, text: string, replyTo?: number): Promise<void> {
-    for (const chunk of splitMessage(text)) {
-      await this.call("sendMessage", {
+  async sendMessage(chatId: number, text: string, opts: SendOptions = {}): Promise<number> {
+    const chunks = splitMessage(text);
+    let id = 0;
+    for (const [i, chunk] of chunks.entries()) {
+      const last = i === chunks.length - 1;
+      const markup = !last
+        ? undefined
+        : opts.keyboard
+          ? { inline_keyboard: opts.keyboard }
+          : opts.forceReply
+            ? { force_reply: true, input_field_placeholder: opts.forceReply.placeholder }
+            : undefined;
+      const msg = await this.call<{ message_id: number }>("sendMessage", {
         chat_id: chatId,
         text: chunk,
-        ...(replyTo ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } } : {}),
+        ...(opts.replyTo && i === 0
+          ? { reply_parameters: { message_id: opts.replyTo, allow_sending_without_reply: true } }
+          : {}),
+        ...(markup ? { reply_markup: markup } : {}),
       });
+      id = msg?.message_id ?? 0;
     }
+    return id;
+  }
+
+  async editMessage(chatId: number, messageId: number, text: string, keyboard?: Keyboard): Promise<void> {
+    try {
+      await this.call("editMessageText", {
+        chat_id: chatId,
+        message_id: messageId,
+        text: text.slice(0, MAX_MESSAGE_LENGTH),
+        reply_markup: { inline_keyboard: keyboard ?? [] },
+      });
+    } catch (e) {
+      // Tocar dos veces el mismo botón produce "message is not modified": no es un error.
+      if (e instanceof TelegramApiError && /not modified/i.test(e.description)) return;
+      throw e;
+    }
+  }
+
+  async answerCallback(callbackId: string, text?: string): Promise<void> {
+    await this.call("answerCallbackQuery", { callback_query_id: callbackId, ...(text ? { text } : {}) });
   }
 
   async setWebhook(url: string, secretToken: string): Promise<void> {
     await this.call("setWebhook", {
       url,
       secret_token: secretToken,
-      allowed_updates: ["message", "edited_message"],
+      allowed_updates: ["message", "edited_message", "callback_query"],
       drop_pending_updates: false,
     });
   }
