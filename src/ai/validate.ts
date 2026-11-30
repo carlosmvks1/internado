@@ -16,6 +16,10 @@ export interface Validated {
 const DONE_EVIDENCE = /(?<![\p{L}\d])(ya\s+sali[oó]|ya\s+est[aá]|hech[oa]s?|list[oa]s?|realizad[oa]s?|completad[oa]s?|entregad[oa]s?|ya\s+se\s+hizo)(?![\p{L}\d])/iu;
 /** Palabras que respaldan que una tarea espera a otra persona. */
 const WAITING_EVIDENCE = /(?<![\p{L}\d])(ya\s+(solicitad[oa]s?|pedid[oa]s?|enviad[oa]s?|se\s+(pidi[oó]|solicit[oó]))|esperar|en\s+espera)(?![\p{L}\d])/iu;
+/** Nota que empieza con un identificador de paciente: "K ...", "C12 ...", "cama 4 ...". */
+const LEADING_PATIENT = /^\s*([A-Z]{1,2}\d{0,3}|cama\s*\d+)(?=[\s,:.-])/i;
+/** Abreviaturas que pueden abrir una nota sin ser un paciente. */
+const NOT_PATIENT = /^(IC|RX|USG|BH|EGO|SV|QS|PFH|HMG|TAC|ECG|PX|R\d)$/i;
 /** "falta firma", "falta la crea": algo que sigue pendiente. */
 const MISSING = /(?<![\p{L}\d])faltan?\s+(?:(?:el|la|los|las)\s+)?([\p{L}\d]+)/giu;
 
@@ -53,6 +57,15 @@ export function validateDraft(raw: unknown, notes: PromptNote[]): Validated {
 
     if (t.patient && !containsToken(sources, t.patient)) {
       warnings.push(`${label}: el paciente "${t.patient}" no aparece en las notas citadas.`);
+    }
+    if (!t.patient) {
+      for (const s of t.source_notes) {
+        const m = LEADING_PATIENT.exec(byN.get(s)?.text ?? "");
+        if (m && /^[A-Z]/.test(m[1]!) && !NOT_PATIENT.test(m[1]!)) {
+          warnings.push(`${label}: quedó sin paciente, pero la nota ${s} empieza con "${m[1]}".`);
+          break;
+        }
+      }
     }
     if (t.due_time) {
       const hour = Number(t.due_time.slice(0, 2));

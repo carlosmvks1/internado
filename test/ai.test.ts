@@ -160,3 +160,26 @@ describe("controles deterministas de estado y faltantes", () => {
     expect(validateDraft(clone(), pase01.notes).warnings).toEqual([]);
   });
 });
+
+describe("control de paciente perdido", () => {
+  it("avisa si una tarea quedó sin paciente pero la nota empieza con uno (K)", () => {
+    const d = clone();
+    task(d, 18).patient = null;
+    expect(validateDraft(d, pase01.notes).warnings.join()).toContain('empieza con "K"');
+  });
+
+  it("no confunde notas académicas ni abreviaturas con pacientes", () => {
+    const notes = [
+      { n: 1, time: "07:00", text: "Exposición de dengue para mañana" },
+      { n: 2, time: "07:01", text: "IC pendiente de firmar en sala" },
+    ];
+    const d: Draft = {
+      no_action: [],
+      tasks: [1, 2].map((n) => ({
+        ...task(clone(), 22), n, patient: null, source_notes: [n], due_text: null, category: "academico" as const,
+        action: n === 1 ? "Exposición de dengue" : "IC pendiente de firmar",
+      })),
+    };
+    expect(validateDraft(d, notes).warnings).toEqual([]);
+  });
+});
