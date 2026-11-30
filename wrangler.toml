@@ -6,7 +6,7 @@ compatibility_date = "2026-11-01"
 TIME_ZONE = "America/Tegucigalpa"
 # Tu ID numérico de Telegram. Dejalo en "0" para el modo configuración:
 # el bot te responde a /start con tu ID y no guarda nada.
-ALLOWED_USER_ID = "0"
+ALLOWED_USER_ID = "1015296388"
 
 # Secretos (no van en este archivo): `npx wrangler secret put <NOMBRE>`
 #   TELEGRAM_BOT_TOKEN (se carga en el panel: Worker → Settings → Variables and Secrets)
