@@ -14,5 +14,5 @@ ALLOWED_USER_ID = "0"
 [[d1_databases]]
 binding = "DB"
 database_name = "ronda-md"
-database_id = "REEMPLAZAR_CON_EL_ID_DE_wrangler_d1_create"
+database_id = "f4f5776e-b439-4cc8-97af-12dc43991e7d"
 migrations_dir = "migrations"
