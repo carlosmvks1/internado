@@ -7,7 +7,17 @@ export interface Validated {
   warnings: string[];
   /** Notas que la IA no explicó: se muestran con su texto original. */
   uncoveredNotes: number[];
+  /** Ajustes conservadores aplicados automáticamente (se informan al usuario). */
+  corrections: string[];
 }
+
+// Límites de palabra Unicode: \b de JS es solo ASCII y falla con "salió".
+/** Palabras que respaldan que una tarea ya se hizo. */
+const DONE_EVIDENCE = /(?<![\p{L}\d])(ya\s+sali[oó]|ya\s+est[aá]|hech[oa]s?|list[oa]s?|realizad[oa]s?|completad[oa]s?|entregad[oa]s?|ya\s+se\s+hizo)(?![\p{L}\d])/iu;
+/** Palabras que respaldan que una tarea espera a otra persona. */
+const WAITING_EVIDENCE = /(?<![\p{L}\d])(ya\s+(solicitad[oa]s?|pedid[oa]s?|enviad[oa]s?|se\s+(pidi[oó]|solicit[oó]))|esperar|en\s+espera)(?![\p{L}\d])/iu;
+/** "falta firma", "falta la crea": algo que sigue pendiente. */
+const MISSING = /(?<![\p{L}\d])faltan?\s+(?:(?:el|la|los|las)\s+)?([\p{L}\d]+)/giu;
 
 export class DraftParseError extends Error {}
 
@@ -20,6 +30,7 @@ export function validateDraft(raw: unknown, notes: PromptNote[]): Validated {
   if (!parsed.success) throw new DraftParseError(parsed.error.message);
   const draft = parsed.data;
   const warnings: string[] = [];
+  const corrections: string[] = [];
   const byN = new Map(notes.map((n) => [n.n, n]));
   const taskNs = new Set(draft.tasks.map((t) => t.n));
 
@@ -30,6 +41,15 @@ export function validateDraft(raw: unknown, notes: PromptNote[]): Validated {
     const unknown = t.source_notes.filter((s) => !byN.has(s));
     if (unknown.length) warnings.push(`${label}: cita notas inexistentes (${unknown.join(", ")}).`);
     const sources = t.source_notes.map((s) => byN.get(s)?.text ?? "").join("\n");
+
+    // Un estado distinto de "pendiente" debe estar respaldado por el texto; si no, se vuelve a pendiente.
+    if (t.status === "hecha" && !DONE_EVIDENCE.test(sources)) {
+      t.status = "pendiente";
+      corrections.push(`${label}: la IA la marcó hecha pero las notas no lo dicen; quedó pendiente.`);
+    } else if (t.status === "en_espera" && !WAITING_EVIDENCE.test(sources)) {
+      t.status = "pendiente";
+      corrections.push(`${label}: la IA la marcó en espera pero las notas no lo dicen; quedó pendiente.`);
+    }
 
     if (t.patient && !containsToken(sources, t.patient)) {
       warnings.push(`${label}: el paciente "${t.patient}" no aparece en las notas citadas.`);
@@ -53,7 +73,18 @@ export function validateDraft(raw: unknown, notes: PromptNote[]): Validated {
   const uncoveredNotes = notes.map((n) => n.n).filter((n) => !covered.has(n));
   for (const n of uncoveredNotes) warnings.push(`Nota ${n} sin interpretar: "${byN.get(n)!.text}".`);
 
-  return { draft, warnings, uncoveredNotes };
+  for (const note of notes) {
+    const citing = draft.tasks.filter((t) => t.source_notes.includes(note.n));
+    for (const m of note.text.matchAll(MISSING)) {
+      const word = m[1]!.toLowerCase();
+      const stem = word.slice(0, Math.max(4, Math.min(word.length, 5)));
+      if (!citing.some((t) => t.status !== "hecha" && t.action.toLowerCase().includes(stem))) {
+        warnings.push(`Nota ${note.n} dice "${m[0]}" pero ninguna tarea pendiente lo recoge: "${note.text}".`);
+      }
+    }
+  }
+
+  return { draft, warnings, uncoveredNotes, corrections };
 }
 
 function describe(t: TaskDraft): string {

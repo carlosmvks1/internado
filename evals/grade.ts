@@ -54,8 +54,9 @@ export function grade(c: EvalCase, raw: unknown): GradeReport {
   } catch (e) {
     return { passed: false, critical: [`Respuesta inválida: ${(e as Error).message}`], minor, matched: 0, expected: c.expect.length };
   }
-  const { draft, warnings } = validated;
+  const { draft, warnings, corrections } = validated;
   for (const w of warnings) critical.push(`Validador: ${w}`);
+  for (const c of corrections) minor.push(`Corregido: ${c}`);
 
   const used = new Set<TaskDraft>();
   const assigned = new Map<string, TaskDraft>();

@@ -124,3 +124,39 @@ describe("interpretNotes", () => {
     expect((await interpretNotes(ai, pase01.notes)).draft.tasks).toHaveLength(22);
   });
 });
+
+describe("controles deterministas de estado y faltantes", () => {
+  it("vuelve a pendiente una tarea en espera sin respaldo en la nota (IC nefro de B)", () => {
+    const d = clone();
+    task(d, 4).status = "en_espera";
+    const v = validateDraft(d, pase01.notes);
+    expect(task(v.draft, 4).status).toBe("pendiente");
+    expect(v.corrections.join()).toContain("en espera");
+    expect(grade(pase01, d).passed).toBe(true);
+  });
+
+  it("vuelve a pendiente una tarea hecha sin respaldo", () => {
+    const d = clone();
+    task(d, 11).status = "hecha";
+    expect(task(validateDraft(d, pase01.notes).draft, 11).status).toBe("pendiente");
+  });
+
+  it("respeta estados respaldados: BH ya salió, epicrisis hecha, IC cardio ya solicitada", () => {
+    const v = validateDraft(clone(), pase01.notes);
+    expect(v.corrections).toEqual([]);
+    expect([1, 8].map((n) => task(v.draft, n).status)).toEqual(["hecha", "hecha"]);
+    expect(task(v.draft, 14).status).toBe("en_espera");
+  });
+
+  it("avisa si 'falta firma' no termina en una tarea pendiente", () => {
+    const d = clone();
+    d.tasks = d.tasks.filter((t) => t.n !== 9);
+    const v = validateDraft(d, pase01.notes);
+    expect(v.warnings.join()).toContain('dice "falta firma"');
+    expect(grade(pase01, d).passed).toBe(false);
+  });
+
+  it("'falta crea' queda cubierta por la tarea de crea", () => {
+    expect(validateDraft(clone(), pase01.notes).warnings).toEqual([]);
+  });
+});

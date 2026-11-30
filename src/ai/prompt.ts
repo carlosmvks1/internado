@@ -19,6 +19,8 @@ REGLAS
    - "hecha": la nota dice que ya se hizo o que el resultado ya salió. "BH ya salió" significa que la tarea "reclamar BH" está HECHA (no en espera).
    - "en_espera": ya se solicitó y falta que otro actúe ("ya solicitada, esperar").
    - "pendiente": en cualquier otro caso.
+   - Una IC, estudio o trámite sin la palabra "ya solicitada" / "esperar" está PENDIENTE (hay que gestionarlo), aunque tenga plazo.
+   - "epicrisis hecha, falta firma": la epicrisis queda hecha y "conseguir firma" es una tarea NUEVA pendiente. Todo lo que diga "falta" es una tarea pendiente.
    Si una tarea se completó, igual incluila con status "hecha" para que el médico vea que se registró.
 6. Plazos: due_time solo si se escribió una hora, en HH:MM de 24 h ("10 am" → "10:00"). "antes 11" → due_kind "antes_de"; "10 am", "a las 10" → due_kind "a_las". Plazos como "mañana" van en due_text, sin hora.
 7. Dependencias: "avisar R1 cuando salgan" depende de la tarea que produce el resultado (depends_on = n de esa tarea).
