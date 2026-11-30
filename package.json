@@ -8,11 +8,12 @@
   },
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "dev": "wrangler dev",
     "db:migrate": "wrangler d1 migrations apply ronda-md --remote",
     "deploy": "wrangler deploy",
-    "telegram:setup": "node scripts/setup-telegram.mjs"
+    "telegram:setup": "node scripts/setup-telegram.mjs",
+    "eval": "vitest run --config vitest.eval.config.ts"
   },
   "repository": {
     "type": "git",
@@ -25,6 +26,7 @@
   "homepage": "https://github.com/carlosmvks1/internado#readme",
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261129.1",
+    "@types/node": "^22.20.7",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.169.1"
@@ -33,5 +35,8 @@
   "type": "module",
   "engines": {
     "node": ">=22.13"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   }
 }

@@ -59,7 +59,14 @@ Requisitos: Node.js 22.13+ y una cuenta gratuita de Cloudflare. Se puede hacer d
 ```bash
 npm test          # pruebas (usa el SQL real sobre node:sqlite)
 npm run typecheck
+npm run eval      # evalúa el modelo real (requiere CLOUDFLARE_ACCOUNT_ID y CLOUDFLARE_API_TOKEN; gasta cuota)
 ```
+
+### Evaluaciones de IA
+
+`evals/cases/` contiene pases ficticios con el resultado esperado. Un fallo **crítico** bloquea la versión:
+tarea perdida, tarea inventada, acción negada registrada, hora o estado incorrectos, nota sin interpretar.
+Un fallo **leve** (falta una pregunta de aclaración, categoría distinta) resta calidad pero no bloquea.
 
 Estructura:
 
@@ -69,6 +76,8 @@ src/bot.ts        lógica de captura y comandos
 src/db.ts         acceso a D1
 src/telegram.ts   cliente de la Bot API
 src/messages.ts   textos y formato de horas
+src/ai/           prompt, esquema JSON, validador e intérprete (Workers AI)
+evals/            casos de evaluación y calificador
 migrations/       esquema SQL de D1
 test/             pruebas con Vitest
 docs/             especificación y decisiones

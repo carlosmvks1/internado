@@ -99,12 +99,33 @@ La discreción de la interfaz sirve para no interrumpir el pase, no para eludir 
 Medidas técnicas: un único usuario autorizado (ID de Telegram), webhook con secreto, solo chats privados,
 sin secretos en el repositorio, retención limitada de datos (v0.4).
 
-## 9. Hoja de ruta
+## 9. Evaluación de la IA (v0.2)
+
+Caso de referencia `pase-01`: 20 notas ficticias escritas por el usuario. Pone a prueba:
+
+| Fenómeno | Nota | Resultado esperado |
+|---|---|---|
+| Corrección posterior | 19 corrige la 2 | IC nefro de B antes de las **10:00**, no 11:00 |
+| Actualización de estado | 13 ("BH ya salió, falta crea") | BH de A **hecha**; crea sigue pendiente |
+| Tarea hecha que genera otra | 18 ("epicrisis hecha, falta firma") | epicrisis hecha + nueva tarea de firma |
+| Negación | 16 ("IC infecto, no neuro") | solo infectología; **ninguna** tarea de neuro |
+| En espera | 9 ("ya solicitada, esperar") | IC cardio en estado **en espera** |
+| Sin pendientes | 15 ("L nada pendiente") | ninguna tarea; va a `no_action` |
+| Dependencia | 10 ("avisar R1 cuando salgan") | avisar depende de reclamar electrolitos |
+| Ambigüedad | 3, 11 ("pendiente EGO/USG") | acción neutra + pregunta de aclaración |
+| Varios estudios | 17 ("VIH y VDRL") | dos tareas separadas |
+| Hora coloquial | 6 ("10 am según R1") | 10:00, a las |
+| No es de un paciente | 20 ("exposición de dengue para mañana") | académico, plazo "mañana", sin paciente |
+
+Además, un validador determinista revisa cada borrador en producción: horas y pacientes que no estén en las notas citadas,
+notas sin interpretar (se muestran con su texto original) y dependencias inválidas.
+
+## 10. Hoja de ruta
 
 | Versión | Entregable | Estado |
 |---|---|---|
 | v0.1 | Captura silenciosa: Workers, D1, reacciones, bandeja, jornadas | Implementada, sin desplegar |
-| v0.2 | `/procesar`, diccionario, validación y confirmación de tareas | — |
+| v0.2 | `/procesar`, diccionario, validación y confirmación de tareas | Motor de IA y evals listos; falta interfaz en Telegram |
 | v0.3 | Estados, prioridades explícitas, filtros, entregas | — |
 | v0.4 | Resiliencia: duplicados, reintentos, recuperación, límites de consumo, retención | — |
 | v0.5 | Recordatorios no críticos y notas de voz | — |
