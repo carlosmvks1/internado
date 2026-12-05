@@ -1,0 +1,455 @@
+import type { AiRunner } from "./ai/interpreter";
+import type { DraftItem, Repo, Task, TaskFields } from "./db";
+import type { CallbackQuery, Message, TelegramClient, Update } from "./telegram";
+import {
+  COMING_SOON,
+  EDIT_IGNORED,
+  HELP,
+  SAVED_EMOJI,
+  SAVED_FALLBACK,
+  UNSUPPORTED_MEDIA,
+  comingSoon,
+  formatTime,
+} from "./messages";
+import { parseDue } from "./priority";
+import { confirmAll, confirmItem, maybeFinish, refreshHeader, startProcessing } from "./process";
+import {
+  STATUS_CODE,
+  STATUS_LABEL,
+  editKeyboard,
+  editText,
+  itemKeyboard,
+  itemText,
+  parsePriority,
+  taskKeyboard,
+  taskListView,
+  taskText,
+} from "./views";
+
+export interface BotConfig {
+  /** ID de Telegram del único usuario autorizado. 0 = modo configuración. */
+  allowedUserId: number;
+  timeZone: string;
+}
+
+export interface Deps {
+  repo: Repo;
+  tg: TelegramClient;
+  config: BotConfig;
+  now: () => Date;
+  ai: AiRunner;
+  model?: string;
+  /** Encola un procesamiento para que lo ejecute el consumidor de la cola. */
+  enqueue: (batchId: number) => Promise<void>;
+}
+
+/**
+ * Procesa una actualización de Telegram.
+ * Si lanza un error, el webhook responde 500 y Telegram reintenta;
+ * la deduplicación y las transiciones condicionales hacen que el reintento sea seguro.
+ */
+export async function handleUpdate(update: Update, deps: Deps): Promise<void> {
+  if (update.callback_query) return handleCallback(update.callback_query, deps);
+
+  const msg = update.message ?? update.edited_message;
+  if (!msg || msg.chat.type !== "private" || !msg.from) return;
+
+  if (!deps.config.allowedUserId) {
+    // Modo configuración: solo informa el ID para completar ALLOWED_USER_ID.
+    if (update.message?.text?.startsWith("/start")) {
+      await deps.tg.sendMessage(
+        msg.chat.id,
+        `Modo configuración. Tu ID de Telegram es ${msg.from.id}. Guardalo como ALLOWED_USER_ID.`,
+      );
+    }
+    return;
+  }
+  if (msg.from.id !== deps.config.allowedUserId) return; // ignorar a desconocidos en silencio
+
+  if (update.edited_message) return handleEdit(update.edited_message, deps);
+
+  if (msg.text === undefined) {
+    await deps.tg.sendMessage(msg.chat.id, UNSUPPORTED_MEDIA, { replyTo: msg.message_id });
+    return;
+  }
+
+  // Respuesta a un pedido de edición ("respondé a este mensaje con...").
+  if (msg.reply_to_message) {
+    const prompt = await deps.repo.getInputPrompt(msg.chat.id, msg.reply_to_message.message_id);
+    if (prompt) return applyInput(msg as Message & { text: string }, prompt, deps);
+  }
+
+  const command = parseCommand(msg.text);
+  if (command) return handleCommand(command, msg, deps);
+
+  return captureNote(msg as Message & { text: string }, deps);
+}
+
+export function parseCommand(text: string): string | null {
+  const m = /^\/([a-zA-Z_]+)(?:@\w+)?(?:\s|$)/.exec(text.trim());
+  return m ? m[1]!.toLowerCase() : null;
+}
+
+async function captureNote(msg: Message & { text: string }, deps: Deps): Promise<void> {
+  const text = msg.text.trim();
+  if (!text) return;
+  // Primero persistir; solo después confirmar con 👍.
+  await deps.repo.insertNote({
+    chatId: msg.chat.id,
+    messageId: msg.message_id,
+    text,
+    sentAt: new Date(msg.date * 1000),
+    receivedAt: deps.now(),
+  });
+  try {
+    await deps.tg.react(msg.chat.id, msg.message_id, SAVED_EMOJI);
+  } catch {
+    // Si la reacción falla, confirmar por texto. Si eso también falla, el error
+    // sube, Telegram reintenta y la nota no se duplica.
+    await deps.tg.sendMessage(msg.chat.id, SAVED_FALLBACK, { replyTo: msg.message_id });
+  }
+}
+
+async function handleEdit(msg: Message, deps: Deps): Promise<void> {
+  const text = msg.text?.trim();
+  if (!text || parseCommand(text)) return;
+  const at = msg.edit_date ? new Date(msg.edit_date * 1000) : deps.now();
+  const result = await deps.repo.editNote(msg.chat.id, msg.message_id, text, at);
+  if (result === "not_inbox") await deps.tg.sendMessage(msg.chat.id, EDIT_IGNORED, { replyTo: msg.message_id });
+}
+
+async function handleCommand(command: string, msg: Message, deps: Deps): Promise<void> {
+  const chatId = msg.chat.id;
+  const { repo, tg, config } = deps;
+  const tz = config.timeZone;
+
+  switch (command) {
+    case "start":
+    case "ayuda":
+    case "help":
+      await tg.sendMessage(chatId, HELP);
+      return;
+
+    case "pase": {
+      const open = await repo.getOpenShift(chatId);
+      const pending = await repo.countInbox(chatId);
+      const carry = pending ? `\nHay ${pending} nota(s) anteriores sin procesar en /bandeja.` : "";
+      if (open) {
+        await tg.sendMessage(
+          chatId,
+          `Jornada abierta desde las ${formatTime(open.opened_at, tz)}. Seguí anotando; respondo solo con 👍.${carry}`,
+        );
+        return;
+      }
+      const shift = await repo.openShift(chatId, deps.now());
+      await tg.sendMessage(
+        chatId,
+        `Pase iniciado ${formatTime(shift.opened_at, tz)}. Anotá libremente; respondo solo con 👍.${carry}`,
+      );
+      return;
+    }
+
+    case "bandeja": {
+      const notes = await repo.listInbox(chatId);
+      const active = await repo.getActiveBatch(chatId);
+      const inDraft = active ? (await repo.notesOfBatch(active.id)).length : 0;
+      const draftLine = inDraft ? `\n\n🔒 ${inDraft} nota(s) más están en el procesamiento actual.` : "";
+      if (!notes.length) {
+        await tg.sendMessage(chatId, `📥 Bandeja vacía.${draftLine}`);
+        return;
+      }
+      const lines = notes.map((n, i) => {
+        const edited = n.edited_at ? " (editada)" : "";
+        return `${i + 1}. ${formatTime(n.sent_at, tz)} — ${n.text}${edited}`;
+      });
+      const header = `📥 ${notes.length} nota(s) guardada(s) sin procesar:`;
+      await tg.sendMessage(chatId, [header, "", ...lines].join("\n") + draftLine);
+      return;
+    }
+
+    case "procesar":
+      return startProcessing(chatId, deps);
+
+    case "pendientes": {
+      const tasks = await repo.listTasks(chatId, ["pendiente", "en_espera"]);
+      const waiting = tasks.filter((t) => t.status === "en_espera").length;
+      const view = taskListView(
+        `📋 Pendientes: ${tasks.length - waiting}${waiting ? ` · ⏸ En espera: ${waiting}` : ""}`,
+        tasks,
+        { doneCount: await repo.countTasks(chatId, "hecha") },
+      );
+      await tg.sendMessage(chatId, view.text, { keyboard: view.keyboard });
+      return;
+    }
+
+    case "espera": {
+      const tasks = await repo.listTasks(chatId, ["en_espera"]);
+      const view = taskListView(`⏸ En espera: ${tasks.length}`, tasks);
+      await tg.sendMessage(chatId, view.text, { keyboard: view.keyboard });
+      return;
+    }
+
+    case "cerrar": {
+      const open = await repo.getOpenShift(chatId);
+      if (!open) {
+        await tg.sendMessage(chatId, "No hay jornada abierta.");
+        return;
+      }
+      await repo.closeShift(open.id, deps.now());
+      const pending = await repo.countInbox(chatId);
+      const tail = pending
+        ? ` Quedan ${pending} nota(s) sin procesar; siguen en /bandeja.`
+        : " La bandeja está vacía.";
+      await tg.sendMessage(chatId, `Jornada cerrada.${tail}`);
+      return;
+    }
+
+    default: {
+      const version = COMING_SOON[command];
+      await tg.sendMessage(chatId, version ? comingSoon(command, version) : `No conozco /${command}. Mirá /ayuda.`);
+    }
+  }
+}
+
+// ───────────── Botones ─────────────
+
+async function handleCallback(cb: CallbackQuery, deps: Deps): Promise<void> {
+  if (!deps.config.allowedUserId || cb.from.id !== deps.config.allowedUserId) return;
+  const chatId = cb.message?.chat.id ?? cb.from.id;
+  const messageId = cb.message?.message_id;
+  const [kind, op, rawId, arg] = (cb.data ?? "").split(":");
+  const id = Number(rawId);
+  const answer = (text?: string) => deps.tg.answerCallback(cb.id, text);
+
+  if (kind === "l" && op === "d") {
+    const tasks = await deps.repo.listTasks(chatId, ["hecha"], 20);
+    const view = taskListView(`✅ Últimas hechas: ${tasks.length}`, tasks);
+    await deps.tg.sendMessage(chatId, view.text, { keyboard: view.keyboard });
+    return answer();
+  }
+
+  if (kind === "b") {
+    const batch = await deps.repo.getBatch(id);
+    if (!batch || batch.chat_id !== chatId) return answer("No encontrado.");
+    if (op === "a") {
+      if (batch.status !== "draft") return answer("Este borrador ya está cerrado.");
+      const n = await confirmAll(id, deps);
+      await maybeFinish(id, deps);
+      return answer(n ? `✓ ${n} confirmada(s)` : "No había tareas sin alertas por confirmar.");
+    }
+    return answer();
+  }
+
+  if (kind === "i") {
+    const item = await deps.repo.getItem(id);
+    if (!item || item.chat_id !== chatId) return answer("No encontrado.");
+    return handleItemButton(item, op!, arg, messageId, answer, deps);
+  }
+
+  if (kind === "t") {
+    const task = await deps.repo.getTask(id);
+    if (!task || task.chat_id !== chatId) return answer("No encontrado.");
+    return handleTaskButton(task, op!, arg, messageId, answer, deps);
+  }
+
+  return answer();
+}
+
+type Answer = (text?: string) => Promise<void>;
+
+async function handleItemButton(
+  item: DraftItem,
+  op: string,
+  arg: string | undefined,
+  messageId: number | undefined,
+  answer: Answer,
+  deps: Deps,
+): Promise<void> {
+  const { repo, tg } = deps;
+  const show = async (it: DraftItem, keyboardOverride?: "edit") => {
+    if (!messageId) return;
+    if (keyboardOverride === "edit") await tg.editMessage(it.chat_id, messageId, editText(it), editKeyboard("i", it.id, it));
+    else await tg.editMessage(it.chat_id, messageId, itemText(it), itemKeyboard(it));
+  };
+
+  if (item.decision !== "pending" && op !== "c" && op !== "x") {
+    await show(item);
+    return answer(item.decision === "confirmed" ? "Ya estaba confirmada." : "Ya estaba descartada.");
+  }
+
+  switch (op) {
+    case "c": {
+      const r = await confirmItem(item, deps);
+      await show((await repo.getItem(item.id))!);
+      await maybeFinish(item.batch_id, deps);
+      return answer(r === "confirmed" ? "✓ Confirmada" : r === "already" ? "Ya estaba confirmada." : "Estaba descartada.");
+    }
+    case "x": {
+      const changed = await repo.decideItem(item.id, "discarded", deps.now());
+      const fresh = (await repo.getItem(item.id))!;
+      await show(fresh);
+      await maybeFinish(item.batch_id, deps);
+      if (changed) return answer("🗑 Descartada");
+      return answer(fresh.decision === "confirmed" ? "Ya estaba confirmada." : "Ya estaba descartada.");
+    }
+    case "e":
+      await show(item, "edit");
+      return answer();
+    case "b":
+      await show(item);
+      await refreshHeader(item.batch_id, deps);
+      return answer();
+    case "s":
+    case "p": {
+      const fields = op === "s" ? statusField(arg) : priorityField(arg);
+      if (!fields) return answer("Opción inválida.");
+      await repo.updateItem(item.id, fields);
+      await show((await repo.getItem(item.id))!, "edit");
+      return answer("Actualizada");
+    }
+    case "f":
+      await askInput("item", item.id, arg, item, deps);
+      return answer();
+  }
+  return answer();
+}
+
+async function handleTaskButton(
+  task: Task,
+  op: string,
+  arg: string | undefined,
+  messageId: number | undefined,
+  answer: Answer,
+  deps: Deps,
+): Promise<void> {
+  const { repo, tg } = deps;
+  const render = async (mode: "view" | "edit", sendNew = false) => {
+    const t = (await repo.getTask(task.id))!;
+    const text = mode === "edit" ? editText(t) : taskText(t, t.depends_on ? await repo.getTask(t.depends_on) : null);
+    const keyboard = mode === "edit" ? editKeyboard("t", t.id, t) : taskKeyboard(t);
+    if (sendNew || !messageId) await tg.sendMessage(t.chat_id, text, { keyboard });
+    else await tg.editMessage(t.chat_id, messageId, text, keyboard);
+  };
+  const setStatus = async (status: Task["status"]) => {
+    const changed = await repo.updateTask(task.id, { status }, deps.now());
+    await render("view");
+    return answer(changed ? STATUS_LABEL[status] : `Ya estaba: ${STATUS_LABEL[status]}`);
+  };
+
+  switch (op) {
+    case "v":
+      await render("view", true); // desde la lista: abrir el detalle como mensaje nuevo
+      return answer();
+    case "h":
+      return setStatus("hecha");
+    case "w":
+      return setStatus("en_espera");
+    case "r":
+      return setStatus("pendiente");
+    case "e":
+      await render("edit");
+      return answer();
+    case "b":
+      await render("view");
+      return answer();
+    case "s":
+    case "p": {
+      const fields = op === "s" ? statusField(arg) : priorityField(arg);
+      if (!fields) return answer("Opción inválida.");
+      await repo.updateTask(task.id, fields, deps.now());
+      await render("edit");
+      return answer("Actualizada");
+    }
+    case "f":
+      await askInput("task", task.id, arg, task, deps);
+      return answer();
+  }
+  return answer();
+}
+
+function statusField(arg?: string): Partial<TaskFields> | null {
+  const status = arg ? STATUS_CODE[arg] : undefined;
+  return status ? { status } : null;
+}
+
+function priorityField(arg?: string): Partial<TaskFields> | null {
+  const priority = arg ? parsePriority(arg) : null;
+  return priority ? { priority } : null;
+}
+
+// ───────────── Edición por respuesta ─────────────
+
+const FIELD_OF = { a: "action", p: "patient", d: "due" } as const;
+const ASK: Record<(typeof FIELD_OF)[keyof typeof FIELD_OF], string> = {
+  action: "la nueva acción",
+  patient: 'el paciente (o "-" para quitarlo)',
+  due: 'el plazo: "10", "10:30", "antes 11", "3 pm", "mañana" o "-" para quitarlo',
+};
+
+async function askInput(
+  target: "item" | "task",
+  id: number,
+  arg: string | undefined,
+  current: TaskFields & { chat_id: number },
+  deps: Deps,
+): Promise<void> {
+  const field = FIELD_OF[arg as keyof typeof FIELD_OF];
+  if (!field) return;
+  const now = current.patient ? `${current.patient} · ${current.action}` : current.action;
+  const messageId = await deps.tg.sendMessage(
+    current.chat_id,
+    `✏️ Respondé a ESTE mensaje con ${ASK[field]}.\nTarea: ${now}`,
+    { forceReply: { placeholder: field === "due" ? "antes 11" : field === "patient" ? "B" : "nueva acción" } },
+  );
+  await deps.repo.saveInputPrompt(current.chat_id, messageId, { target, target_id: id, field }, deps.now());
+}
+
+async function applyInput(
+  msg: Message & { text: string },
+  prompt: { target: "item" | "task"; target_id: number; field: "action" | "patient" | "due" },
+  deps: Deps,
+): Promise<void> {
+  const { repo, tg } = deps;
+  const chatId = msg.chat.id;
+  const value = msg.text.trim();
+  let fields: Partial<TaskFields>;
+  if (prompt.field === "action") {
+    if (!value || value.length > 200) {
+      await tg.sendMessage(chatId, "La acción no puede estar vacía ni superar 200 caracteres. Probá de nuevo respondiendo al mismo mensaje.");
+      return;
+    }
+    fields = { action: value };
+  } else if (prompt.field === "patient") {
+    if (value.length > 20) {
+      await tg.sendMessage(chatId, "El identificador del paciente debe ser corto (máx. 20). Probá de nuevo.");
+      return;
+    }
+    fields = { patient: value === "-" ? null : value };
+  } else {
+    const due = parseDue(value);
+    if (!due) {
+      await tg.sendMessage(chatId, 'No entendí el plazo. Ejemplos: "10", "10:30", "antes 11", "3 pm", "mañana" o "-".');
+      return;
+    }
+    fields = due;
+  }
+
+  if (prompt.target === "item") {
+    const item = await repo.getItem(prompt.target_id);
+    if (!item || item.chat_id !== chatId) return;
+    if (!(await repo.updateItem(item.id, fields))) {
+      await tg.sendMessage(chatId, "Esa tarea ya fue confirmada o descartada; no se cambió.");
+    } else {
+      const fresh = (await repo.getItem(item.id))!;
+      if (fresh.message_id) await tg.editMessage(chatId, fresh.message_id, itemText(fresh), itemKeyboard(fresh)).catch(() => undefined);
+      await tg.sendMessage(chatId, `✓ Actualizada:\n${itemText(fresh)}`, { keyboard: itemKeyboard(fresh) });
+    }
+  } else {
+    const task = await repo.getTask(prompt.target_id);
+    if (!task || task.chat_id !== chatId) return;
+    await repo.updateTask(task.id, fields, deps.now());
+    const fresh = (await repo.getTask(task.id))!;
+    await tg.sendMessage(chatId, `✓ Actualizada:\n${taskText(fresh)}`, { keyboard: taskKeyboard(fresh) });
+  }
+  await repo.deleteInputPrompt(chatId, msg.reply_to_message!.message_id);
+}
