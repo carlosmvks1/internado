@@ -16,7 +16,7 @@ test("flujo completo: notas → /procesar → borrador → confirmar todo → ta
   assert.equal(queue.length, 1);
   await runBatch(queue[0]!, deps);
 
-  assert.match(tg.sent.find((s) => s.text.startsWith("📋 Borrador"))!.text, /2 tarea/);
+  assert.match(tg.sent.find((s) => s.text.startsWith("📋 Entendí"))!.text, /Entendí 2 tarea/);
   const cb = { update_id: 99, callback_query: { id: "c", from: { id: 42, is_bot: false, first_name: "Dr" }, message: { message_id: 1, date: 0, chat: { id: CHAT, type: "private" as const } }, data: `b:a:${queue[0]}` } };
   await handleUpdate(cb, deps);
   assert.equal((raw.prepare("SELECT COUNT(*) n FROM tasks").get() as { n: number }).n, 2);
@@ -58,7 +58,7 @@ test("si Telegram falla al enviar el borrador, el reintento lo manda una sola ve
 
   await runBatch(queue[0]!, deps); // reintento de la cola
   await runBatch(queue[0]!, deps); // entrega duplicada
-  const drafts = tg.sent.slice(before).filter((s) => s.text.startsWith("📋 Borrador"));
+  const drafts = tg.sent.slice(before).filter((s) => s.text.startsWith("📋 Entendí"));
   assert.equal(drafts.length, 1, "un solo mensaje de borrador");
   assert.match(drafts[0]!.text, /tarea 1[\s\S]*tarea 2/);
   assert.equal(ai.calls, 1, "no se vuelve a llamar a la IA");
@@ -127,7 +127,7 @@ test("flujo completo con respuesta en formato OpenAI", async () => {
   await handleUpdate(textUpdate("Cama 1: hemograma"), deps);
   await handleUpdate(textUpdate("/procesar"), deps);
   await runBatch(queue[0]!, deps);
-  assert.match(tg.sent.find((s) => s.text.startsWith("📋 Borrador"))!.text, /1 tarea/);
+  assert.match(tg.sent.find((s) => s.text.startsWith("📋 Entendí"))!.text, /Entendí 1 tarea/);
 });
 
 // ───────────── Borrador en un solo mensaje ─────────────
@@ -158,31 +158,32 @@ test("el borrador es un solo mensaje agrupado por paciente, sin repetir las nota
     [task(1, { patient: "Cama 1", action: "hemograma", source_notes: [1] }), task(2, { patient: "Cama 1", action: "CD4", source_notes: [1] }), task(3, { patient: "Cama 2", action: "IC cardio", source_notes: [2] })],
     ["Cama 1: hemograma, CD4", "Cama 2: IC cardio"],
   );
-  assert.equal(tg.sent.filter((s) => s.text.startsWith("📋 Borrador")).length, 1);
+  assert.equal(tg.sent.filter((s) => s.text.startsWith("📋 Entendí")).length, 1);
   assert.equal(draft.text.match(/Cama 1/g)!.length, 1, "el paciente aparece una vez como grupo");
   assert.ok(!draft.text.includes("«"), "no repite el texto de las notas");
   const kb = draft.opts!.keyboard!;
-  assert.deepEqual(kb[0]!.map((b) => b.text), ["1 ✓", "2 ✓", "3 ✓"]);
-  assert.deepEqual(kb.at(-1)!.map((b) => b.text), ["✏️ Editar", "✓ Guardar 3"]);
+  assert.deepEqual(kb[0]!.map((b) => b.text), ["1", "2", "3"]);
+  assert.deepEqual(kb.at(-1)!.map((b) => b.text), ["✏️ Corregir", "➕ Agregar 3 a pendientes"]);
 });
 
-test("tocar un número lo quita; Guardar guarda el resto y el mensaje queda como resumen", async () => {
+test("tocar un número hace que no se agregue; Agregar suma el resto y el mensaje queda como resumen", async () => {
   const { deps, tg, raw, draft, items, lastEdit } = await draftWith(
     [task(1, { action: "hemograma" }), task(2, { action: "CD4", source_notes: [1] })],
     ["A hemograma CD4"],
   );
   const sentBefore = tg.sent.length;
   await handleUpdate(cbUpdate(`d:t:${items[1]!.id}`, draft.id), deps);
-  assert.deepEqual(lastEdit().keyboard!.at(-1)!.map((b) => b.text), ["✏️ Editar", "✓ Guardar 1"]);
-  assert.equal(lastEdit().keyboard![0]![1]!.text, "2 ✗");
+  assert.deepEqual(lastEdit().keyboard!.at(-1)!.map((b) => b.text), ["✏️ Corregir", "➕ Agregar 1 a pendientes"]);
+  assert.equal(lastEdit().keyboard![0]![1]!.text, "2 🚫");
+  assert.match(lastEdit().text, /🚫 2\. CD4 \(no se agrega\)/);
 
   await handleUpdate(cbUpdate(`d:s:${items[0]!.batch_id}`, draft.id), deps);
   assert.equal((raw.prepare("SELECT COUNT(*) n FROM tasks").get() as { n: number }).n, 1);
   assert.equal((raw.prepare("SELECT status FROM batches").get() as { status: string }).status, "finished");
-  assert.match(lastEdit().text, /Guardadas 1 tarea\(s\) · 🗑 1 quitada/);
+  assert.match(lastEdit().text, /Agregué 1 tarea\(s\) a tus pendientes[\s\S]*🚫 1 no agregada/);
   assert.deepEqual(lastEdit().keyboard, [[{ text: "📋 Ver pendientes", callback_data: "l:p" }]]);
   assert.equal(tg.sent.length, sentBefore, "no manda mensajes nuevos");
-  assert.equal(tg.answers.at(-1), "✓ 1 guardada(s) · 🗑 1 quitada(s)");
+  assert.equal(tg.answers.at(-1), "➕ 1 agregada(s) · 🚫 1 no agregada(s)");
 });
 
 test("las tareas con duda quedan ⚠️ y no se guardan hasta tocarlas", async () => {
@@ -192,11 +193,12 @@ test("las tareas con duda quedan ⚠️ y no se guardan hasta tocarlas", async (
   );
   assert.match(draft.text, /⚠️ 2\. EGO pendiente/);
   assert.match(draft.text, /❓ ¿Solicitar o reclamar\?/);
-  assert.equal(draft.opts!.keyboard!.at(-1)![1]!.text, "✓ Guardar 1 (quedan 1 ⚠️)");
+  assert.equal(draft.opts!.keyboard!.at(-1)![1]!.text, "➕ Agregar 1 a pendientes");
 
   await handleUpdate(cbUpdate(`d:s:${batchId}`, draft.id), deps);
   assert.equal((raw.prepare("SELECT status FROM batches").get() as { status: string }).status, "draft");
-  assert.match(lastEdit().text, /✅ 1\. hemograma/);
+  assert.match(lastEdit().text, /Entendí 2[\s\S]* 1\. hemograma/);
+  assert.equal(lastEdit().keyboard![0]!.length, 1, "solo queda el botón de la ⚠️");
 
   await handleUpdate(cbUpdate(`d:t:${items[1]!.id}`, draft.id), deps); // revisada: se incluye
   await handleUpdate(cbUpdate(`d:s:${batchId}`, draft.id), deps);
@@ -219,7 +221,7 @@ test("editar desde el borrador: todo en el mismo mensaje y el chat queda limpio"
   assert.deepEqual(tg.deleted, [prompt.id, reply.message.message_id]);
 
   await handleUpdate(cbUpdate(`i:b:${items[0]!.id}`, draft.id), deps); // ⬅ Listo
-  assert.match(lastEdit().text, /📋 Borrador[\s\S]*hemograma — 🕐 antes de las 11:00/);
+  assert.match(lastEdit().text, /📋 Entendí[\s\S]*hemograma — 🕐 antes de las 11:00/);
 });
 
 test("pedir /procesar con un borrador abierto lo reenvía y deja una sola copia con botones", async () => {
@@ -228,5 +230,5 @@ test("pedir /procesar con un borrador abierto lo reenvía y deja una sola copia 
   const old = tg.edits.filter((e) => e.messageId === draft.id).at(-1)!;
   assert.match(old.text, /sigue más abajo/);
   assert.ok(!old.keyboard?.length);
-  assert.match(tg.sent.at(-1)!.text, /📋 Borrador/);
+  assert.match(tg.sent.at(-1)!.text, /📋 Entendí/);
 });

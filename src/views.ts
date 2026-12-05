@@ -176,28 +176,46 @@ export function parsePriority(s: string): Priority | null {
 }
 
 // ───────────── Borrador en un solo mensaje ─────────────
+//
+// El borrador NO marca tareas como hechas: solo decide cuáles se agregan a /pendientes.
+// Por eso evita ✓/✗ (se leen como "hecho"): las que se agregan van sin marca,
+// las que no, con 🚫, y las dudosas con ⚠️.
 
-const MARK_ICON: Record<DraftItem["mark"], string> = { in: "✓", out: "✗", review: "⚠️" };
+const MARK_ICON: Record<DraftItem["mark"], string> = { in: "", out: "🚫", review: "⚠️" };
 
 /** Las alertas traen "Tarea 3 (A): ..." con el número interno de la IA; bajo su tarea sobra. */
 const stripTaskPrefix = (a: string) => a.replace(/^Tarea \d+(?: \([^)]*\))?: /, "");
 
 function draftLine(item: DraftItem, i: number): string {
   const due = formatDue(item);
-  const icon =
-    item.decision === "confirmed" ? "✅" : item.decision === "discarded" ? "🗑" : MARK_ICON[item.mark];
   const extra = [
     due && `🕐 ${due}`,
     item.status !== "pendiente" && STATUS_LABEL[item.status].toLowerCase(),
     item.priority !== "P3" && item.priority,
     item.depends_on_n !== null && "⛓",
   ].filter(Boolean);
-  return ` ${icon} ${i}. ${item.action}${extra.length ? ` — ${extra.join(" · ")}` : ""}`;
+  const icon = item.decision === "pending" ? MARK_ICON[item.mark] : "";
+  const tail = item.decision === "pending" && item.mark === "out" ? " (no se agrega)" : "";
+  return ` ${icon ? `${icon} ` : ""}${i}. ${item.action}${extra.length ? ` — ${extra.join(" · ")}` : ""}${tail}`;
 }
 
 /** Elementos en el orden en que se muestran, con su número visible (1..n). */
 export function numbered(items: DraftItem[]): { item: DraftItem; i: number }[] {
   return sortItems(items).map((item, idx) => ({ item, i: idx + 1 }));
+}
+
+function groupedLines(list: { item: DraftItem; i: number }[], withDetails: boolean): string[] {
+  const lines: string[] = [];
+  let group: string | null | undefined;
+  for (const { item, i } of list) {
+    if (item.patient !== group) lines.push(item.patient ?? "Sin paciente"), (group = item.patient);
+    lines.push(draftLine(item, i));
+    if (withDetails && item.decision === "pending") {
+      if (item.doubt) lines.push(`      ❓ ${item.doubt}`);
+      for (const a of item.alerts) lines.push(`      ⚠️ ${stripTaskPrefix(a)}`);
+    }
+  }
+  return lines;
 }
 
 export type DraftMode = "main" | "edit";
@@ -213,65 +231,67 @@ export function draftView(
 
   // Borrador cerrado: el mismo mensaje queda como resumen.
   if (!pending.length) {
-    const saved = list.filter(({ item }) => item.decision === "confirmed").length;
-    const removed = list.length - saved;
-    const lines = [`✅ Guardadas ${saved} tarea(s)${removed ? ` · 🗑 ${removed} quitada(s)` : ""}`, ""];
-    let group: string | null | undefined;
-    for (const { item, i } of list) {
-      if (item.patient !== group) lines.push(item.patient ?? "Sin paciente"), (group = item.patient);
-      lines.push(draftLine(item, i));
-    }
+    const added = list.filter(({ item }) => item.decision === "confirmed");
+    const skipped = list.length - added.length;
+    const lines = added.length
+      ? [
+          `➕ Agregué ${added.length} tarea(s) a tus pendientes:`,
+          "",
+          ...groupedLines(added.map(({ item }, idx) => ({ item, i: idx + 1 })), false),
+        ]
+      : ["No se agregó ninguna tarea."];
+    if (skipped) lines.push("", `🚫 ${skipped} no agregada(s).`);
     if (footer.inbox) lines.push("", `📥 Tenés ${footer.inbox} nota(s) nueva(s) en /bandeja.`);
-    return { text: lines.join("\n"), keyboard: [[btn("📋 Ver pendientes", "l:p")]] };
+    return { text: lines.join("\n"), keyboard: added.length ? [[btn("📋 Ver pendientes", "l:p")]] : [] };
   }
 
-  const lines = [`📋 Borrador · ${list.length} tarea(s)`, ""];
-  let group: string | null | undefined;
-  for (const { item, i } of list) {
-    if (item.patient !== group) lines.push(item.patient ?? "Sin paciente"), (group = item.patient);
-    lines.push(draftLine(item, i));
-    if (item.decision === "pending") {
-      if (item.doubt) lines.push(`      ❓ ${item.doubt}`);
-      for (const a of item.alerts) lines.push(`      ⚠️ ${stripTaskPrefix(a)}`);
-    }
-  }
+  const lines = [
+    `📋 Entendí ${list.length} tarea(s) de tus notas.`,
+    "¿Las agrego a tus pendientes?",
+    "",
+    ...groupedLines(list, true),
+  ];
   const general = [
     ...batch.alerts.map((a) => `⚠️ ${a}`),
     ...batch.no_action.map((x) => `➖ Sin tareas: «${x.text}» (${x.reason})`),
   ];
   if (general.length) lines.push("", ...general);
 
-  const toSave = pending.filter(({ item }) => item.mark === "in").length;
+  const toAdd = pending.filter(({ item }) => item.mark === "in").length;
   const review = pending.filter(({ item }) => item.mark === "review").length;
   lines.push(
     "",
     mode === "edit"
-      ? "✏️ Tocá el número de la tarea que querés editar."
-      : review
-        ? `Tocá un número para quitarlo o ponerlo. Las ⚠️ no se guardan hasta que las toques.`
-        : "Tocá un número para quitarlo o ponerlo.",
+      ? "✏️ Tocá el número de la tarea que querés corregir."
+      : [
+          "Si alguna sobra o está mal, tocá su número y no se agrega (tocalo otra vez para volver a ponerla).",
+          review ? "Las ⚠️ tienen dudas: revisalas y tocalas para agregarlas." : "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
   );
 
   const numberButtons = pending.map(({ item, i }) =>
-    mode === "edit" ? btn(`✏️ ${i}`, `i:e:${item.id}`) : btn(`${i} ${MARK_ICON[item.mark]}`, `d:t:${item.id}`),
+    mode === "edit"
+      ? btn(`✏️ ${i}`, `i:e:${item.id}`)
+      : btn(MARK_ICON[item.mark] ? `${i} ${MARK_ICON[item.mark]}` : `${i}`, `d:t:${item.id}`),
   );
   const keyboard: Keyboard = [];
   for (let k = 0; k < numberButtons.length; k += 5) keyboard.push(numberButtons.slice(k, k + 5));
+  const saveLabel = toAdd
+    ? `➕ Agregar ${toAdd} a pendientes`
+    : review
+      ? "➕ Agregar 0 (revisá las ⚠️)"
+      : "🗑 No agregar ninguna";
   keyboard.push(
     mode === "edit"
       ? [btn("⬅ Volver", `d:m:${batch.id}`)]
-      : [
-          btn("✏️ Editar", `d:e:${batch.id}`),
-          btn(
-            toSave || review ? `✓ Guardar ${toSave}${review ? ` (quedan ${review} ⚠️)` : ""}` : "✓ Cerrar borrador",
-            `d:s:${batch.id}`,
-          ),
-        ],
+      : [btn("✏️ Corregir", `d:e:${batch.id}`), btn(saveLabel, `d:s:${batch.id}`)],
   );
   return { text: lines.join("\n"), keyboard };
 }
 
-/** Siguiente marca al tocar el número: revisar → guardar ↔ quitar. */
+/** Siguiente marca al tocar el número: revisar → agregar ↔ no agregar. */
 export function nextMark(mark: DraftItem["mark"]): DraftItem["mark"] {
   return mark === "in" ? "out" : "in";
 }

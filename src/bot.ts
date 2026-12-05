@@ -248,7 +248,7 @@ async function handleCallback(cb: CallbackQuery, deps: Deps): Promise<void> {
       const mark = nextMark(item.mark);
       await deps.repo.setItemMark(item.id, mark);
       await refreshHeader(item.batch_id, deps);
-      return answer(mark === "in" ? "✓ Se guarda" : "✗ Se quita");
+      return answer(mark === "in" ? "Se agrega a pendientes" : "🚫 No se agrega");
     }
     const batch = await deps.repo.getBatch(id);
     if (!batch || batch.chat_id !== chatId) return answer("No encontrado.");
@@ -262,9 +262,9 @@ async function handleCallback(cb: CallbackQuery, deps: Deps): Promise<void> {
     }
     if (op === "s") {
       const r = await saveDraft(id, deps);
-      if (!r.saved && !r.removed && r.review) return answer("Tocá primero las ⚠️ para revisarlas.");
+      if (!r.saved && !r.removed && r.review) return answer("Revisá primero las ⚠️ y tocalas para agregarlas.");
       return answer(
-        [r.saved && `✓ ${r.saved} guardada(s)`, r.removed && `🗑 ${r.removed} quitada(s)`, r.review && `quedan ${r.review} ⚠️`]
+        [r.saved && `➕ ${r.saved} agregada(s)`, r.removed && `🚫 ${r.removed} no agregada(s)`, r.review && `quedan ${r.review} ⚠️`]
           .filter(Boolean)
           .join(" · ") || "Listo",
       );
