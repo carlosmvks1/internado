@@ -116,3 +116,20 @@ test("respuesta vacía de la IA: es una falla, no un borrador cerrado", async ()
   assert.match(tg.sent.at(-1)!.text, /No pude procesar/);
   assert.ok(!tg.sent.some((s) => s.text.includes("Borrador cerrado")));
 });
+
+test("lee la respuesta de la IA en formato propio y en formato OpenAI (gpt-oss)", async () => {
+  const { extractResponse } = await import("../src/ai/interpreter");
+  const draft = { tasks: [], no_action: [] };
+  assert.deepEqual(extractResponse({ response: draft }), draft);
+  assert.equal(extractResponse({ choices: [{ message: { content: '{"tasks":[]}' } }] }), '{"tasks":[]}');
+});
+
+test("flujo completo con respuesta en formato OpenAI", async () => {
+  const content = JSON.stringify({ tasks: [task(1, { patient: "Cama 1", action: "hemograma" })], no_action: [] });
+  const ai = { run: async () => ({ choices: [{ message: { role: "assistant", content } }] }) };
+  const { deps, tg, queue } = makeDeps(ai);
+  await handleUpdate(textUpdate("Cama 1: hemograma"), deps);
+  await handleUpdate(textUpdate("/procesar"), deps);
+  await runBatch(queue[0]!, deps);
+  assert.match(tg.sent.find((s) => s.text.startsWith("📋 Borrador"))!.text, /1 tarea/);
+});

@@ -7,7 +7,12 @@ export interface AiRunner {
   run(model: string, input: Record<string, unknown>): Promise<unknown>;
 }
 
-export const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+/**
+ * Elegido por evaluación (2026-12-05): fiel al texto, resuelve dependencias y dudas, ~90 neuronas
+ * por /procesar. llama-3.3-70b con json_schema devolvía borradores vacíos; llama-4-scout
+ * cambiaba acciones ("tomar BH" → "reclamar BH"); qwen3.8-27b es bueno pero ~5× más caro.
+ */
+export const DEFAULT_MODEL = "@cf/openai/gpt-oss-120b";
 
 /** Interpreta notas con Workers AI. El proveedor es reemplazable implementando AiRunner. */
 export async function interpretNotes(
@@ -23,8 +28,8 @@ export async function interpretNotes(
     response_format: { type: "json_schema", json_schema: DRAFT_JSON_SCHEMA },
     temperature: 0,
     max_tokens: 4096, // el valor por defecto de Workers AI (256) truncaría el JSON
-  })) as { response?: unknown };
-  const raw = out?.response ?? out;
+  })) as unknown;
+  const raw = extractResponse(out);
   return { ...validateDraft(raw, notes), raw };
 }
 
@@ -45,4 +50,16 @@ export class RestAiRunner implements AiRunner {
     if (!data.success) throw new Error(`Workers AI: ${JSON.stringify(data.errors)}`);
     return data.result;
   }
+}
+
+/**
+ * Workers AI responde en dos formatos según el modelo: { response } (formato propio)
+ * o { choices: [{ message: { content } }] } (compatible con OpenAI, p. ej. gpt-oss).
+ */
+export function extractResponse(out: unknown): unknown {
+  const o = out as { response?: unknown; choices?: { message?: { content?: unknown } }[] } | null;
+  if (o?.response !== undefined && o.response !== null) return o.response;
+  const content = o?.choices?.[0]?.message?.content;
+  if (content !== undefined && content !== null) return content;
+  return out;
 }
