@@ -1,6 +1,6 @@
 import { handleUpdate, type Deps } from "./bot";
 import { Repo } from "./db";
-import { runBatch } from "./process";
+import { runBatch, sweep } from "./process";
 import { BOT_COMMANDS } from "./messages";
 import { HttpTelegramClient, type Update } from "./telegram";
 
@@ -45,6 +45,13 @@ export default {
       return text("Error", 500);
     }
     return text("ok");
+  },
+
+  /** Cron: libera procesamientos colgados y limpia datos temporales. */
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    if (!env.TELEGRAM_BOT_TOKEN) return;
+    const r = await sweep(makeDeps(env));
+    if (r.expired || r.prompts) console.log("sweep", r);
   },
 
   /** Consumidor de la cola: interpreta notas con la IA (puede tardar ~1 min). */

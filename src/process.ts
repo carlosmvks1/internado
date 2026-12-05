@@ -74,7 +74,15 @@ export async function startProcessing(chatId: number, deps: Deps): Promise<void>
 export async function runBatch(batchId: number, deps: Deps): Promise<void> {
   const { repo, tg } = deps;
   // Transición condicional: una entrega duplicada de la cola no vuelve a procesar.
-  if (!(await repo.transitionBatch(batchId, ["queued"], "interpreting", deps.now()))) return;
+  if (!(await repo.transitionBatch(batchId, ["queued"], "interpreting", deps.now()))) {
+    // Reintento tras un fallo al enviar el borrador: completar el envío pendiente.
+    const current = await repo.getBatch(batchId);
+    if (current?.status === "draft") {
+      await sendDraft(batchId, deps, { resume: true });
+      await maybeFinish(batchId, deps);
+    }
+    return;
+  }
   const batch = (await repo.getBatch(batchId))!;
   const notes = await repo.notesOfBatch(batchId);
   const model = deps.model ?? DEFAULT_MODEL;
@@ -141,17 +149,28 @@ async function failBatch(batchId: number, chatId: number, err: unknown, deps: De
   );
 }
 
-/** Envía (o reenvía) el encabezado y las propuestas del borrador. */
-export async function sendDraft(batchId: number, deps: Deps, opts: { onlyPending?: boolean } = {}): Promise<void> {
+/**
+ * Envía (o reenvía) el encabezado y las propuestas del borrador.
+ * onlyPending: reenviar solo lo que falta decidir (al pedir /procesar con un borrador abierto).
+ * resume: completar un envío interrumpido; solo manda lo que todavía no se envió.
+ */
+export async function sendDraft(
+  batchId: number,
+  deps: Deps,
+  opts: { onlyPending?: boolean; resume?: boolean } = {},
+): Promise<void> {
   const { repo, tg } = deps;
   const batch = (await repo.getBatch(batchId))!;
   const items = await repo.listItems(batchId);
-  const headerId = await tg.sendMessage(batch.chat_id, headerText(batch, items), {
-    keyboard: headerKeyboard(batch, items),
-  });
-  await repo.setBatchHeader(batchId, headerId);
+  if (!opts.resume || !batch.header_message_id) {
+    const headerId = await tg.sendMessage(batch.chat_id, headerText(batch, items), {
+      keyboard: headerKeyboard(batch, items),
+    });
+    await repo.setBatchHeader(batchId, headerId);
+  }
   for (const item of sortItems(items)) {
     if (opts.onlyPending && item.decision !== "pending") continue;
+    if (opts.resume && item.message_id) continue;
     const id = await tg.sendMessage(batch.chat_id, itemText(item), { keyboard: itemKeyboard(item) });
     await repo.setItemMessage(item.id, id);
   }
@@ -217,4 +236,30 @@ export async function maybeFinish(batchId: number, deps: Deps): Promise<void> {
       .filter(Boolean)
       .join("\n"),
   );
+}
+
+/** Los pedidos de edición sin responder se borran después de esto. */
+export const INPUT_PROMPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Mantenimiento periódico (cron): libera procesamientos colgados (p. ej. si el Worker
+ * se cortó mientras la IA trabajaba) y avisa al usuario; limpia pedidos de edición viejos.
+ */
+export async function sweep(deps: Deps): Promise<{ expired: number; prompts: number }> {
+  const { repo, tg } = deps;
+  const now = deps.now();
+  let expired = 0;
+  for (const batch of await repo.listStaleBatches(new Date(now.getTime() - STALE_MS))) {
+    if (!(await repo.transitionBatch(batch.id, ["queued", "interpreting"], "failed", now, "tiempo agotado"))) continue;
+    await repo.releaseNotes(batch.id);
+    expired++;
+    await tg
+      .sendMessage(
+        batch.chat_id,
+        "❌ El procesamiento tardó demasiado y se canceló. Tus notas siguen en /bandeja; probá de nuevo con /procesar.",
+      )
+      .catch((e) => console.warn("sweep notify failed", e));
+  }
+  const prompts = await repo.deleteInputPromptsBefore(new Date(now.getTime() - INPUT_PROMPT_TTL_MS));
+  return { expired, prompts };
 }

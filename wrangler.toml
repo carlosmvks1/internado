@@ -29,3 +29,6 @@ queue = "ronda-md-procesar"
 max_batch_size = 1
 max_batch_timeout = 1
 max_retries = 2
+
+[triggers]
+crons = ["*/15 * * * *"] # libera procesamientos colgados (ver sweep en src/process.ts)

@@ -46,9 +46,19 @@ export function validateDraft(raw: unknown, notes: PromptNote[]): Validated {
   const issues: Issue[] = [];
   const warn = (text: string, task?: number) => issues.push({ kind: "warning", text, task });
   const byN = new Map(notes.map((n) => [n.n, n]));
-  const taskNs = new Set(draft.tasks.map((t) => t.n));
 
-  if (taskNs.size !== draft.tasks.length) warn("La IA numeró dos tareas igual.");
+  // Números repetidos: la base guarda una tarea por (borrador, n) y descartaría la segunda
+  // en silencio junto con sus notas. Se renumera y queda marcada para revisión.
+  const taskNs = new Set<number>();
+  let nextN = Math.max(0, ...draft.tasks.map((t) => t.n)) + 1;
+  for (const t of draft.tasks) {
+    if (taskNs.has(t.n)) {
+      const old = t.n;
+      t.n = nextN++;
+      warn(`Tarea ${t.n}: la IA repitió el número ${old}; se renumeró. Revisá que no esté duplicada y su dependencia.`, t.n);
+    }
+    taskNs.add(t.n);
+  }
 
   for (const t of draft.tasks) {
     const label = describe(t);

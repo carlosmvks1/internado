@@ -266,6 +266,15 @@ export class Repo {
       .run();
   }
 
+  /** Procesamientos en cola o interpretando sin avances desde antes de `before`. */
+  async listStaleBatches(before: Date): Promise<Batch[]> {
+    const r = await this.db
+      .prepare(`SELECT * FROM batches WHERE status IN ('queued', 'interpreting') AND updated_at < ?`)
+      .bind(before.toISOString())
+      .all<RawBatch>();
+    return r.results.map(parseBatch);
+  }
+
   async setBatchHeader(id: number, messageId: number): Promise<void> {
     await this.db.prepare(`UPDATE batches SET header_message_id = ? WHERE id = ?`).bind(messageId, id).run();
   }
@@ -514,6 +523,15 @@ export class Repo {
       .prepare(`SELECT target, target_id, field FROM input_prompts WHERE chat_id = ? AND message_id = ?`)
       .bind(chatId, messageId)
       .first<InputPrompt>();
+  }
+
+  /** Borra pedidos de edición que nunca se respondieron. Devuelve cuántos. */
+  async deleteInputPromptsBefore(before: Date): Promise<number> {
+    const r = await this.db
+      .prepare(`DELETE FROM input_prompts WHERE created_at < ?`)
+      .bind(before.toISOString())
+      .run();
+    return r.meta.changes;
   }
 
   async deleteInputPrompt(chatId: number, messageId: number): Promise<void> {
