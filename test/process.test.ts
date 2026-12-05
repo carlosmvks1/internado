@@ -45,27 +45,23 @@ test("número repetido: ninguna nota se pierde ni queda procesada sin tarea", as
   assert.ok(JSON.parse(alerts.alerts).length > 0);
 });
 
-test("si Telegram falla al enviar el borrador, el reintento lo completa sin duplicar", async () => {
+test("si Telegram falla al enviar el borrador, el reintento lo manda una sola vez", async () => {
   const ai = new FakeAi({ tasks: [task(1), task(2)], no_action: [] });
   const { deps, tg, queue } = makeDeps(ai);
   await handleUpdate(textUpdate("A uno"), deps);
   await handleUpdate(textUpdate("A dos"), deps);
   await handleUpdate(textUpdate("/procesar"), deps);
   const before = tg.sent.length;
-  tg.failAfter = 2; // encabezado y 1.ª propuesta salen; la 2.ª falla
+  tg.failAfter = 0; // el envío del borrador falla
   await assert.rejects(runBatch(queue[0]!, deps));
-  const afterFail = tg.sent.slice(before).map((s) => s.text);
-  assert.equal(afterFail.length, 2);
+  assert.equal(tg.sent.length, before);
 
   await runBatch(queue[0]!, deps); // reintento de la cola
-  const all = tg.sent.slice(before).map((s) => s.text);
-  assert.equal(all.filter((t) => t.startsWith("📋 Borrador")).length, 1, "el encabezado no se repite");
-  assert.equal(all.filter((t) => t.includes("tarea 1")).length, 1);
-  assert.equal(all.filter((t) => t.includes("tarea 2")).length, 1);
+  await runBatch(queue[0]!, deps); // entrega duplicada
+  const drafts = tg.sent.slice(before).filter((s) => s.text.startsWith("📋 Borrador"));
+  assert.equal(drafts.length, 1, "un solo mensaje de borrador");
+  assert.match(drafts[0]!.text, /tarea 1[\s\S]*tarea 2/);
   assert.equal(ai.calls, 1, "no se vuelve a llamar a la IA");
-
-  await runBatch(queue[0]!, deps); // entrega duplicada: nada nuevo
-  assert.equal(tg.sent.length - before, 3);
 });
 
 test("sweep libera un procesamiento colgado, devuelve las notas y avisa", async () => {
@@ -132,4 +128,105 @@ test("flujo completo con respuesta en formato OpenAI", async () => {
   await handleUpdate(textUpdate("/procesar"), deps);
   await runBatch(queue[0]!, deps);
   assert.match(tg.sent.find((s) => s.text.startsWith("📋 Borrador"))!.text, /1 tarea/);
+});
+
+// ───────────── Borrador en un solo mensaje ─────────────
+
+const cbUpdate = (data: string, messageId: number) => ({
+  update_id: Math.floor(Math.random() * 1e9),
+  callback_query: {
+    id: "cb",
+    from: { id: 42, is_bot: false, first_name: "Dr" },
+    message: { message_id: messageId, date: 0, chat: { id: CHAT, type: "private" as const } },
+    data,
+  },
+});
+
+async function draftWith(tasks: unknown[], texts: string[]) {
+  const ctx = makeDeps(new FakeAi({ tasks, no_action: [] }));
+  for (const t of texts) await handleUpdate(textUpdate(t), ctx.deps);
+  await handleUpdate(textUpdate("/procesar"), ctx.deps);
+  await runBatch(ctx.queue[0]!, ctx.deps);
+  const draft = ctx.tg.sent.at(-1)!;
+  const items = await ctx.deps.repo.listItems(ctx.queue[0]!);
+  const lastEdit = () => ctx.tg.edits.filter((e) => e.messageId === draft.id).at(-1)!;
+  return { ...ctx, draft, items, lastEdit, batchId: ctx.queue[0]! };
+}
+
+test("el borrador es un solo mensaje agrupado por paciente, sin repetir las notas", async () => {
+  const { tg, draft } = await draftWith(
+    [task(1, { patient: "Cama 1", action: "hemograma", source_notes: [1] }), task(2, { patient: "Cama 1", action: "CD4", source_notes: [1] }), task(3, { patient: "Cama 2", action: "IC cardio", source_notes: [2] })],
+    ["Cama 1: hemograma, CD4", "Cama 2: IC cardio"],
+  );
+  assert.equal(tg.sent.filter((s) => s.text.startsWith("📋 Borrador")).length, 1);
+  assert.equal(draft.text.match(/Cama 1/g)!.length, 1, "el paciente aparece una vez como grupo");
+  assert.ok(!draft.text.includes("«"), "no repite el texto de las notas");
+  const kb = draft.opts!.keyboard!;
+  assert.deepEqual(kb[0]!.map((b) => b.text), ["1 ✓", "2 ✓", "3 ✓"]);
+  assert.deepEqual(kb.at(-1)!.map((b) => b.text), ["✏️ Editar", "✓ Guardar 3"]);
+});
+
+test("tocar un número lo quita; Guardar guarda el resto y el mensaje queda como resumen", async () => {
+  const { deps, tg, raw, draft, items, lastEdit } = await draftWith(
+    [task(1, { action: "hemograma" }), task(2, { action: "CD4", source_notes: [1] })],
+    ["A hemograma CD4"],
+  );
+  const sentBefore = tg.sent.length;
+  await handleUpdate(cbUpdate(`d:t:${items[1]!.id}`, draft.id), deps);
+  assert.deepEqual(lastEdit().keyboard!.at(-1)!.map((b) => b.text), ["✏️ Editar", "✓ Guardar 1"]);
+  assert.equal(lastEdit().keyboard![0]![1]!.text, "2 ✗");
+
+  await handleUpdate(cbUpdate(`d:s:${items[0]!.batch_id}`, draft.id), deps);
+  assert.equal((raw.prepare("SELECT COUNT(*) n FROM tasks").get() as { n: number }).n, 1);
+  assert.equal((raw.prepare("SELECT status FROM batches").get() as { status: string }).status, "finished");
+  assert.match(lastEdit().text, /Guardadas 1 tarea\(s\) · 🗑 1 quitada/);
+  assert.deepEqual(lastEdit().keyboard, [[{ text: "📋 Ver pendientes", callback_data: "l:p" }]]);
+  assert.equal(tg.sent.length, sentBefore, "no manda mensajes nuevos");
+  assert.equal(tg.answers.at(-1), "✓ 1 guardada(s) · 🗑 1 quitada(s)");
+});
+
+test("las tareas con duda quedan ⚠️ y no se guardan hasta tocarlas", async () => {
+  const { deps, raw, draft, items, lastEdit, batchId } = await draftWith(
+    [task(1, { action: "hemograma" }), task(2, { action: "EGO pendiente", doubt: "¿Solicitar o reclamar?", source_notes: [1] })],
+    ["A hemograma, pendiente EGO"],
+  );
+  assert.match(draft.text, /⚠️ 2\. EGO pendiente/);
+  assert.match(draft.text, /❓ ¿Solicitar o reclamar\?/);
+  assert.equal(draft.opts!.keyboard!.at(-1)![1]!.text, "✓ Guardar 1 (quedan 1 ⚠️)");
+
+  await handleUpdate(cbUpdate(`d:s:${batchId}`, draft.id), deps);
+  assert.equal((raw.prepare("SELECT status FROM batches").get() as { status: string }).status, "draft");
+  assert.match(lastEdit().text, /✅ 1\. hemograma/);
+
+  await handleUpdate(cbUpdate(`d:t:${items[1]!.id}`, draft.id), deps); // revisada: se incluye
+  await handleUpdate(cbUpdate(`d:s:${batchId}`, draft.id), deps);
+  assert.equal((raw.prepare("SELECT COUNT(*) n FROM tasks").get() as { n: number }).n, 2);
+  assert.equal((raw.prepare("SELECT status FROM batches").get() as { status: string }).status, "finished");
+});
+
+test("editar desde el borrador: todo en el mismo mensaje y el chat queda limpio", async () => {
+  const { deps, tg, draft, items, lastEdit, batchId } = await draftWith([task(1, { action: "hemograma" })], ["A hemograma"]);
+  await handleUpdate(cbUpdate(`d:e:${batchId}`, draft.id), deps);
+  assert.equal(lastEdit().keyboard![0]![0]!.text, "✏️ 1");
+  await handleUpdate(cbUpdate(`i:e:${items[0]!.id}`, draft.id), deps);
+  assert.match(lastEdit().text, /✏️ Editando/);
+
+  await handleUpdate(cbUpdate(`i:f:${items[0]!.id}:d`, draft.id), deps); // pedir plazo
+  const prompt = tg.sent.at(-1)!;
+  const reply = textUpdate("antes 11");
+  await handleUpdate({ ...reply, message: { ...reply.message, reply_to_message: { message_id: prompt.id, date: 0, chat: { id: CHAT, type: "private" as const } } } }, deps);
+  assert.match(lastEdit().text, /antes de las 11:00/);
+  assert.deepEqual(tg.deleted, [prompt.id, reply.message.message_id]);
+
+  await handleUpdate(cbUpdate(`i:b:${items[0]!.id}`, draft.id), deps); // ⬅ Listo
+  assert.match(lastEdit().text, /📋 Borrador[\s\S]*hemograma — 🕐 antes de las 11:00/);
+});
+
+test("pedir /procesar con un borrador abierto lo reenvía y deja una sola copia con botones", async () => {
+  const { deps, tg, draft } = await draftWith([task(1)], ["A uno"]);
+  await handleUpdate(textUpdate("/procesar"), deps);
+  const old = tg.edits.filter((e) => e.messageId === draft.id).at(-1)!;
+  assert.match(old.text, /sigue más abajo/);
+  assert.ok(!old.keyboard?.length);
+  assert.match(tg.sent.at(-1)!.text, /📋 Borrador/);
 });

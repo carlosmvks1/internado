@@ -13,7 +13,7 @@ import { interpretNotes, DEFAULT_MODEL } from "./ai/interpreter";
 import { DraftParseError } from "./ai/validate";
 import { formatTime } from "./messages";
 import { suggestPriority } from "./priority";
-import { headerKeyboard, headerText, itemKeyboard, itemText, needsReview, sortItems } from "./views";
+import { draftView, itemText, needsReview, type DraftMode } from "./views";
 
 /** Un procesamiento en cola o interpretando por más de esto se considera colgado. */
 export const STALE_MS = 10 * 60 * 1000;
@@ -35,7 +35,7 @@ export async function startProcessing(chatId: number, deps: Deps): Promise<void>
       chatId,
       `Tenés un borrador abierto con ${pending} tarea(s) por decidir. Te lo reenvío; cuando lo cierres podés procesar las notas nuevas.`,
     );
-    await sendDraft(active.id, deps, { onlyPending: true });
+    await sendDraft(active.id, deps);
     return;
   }
   if (active) {
@@ -150,39 +150,51 @@ async function failBatch(batchId: number, chatId: number, err: unknown, deps: De
 }
 
 /**
- * Envía (o reenvía) el encabezado y las propuestas del borrador.
- * onlyPending: reenviar solo lo que falta decidir (al pedir /procesar con un borrador abierto).
- * resume: completar un envío interrumpido; solo manda lo que todavía no se envió.
+ * Envía el borrador como un solo mensaje con botones y guarda su id.
+ * resume: si ya se envió (reintento de la cola), no lo repite.
+ * Sin resume (p. ej. /procesar con un borrador abierto) lo manda de nuevo al final del chat.
  */
-export async function sendDraft(
-  batchId: number,
-  deps: Deps,
-  opts: { onlyPending?: boolean; resume?: boolean } = {},
-): Promise<void> {
+export async function sendDraft(batchId: number, deps: Deps, opts: { resume?: boolean } = {}): Promise<void> {
   const { repo, tg } = deps;
   const batch = (await repo.getBatch(batchId))!;
-  const items = await repo.listItems(batchId);
-  if (!opts.resume || !batch.header_message_id) {
-    const headerId = await tg.sendMessage(batch.chat_id, headerText(batch, items), {
-      keyboard: headerKeyboard(batch, items),
-    });
-    await repo.setBatchHeader(batchId, headerId);
+  if (opts.resume && batch.header_message_id) return;
+  if (batch.header_message_id) {
+    // Una sola copia con botones: la anterior queda como aviso.
+    await tg
+      .editMessage(batch.chat_id, batch.header_message_id, "⬇️ Este borrador sigue más abajo.")
+      .catch(() => undefined);
   }
-  for (const item of sortItems(items)) {
-    if (opts.onlyPending && item.decision !== "pending") continue;
-    if (opts.resume && item.message_id) continue;
-    const id = await tg.sendMessage(batch.chat_id, itemText(item), { keyboard: itemKeyboard(item) });
-    await repo.setItemMessage(item.id, id);
-  }
+  const view = draftView(batch, await repo.listItems(batchId));
+  const id = await tg.sendMessage(batch.chat_id, view.text, { keyboard: view.keyboard });
+  await repo.setBatchHeader(batchId, id);
 }
 
-export async function refreshHeader(batchId: number, deps: Deps): Promise<void> {
+/** Vuelve a dibujar el mensaje del borrador (lista o modo edición). */
+export async function refreshHeader(batchId: number, deps: Deps, mode: DraftMode = "main"): Promise<void> {
   const batch = await deps.repo.getBatch(batchId);
   if (!batch?.header_message_id) return;
   const items = await deps.repo.listItems(batchId);
+  const inbox = batch.status === "finished" ? await deps.repo.countInbox(batch.chat_id) : 0;
+  const view = draftView(batch, items, mode, { inbox });
   await deps.tg
-    .editMessage(batch.chat_id, batch.header_message_id, headerText(batch, items), headerKeyboard(batch, items))
-    .catch((e) => console.warn("header edit failed", e));
+    .editMessage(batch.chat_id, batch.header_message_id, view.text, view.keyboard)
+    .catch((e) => console.warn("draft edit failed", e));
+}
+
+/**
+ * "Guardar": confirma las marcadas ✓ y quita las ✗. Las ⚠️ quedan en el borrador.
+ * Devuelve cuántas se guardaron y quitaron.
+ */
+export async function saveDraft(batchId: number, deps: Deps): Promise<{ saved: number; removed: number; review: number }> {
+  const items = (await deps.repo.listItems(batchId)).filter((i) => i.decision === "pending");
+  let saved = 0;
+  let removed = 0;
+  for (const item of items) {
+    if (item.mark === "in" && (await confirmItem(item, deps)) === "confirmed") saved++;
+    if (item.mark === "out" && (await deps.repo.decideItem(item.id, "discarded", deps.now()))) removed++;
+  }
+  await maybeFinish(batchId, deps);
+  return { saved, removed, review: items.filter((i) => i.mark === "review").length };
 }
 
 /**
@@ -213,29 +225,13 @@ export async function confirmAll(batchId: number, deps: Deps): Promise<number> {
   return count;
 }
 
-/** Cierra el borrador cuando no quedan propuestas por decidir. */
+/** Cierra el borrador cuando no quedan propuestas por decidir: el mensaje pasa a ser el resumen. */
 export async function maybeFinish(batchId: number, deps: Deps): Promise<void> {
-  const { repo, tg } = deps;
+  const { repo } = deps;
   if (await repo.countUndecided(batchId)) return refreshHeader(batchId, deps);
   if (!(await repo.transitionBatch(batchId, ["draft"], "finished", deps.now()))) return;
   await repo.markBatchNotesProcessed(batchId);
   await refreshHeader(batchId, deps);
-  const batch = (await repo.getBatch(batchId))!;
-  const items = await repo.listItems(batchId);
-  const confirmed = items.filter((i) => i.decision === "confirmed").length;
-  const discarded = items.filter((i) => i.decision === "discarded").length;
-  const fresh = await repo.countInbox(batch.chat_id);
-  await tg.sendMessage(
-    batch.chat_id,
-    [
-      `✅ Borrador cerrado: ${confirmed} tarea(s) confirmada(s), ${discarded} descartada(s).`,
-      "Las notas originales quedan guardadas y vinculadas a sus tareas.",
-      "Ver lista: /pendientes",
-      fresh ? `📥 Tenés ${fresh} nota(s) nueva(s) en /bandeja.` : "",
-    ]
-      .filter(Boolean)
-      .join("\n"),
-  );
 }
 
 /** Los pedidos de edición sin responder se borran después de esto. */

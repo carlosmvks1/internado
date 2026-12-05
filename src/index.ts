@@ -52,6 +52,7 @@ export default {
     if (!env.TELEGRAM_BOT_TOKEN) return;
     const r = await sweep(makeDeps(env));
     if (r.expired || r.prompts) console.log("sweep", r);
+    await healWebhook(env).catch((e) => console.warn("webhook check failed", e));
   },
 
   /** Consumidor de la cola: interpreta notas con la IA (puede tardar ~1 min). */
@@ -101,6 +102,26 @@ async function setup(url: URL, env: Env): Promise<Response> {
     return text(`❌ No se pudo conectar con Telegram: ${(err as Error).message}`, 502);
   }
   return text("✅ Ronda MD conectado con Telegram. Ya podés escribirle al bot.");
+}
+
+/** Tipos de actualización que el bot necesita recibir. */
+export const ALLOWED_UPDATES = ["message", "edited_message", "callback_query"];
+
+/**
+ * Si Telegram quedó configurado sin alguno de los tipos que el bot usa (p. ej. sin
+ * callback_query, y entonces los botones "no hacen nada"), lo vuelve a configurar.
+ * Solo reconfigura un webhook que ya apunta a este Worker.
+ */
+async function healWebhook(env: Env): Promise<void> {
+  const tg = new HttpTelegramClient(env.TELEGRAM_BOT_TOKEN);
+  const info = await tg.getWebhookInfo();
+  if (!info.url.endsWith(WEBHOOK_PATH)) return;
+  const allowed = info.allowed_updates ?? [];
+  // Lista vacía = Telegram manda los tipos por defecto, que incluyen todos los que usamos.
+  if (!allowed.length || ALLOWED_UPDATES.every((u) => allowed.includes(u))) return;
+  console.log("webhook sin", ALLOWED_UPDATES.filter((u) => !allowed.includes(u)), "→ reconfigurando");
+  await tg.setWebhook(info.url, await webhookSecret(env.TELEGRAM_BOT_TOKEN));
+  await tg.setMyCommands(BOT_COMMANDS);
 }
 
 /** Secreto del webhook derivado del token: no hace falta guardar otro secreto. */

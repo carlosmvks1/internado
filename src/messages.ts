@@ -10,7 +10,7 @@ export function formatTime(iso: string | Date, timeZone: string): string {
   }).format(d);
 }
 
-export const HELP = `Ronda MD · v0.2.2
+export const HELP = `Ronda MD · v0.3
 
 Durante el pase escribí tus pendientes como mensajes normales. Cada nota guardada recibe 👍; si no ves el 👍, la nota todavía no llegó.
 
@@ -22,7 +22,7 @@ Durante el pase escribí tus pendientes como mensajes normales. Cada nota guarda
 /cerrar — cerrar la jornada (las notas no se borran)
 /ayuda — esta ayuda
 
-En el borrador, cada tarea tiene ✓ Confirmar, ✏️ Editar y ✗ Descartar. "Confirmar todo" solo incluye las tareas sin alertas.
+El borrador llega en un solo mensaje: tocá un número para quitar o poner esa tarea, ✏️ Editar para cambiar una, y ✓ Guardar. Las tareas con ⚠️ tienen dudas y no se guardan hasta que las toques.
 Próximamente: /entrega.`;
 
 export const SAVED_EMOJI = "👍";

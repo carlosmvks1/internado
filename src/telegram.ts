@@ -52,6 +52,8 @@ export interface TelegramClient {
   /** Reemplaza texto y botones de un mensaje. Sin keyboard, quita los botones. */
   editMessage(chatId: number, messageId: number, text: string, keyboard?: Keyboard): Promise<void>;
   answerCallback(callbackId: string, text?: string): Promise<void>;
+  /** Borra un mensaje (en chats privados, del bot o del usuario, con menos de 48 h). */
+  deleteMessage(chatId: number, messageId: number): Promise<void>;
   /** Reacciona a un mensaje. Solo admite emojis de la lista oficial (ej. 👍). */
   react(chatId: number, messageId: number, emoji: string): Promise<void>;
 }
@@ -149,13 +151,21 @@ export class HttpTelegramClient implements TelegramClient {
     await this.call("setWebhook", {
       url,
       secret_token: secretToken,
-      allowed_updates: ["message", "edited_message", "callback_query"],
+      allowed_updates: ["message", "edited_message", "callback_query"], // = ALLOWED_UPDATES en index.ts
       drop_pending_updates: false,
     });
   }
 
   async setMyCommands(commands: { command: string; description: string }[]): Promise<void> {
     await this.call("setMyCommands", { commands });
+  }
+
+  async deleteMessage(chatId: number, messageId: number): Promise<void> {
+    await this.call("deleteMessage", { chat_id: chatId, message_id: messageId });
+  }
+
+  async getWebhookInfo(): Promise<{ url: string; allowed_updates?: string[] }> {
+    return this.call("getWebhookInfo", {});
   }
 
   async react(chatId: number, messageId: number, emoji: string): Promise<void> {

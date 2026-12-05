@@ -55,6 +55,10 @@ export class FakeTelegram implements TelegramClient {
   async answerCallback(_id: string, text?: string): Promise<void> {
     this.answers.push(text);
   }
+  deleted: number[] = [];
+  async deleteMessage(_chatId: number, messageId: number): Promise<void> {
+    this.deleted.push(messageId);
+  }
   async react(): Promise<void> {}
 }
 

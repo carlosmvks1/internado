@@ -12,7 +12,7 @@ import {
   formatTime,
 } from "./messages";
 import { parseDue } from "./priority";
-import { confirmAll, confirmItem, maybeFinish, refreshHeader, startProcessing } from "./process";
+import { confirmAll, confirmItem, maybeFinish, refreshHeader, saveDraft, startProcessing } from "./process";
 import {
   STATUS_CODE,
   STATUS_LABEL,
@@ -20,6 +20,7 @@ import {
   editText,
   itemKeyboard,
   itemText,
+  nextMark,
   parsePriority,
   taskKeyboard,
   taskListView,
@@ -170,17 +171,8 @@ async function handleCommand(command: string, msg: Message, deps: Deps): Promise
     case "procesar":
       return startProcessing(chatId, deps);
 
-    case "pendientes": {
-      const tasks = await repo.listTasks(chatId, ["pendiente", "en_espera"]);
-      const waiting = tasks.filter((t) => t.status === "en_espera").length;
-      const view = taskListView(
-        `📋 Pendientes: ${tasks.length - waiting}${waiting ? ` · ⏸ En espera: ${waiting}` : ""}`,
-        tasks,
-        { doneCount: await repo.countTasks(chatId, "hecha") },
-      );
-      await tg.sendMessage(chatId, view.text, { keyboard: view.keyboard });
-      return;
-    }
+    case "pendientes":
+      return sendPendingList(chatId, deps);
 
     case "espera": {
       const tasks = await repo.listTasks(chatId, ["en_espera"]);
@@ -211,6 +203,17 @@ async function handleCommand(command: string, msg: Message, deps: Deps): Promise
   }
 }
 
+async function sendPendingList(chatId: number, deps: Deps): Promise<void> {
+  const tasks = await deps.repo.listTasks(chatId, ["pendiente", "en_espera"]);
+  const waiting = tasks.filter((t) => t.status === "en_espera").length;
+  const view = taskListView(
+    `📋 Pendientes: ${tasks.length - waiting}${waiting ? ` · ⏸ En espera: ${waiting}` : ""}`,
+    tasks,
+    { doneCount: await deps.repo.countTasks(chatId, "hecha") },
+  );
+  await deps.tg.sendMessage(chatId, view.text, { keyboard: view.keyboard });
+}
+
 // ───────────── Botones ─────────────
 
 async function handleCallback(cb: CallbackQuery, deps: Deps): Promise<void> {
@@ -225,6 +228,47 @@ async function handleCallback(cb: CallbackQuery, deps: Deps): Promise<void> {
     const tasks = await deps.repo.listTasks(chatId, ["hecha"], 20);
     const view = taskListView(`✅ Últimas hechas: ${tasks.length}`, tasks);
     await deps.tg.sendMessage(chatId, view.text, { keyboard: view.keyboard });
+    return answer();
+  }
+
+  if (kind === "l" && op === "p") {
+    await sendPendingList(chatId, deps);
+    return answer();
+  }
+
+  // Borrador en un solo mensaje: d:t:<item> marca, d:e|m|s:<batch> editar, volver, guardar.
+  if (kind === "d") {
+    if (op === "t") {
+      const item = await deps.repo.getItem(id);
+      if (!item || item.chat_id !== chatId) return answer("No encontrado.");
+      if (item.decision !== "pending") {
+        await refreshHeader(item.batch_id, deps);
+        return answer("Esa tarea ya estaba decidida.");
+      }
+      const mark = nextMark(item.mark);
+      await deps.repo.setItemMark(item.id, mark);
+      await refreshHeader(item.batch_id, deps);
+      return answer(mark === "in" ? "✓ Se guarda" : "✗ Se quita");
+    }
+    const batch = await deps.repo.getBatch(id);
+    if (!batch || batch.chat_id !== chatId) return answer("No encontrado.");
+    if (batch.status !== "draft") {
+      await refreshHeader(id, deps);
+      return answer("Este borrador ya está cerrado.");
+    }
+    if (op === "e" || op === "m") {
+      await refreshHeader(id, deps, op === "e" ? "edit" : "main");
+      return answer();
+    }
+    if (op === "s") {
+      const r = await saveDraft(id, deps);
+      if (!r.saved && !r.removed && r.review) return answer("Tocá primero las ⚠️ para revisarlas.");
+      return answer(
+        [r.saved && `✓ ${r.saved} guardada(s)`, r.removed && `🗑 ${r.removed} quitada(s)`, r.review && `quedan ${r.review} ⚠️`]
+          .filter(Boolean)
+          .join(" · ") || "Listo",
+      );
+    }
     return answer();
   }
 
@@ -266,10 +310,18 @@ async function handleItemButton(
   deps: Deps,
 ): Promise<void> {
   const { repo, tg } = deps;
+  const batch = await repo.getBatch(item.batch_id);
+  // El borrador nuevo es un solo mensaje; los borradores viejos tenían un mensaje por tarea.
+  const inDraftMessage = messageId !== undefined && messageId === batch?.header_message_id;
   const show = async (it: DraftItem, keyboardOverride?: "edit") => {
     if (!messageId) return;
-    if (keyboardOverride === "edit") await tg.editMessage(it.chat_id, messageId, editText(it), editKeyboard("i", it.id, it));
-    else await tg.editMessage(it.chat_id, messageId, itemText(it), itemKeyboard(it));
+    if (keyboardOverride === "edit" && it.decision === "pending") {
+      await tg.editMessage(it.chat_id, messageId, editText(it), editKeyboard("i", it.id, it));
+    } else if (inDraftMessage) {
+      await refreshHeader(it.batch_id, deps, keyboardOverride === "edit" ? "edit" : "main");
+    } else {
+      await tg.editMessage(it.chat_id, messageId, itemText(it), itemKeyboard(it));
+    }
   };
 
   if (item.decision !== "pending" && op !== "c" && op !== "x") {
@@ -297,7 +349,7 @@ async function handleItemButton(
       return answer();
     case "b":
       await show(item);
-      await refreshHeader(item.batch_id, deps);
+      if (!inDraftMessage) await refreshHeader(item.batch_id, deps);
       return answer();
     case "s":
     case "p": {
@@ -441,8 +493,19 @@ async function applyInput(
       await tg.sendMessage(chatId, "Esa tarea ya fue confirmada o descartada; no se cambió.");
     } else {
       const fresh = (await repo.getItem(item.id))!;
-      if (fresh.message_id) await tg.editMessage(chatId, fresh.message_id, itemText(fresh), itemKeyboard(fresh)).catch(() => undefined);
-      await tg.sendMessage(chatId, `✓ Actualizada:\n${itemText(fresh)}`, { keyboard: itemKeyboard(fresh) });
+      const batch = await repo.getBatch(fresh.batch_id);
+      if (fresh.message_id) {
+        // Borrador viejo (un mensaje por tarea).
+        await tg.editMessage(chatId, fresh.message_id, itemText(fresh), itemKeyboard(fresh)).catch(() => undefined);
+        await tg.sendMessage(chatId, `✓ Actualizada:\n${itemText(fresh)}`, { keyboard: itemKeyboard(fresh) });
+      } else if (batch?.header_message_id) {
+        // Borrador en un solo mensaje: queda en la tarea que se estaba editando y se limpia el chat.
+        await tg
+          .editMessage(chatId, batch.header_message_id, editText(fresh), editKeyboard("i", fresh.id, fresh))
+          .catch(() => undefined);
+        await tg.deleteMessage(chatId, msg.reply_to_message!.message_id).catch(() => undefined);
+        await tg.deleteMessage(chatId, msg.message_id).catch(() => undefined);
+      }
     }
   } else {
     const task = await repo.getTask(prompt.target_id);

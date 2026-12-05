@@ -82,12 +82,15 @@ export interface NewDraftItem extends TaskFields {
 }
 
 export type Decision = "pending" | "confirmed" | "discarded";
+/** Marca de una propuesta pendiente en el borrador: guardar, quitar o revisar. */
+export type Mark = "in" | "out" | "review";
 
 export interface DraftItem extends NewDraftItem {
   id: number;
   batch_id: number;
   chat_id: number;
   decision: Decision;
+  mark: Mark;
   message_id: number | null;
   /** Texto original de las notas que lo originaron. */
   notes: string[];
@@ -295,12 +298,13 @@ export class Repo {
         .prepare(
           `INSERT OR IGNORE INTO draft_items
              (batch_id, n, patient, category, action, status, priority, due_time, due_kind, due_text,
-              depends_on_n, doubt, alerts)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              depends_on_n, doubt, alerts, mark)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           batchId, it.n, it.patient, it.category, it.action, it.status, it.priority,
           it.due_time, it.due_kind, it.due_text, it.depends_on_n, it.doubt, JSON.stringify(it.alerts),
+          it.doubt || it.alerts.length ? "review" : "in",
         )
         .run();
       if (!r.meta.changes) continue;
@@ -369,6 +373,15 @@ export class Repo {
          WHERE id = ? AND decision = 'pending'`,
       )
       .bind(...entries.map(([, v]) => v ?? null), id)
+      .run();
+    return r.meta.changes > 0;
+  }
+
+  /** Cambia la marca de una propuesta pendiente. false si ya estaba decidida. */
+  async setItemMark(id: number, mark: Mark): Promise<boolean> {
+    const r = await this.db
+      .prepare(`UPDATE draft_items SET mark = ? WHERE id = ? AND decision = 'pending'`)
+      .bind(mark, id)
       .run();
     return r.meta.changes > 0;
   }
