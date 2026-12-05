@@ -104,6 +104,11 @@ export function validateDraft(raw: unknown, notes: PromptNote[]): Validated {
     ...draft.no_action.map((x) => x.note),
   ]);
   const uncoveredNotes = notes.map((n) => n.n).filter((n) => !covered.has(n));
+  // Un JSON válido pero vacío (p. ej. {"tasks":[],"no_action":[]}) es una falla de la IA,
+  // no un borrador: así el usuario recibe el aviso de error en lugar de "Borrador cerrado".
+  if (notes.length && uncoveredNotes.length === notes.length) {
+    throw new DraftParseError("La IA no interpretó ninguna nota.");
+  }
   for (const n of uncoveredNotes) {
     issues.push({ kind: "warning", code: "uncovered", text: `Nota ${n} sin interpretar: "${byN.get(n)!.text}".` });
   }

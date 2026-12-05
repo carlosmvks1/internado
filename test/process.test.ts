@@ -105,3 +105,14 @@ test("si la IA falla, las notas vuelven a la bandeja", async () => {
   assert.equal(await deps.repo.countInbox(CHAT), 1);
   assert.match(tg.sent.at(-1)!.text, /No pude procesar/);
 });
+
+test("respuesta vacía de la IA: es una falla, no un borrador cerrado", async () => {
+  const { deps, tg, raw, queue } = makeDeps(new FakeAi({ tasks: [], no_action: [] }));
+  await handleUpdate(textUpdate("Cama 1: hemograma"), deps);
+  await handleUpdate(textUpdate("/procesar"), deps);
+  await runBatch(queue[0]!, deps);
+  assert.equal((raw.prepare("SELECT status FROM batches").get() as { status: string }).status, "failed");
+  assert.equal(await deps.repo.countInbox(CHAT), 1);
+  assert.match(tg.sent.at(-1)!.text, /No pude procesar/);
+  assert.ok(!tg.sent.some((s) => s.text.includes("Borrador cerrado")));
+});
