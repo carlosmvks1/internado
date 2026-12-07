@@ -13,7 +13,7 @@ sobre una base migrada más nueva, salvo lo indicado.
 | v0.3 | `a679e45` | `v0.3` | `444e39a2` | 0001–0003 | Borrador en un solo mensaje, autorreparación del webhook |
 | v0.3.1 | `b4fba21` | `v0.3.1` | `303b3c1b` | 0001–0003 | Versión estable validada (15 pruebas de aceptación) |
 | v0.4 | `f9b2f13` | `v0.4` | `fccb294b` | 0001–0004 | Plazos, recordatorios y seguimiento |
-| v0.4.1 | (este commit) | `v0.4.1` | (al desplegar) | 0001–0005 | Corrige la gestión temporal: ver docs/v0.4-gestion-temporal.md §11 |
+| v0.4.1 | `5e00585` | `v0.4.1` | `fad85f28` | 0001–0005 | Corrige la gestión temporal: ver docs/v0.4-gestion-temporal.md §11 |
 
 Volver de v0.4.1 a v0.4 sobre una base con 0005: funciona (las columnas nuevas se ignoran), pero el
 índice `reminders_once` ya no cuenta los avisos fallidos, así que la v0.4 podría reprogramar una
@@ -26,7 +26,13 @@ subirlas a GitHub. Para publicarlas desde otra máquina:
 
 ```sh
 git fetch origin claude/hopeful-einstein-it96su
-for t in "v0.2.1 8714c9f" "v0.2.2 59d8c1b" "v0.3 a679e45" "v0.3.1 b4fba21" "v0.4 f9b2f13"; do
+for t in "v0.2.1 8714c9f" "v0.2.2 59d8c1b" "v0.3 a679e45" "v0.3.1 b4fba21" "v0.4 f9b2f13" "v0.4.1 5e00585"; do
   set -- $t; git tag -a "$1" "$2" -m "$1"; done
-git push origin v0.2.1 v0.2.2 v0.3 v0.3.1 v0.4
+git push origin v0.2.1 v0.2.2 v0.3 v0.3.1 v0.4 v0.4.1
 ```
+
+## Puntos de restauración de D1
+
+- Antes de la migración 0005 (v0.4.1, 2026-12-07): bookmark
+  `000000c7-00000026-0000513a-f6faef58537027cbf9dba09df458069a`
+  (`npx wrangler d1 time-travel restore ronda-md --bookmark=<bookmark>`; D1 los conserva 30 días).
