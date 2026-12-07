@@ -353,7 +353,8 @@ test("E5d · 'Próximas 7:00' a las 00:30 → hoy 07:00 (no pasado mañana), con
   await handleUpdate(callback(`t:n:${t.id}:m`), c.deps);
   assert.equal(rows(c, t.id).find((r) => r.kind === "followup")!.fire_at, "2026-12-06T13:00:00.000Z");
   assert.equal(c.tg.answers.at(-1), "🔔 Te aviso el 06/12 07:00 (hoy)");
-  assert.match(c.tg.edits.at(-1)!.text, /🔔 Seguimiento 06\/12 07:00 \(hoy\)/);
+  // v0.4.2 (UX 2.0): vuelve al tablero; la fecha se ve en la franja y en la línea de la tarea.
+  assert.match(c.tg.edits.at(-1)!.text, /^🔔 Te aviso el 06\/12 07:00 \(hoy\): A · hemocultivo\n[\s\S]*⏸ En espera · 🔔 06\/12 07:00 \(hoy\)/);
   // A las 08:00 ya pasaron: las próximas son mañana.
   c.clock.now = new Date("2026-12-06T14:00:00Z");
   await handleUpdate(callback(`t:n:${t.id}:m`), c.deps);

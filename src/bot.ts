@@ -1,6 +1,20 @@
+import {
+  DEFAULT_REF,
+  VIEW_STATUSES,
+  boardView,
+  fichaKeyboard,
+  fichaText,
+  followupBannerRows,
+  parseRef,
+  refCode,
+  sortByAttention,
+  taskTitle,
+  type Banner,
+  type BoardRef,
+} from "./board";
 import type { AiRunner } from "./ai/interpreter";
 import type { DraftItem, Reminder, Repo, Task, TaskFields } from "./db";
-import type { CallbackQuery, Message, TelegramClient, Update } from "./telegram";
+import type { CallbackQuery, Keyboard, Message, TelegramClient, Update } from "./telegram";
 import {
   COMING_SOON,
   EDIT_IGNORED,
@@ -25,9 +39,6 @@ import {
   itemText,
   nextMark,
   parsePriority,
-  taskKeyboard,
-  taskListView,
-  taskText,
   formatWhen,
 } from "./views";
 
@@ -178,14 +189,10 @@ async function handleCommand(command: string, msg: Message, deps: Deps): Promise
       return startProcessing(chatId, deps);
 
     case "pendientes":
-      return sendPendingList(chatId, deps);
+      return showBoard(chatId, undefined, DEFAULT_REF, deps);
 
-    case "espera": {
-      const tasks = await repo.listTasks(chatId, ["en_espera"]);
-      const view = taskListView(`⏸ En espera: ${tasks.length}`, tasks, timeCtx(deps));
-      await tg.sendMessage(chatId, view.text, { keyboard: view.keyboard });
-      return;
-    }
+    case "espera":
+      return showBoard(chatId, undefined, { view: "w", page: 1 }, deps);
 
     case "cerrar": {
       const open = await repo.getOpenShift(chatId);
@@ -213,16 +220,37 @@ function timeCtx(deps: Deps) {
   return { now: deps.now(), timeZone: deps.config.timeZone };
 }
 
-async function sendPendingList(chatId: number, deps: Deps): Promise<void> {
-  const tasks = await deps.repo.listTasks(chatId, ["pendiente", "en_espera"]);
-  const waiting = tasks.filter((t) => t.status === "en_espera").length;
-  const late = tasks.filter((t) => isOverdue(t, deps.now())).length;
-  const view = taskListView(
-    `📋 Pendientes: ${tasks.length - waiting}${waiting ? ` · ⏸ En espera: ${waiting}` : ""}${late ? ` · 🔴 ${late} vencida(s)` : ""}`,
-    tasks,
-    { doneCount: await deps.repo.countTasks(chatId, "hecha"), ...timeCtx(deps) },
-  );
+/** Muestra una pantalla: edita el mensaje vivo; si no se puede (viejo o borrado), manda uno nuevo. */
+async function show(chatId: number, messageId: number | undefined, view: { text: string; keyboard: Keyboard }, deps: Deps) {
+  if (messageId) {
+    try {
+      await deps.tg.editMessage(chatId, messageId, view.text, view.keyboard);
+      return;
+    } catch (err) {
+      console.warn("no se pudo editar; envío un mensaje nuevo", err);
+    }
+  }
   await deps.tg.sendMessage(chatId, view.text, { keyboard: view.keyboard });
+}
+
+/** Tablero (UX 2.0): vista + página, 6 tareas, ordenado por atención. Sin messageId, mensaje nuevo. */
+async function showBoard(chatId: number, messageId: number | undefined, ref: BoardRef, deps: Deps, banner?: Banner) {
+  const { repo } = deps;
+  const ctx = timeCtx(deps);
+  const raw = await repo.listTasks(chatId, VIEW_STATUSES[ref.view], ref.view === "d" ? 20 : 100);
+  const tasks = ref.view === "d" ? raw : sortByAttention(raw, ctx.now);
+  const followups = new Map<number, Date>();
+  for (const t of tasks) {
+    if (t.status !== "en_espera") continue;
+    const at = await activeFollowup(t.id, deps);
+    if (at) followups.set(t.id, at);
+  }
+  const counts = {
+    pending: await repo.countTasks(chatId, "pendiente"),
+    waiting: await repo.countTasks(chatId, "en_espera"),
+    done: await repo.countTasks(chatId, "hecha"),
+  };
+  await show(chatId, messageId, boardView({ ref, tasks, followups, counts, banner }, ctx), deps);
 }
 
 // ───────────── Botones ─────────────
@@ -231,19 +259,23 @@ async function handleCallback(cb: CallbackQuery, deps: Deps): Promise<void> {
   if (!deps.config.allowedUserId || cb.from.id !== deps.config.allowedUserId) return;
   const chatId = cb.message?.chat.id ?? cb.from.id;
   const messageId = cb.message?.message_id;
-  const [kind, op, rawId, arg] = (cb.data ?? "").split(":");
+  const [kind, op, rawId, rawArg, rawRef] = (cb.data ?? "").split(":");
+  const arg = rawArg || undefined;
+  // Botones de tarea nuevos: t:<op>:<id>:<arg>:<ref>. Los viejos (sin ref) vuelven a "Todas".
+  const ref = parseRef(rawRef);
   const id = Number(rawId);
   const answer = (text?: string) => deps.tg.answerCallback(cb.id, text);
 
-  if (kind === "l" && op === "d") {
-    const tasks = await deps.repo.listTasks(chatId, ["hecha"], 20);
-    const view = taskListView(`✅ Últimas hechas: ${tasks.length}`, tasks, timeCtx(deps));
-    await deps.tg.sendMessage(chatId, view.text, { keyboard: view.keyboard });
+  // Botones de mensajes anteriores (resumen del borrador, informe de fallos): tablero en un mensaje nuevo.
+  if (kind === "l" && (op === "d" || op === "p")) {
+    await showBoard(chatId, undefined, { view: op === "d" ? "d" : "t", page: 1 }, deps);
     return answer();
   }
 
-  if (kind === "l" && op === "p") {
-    await sendPendingList(chatId, deps);
+  // Tablero: v:<vista>:<página>; v:x es el indicador de página (no hace nada).
+  if (kind === "v") {
+    const ref = parseRef(`${op}${rawId}`);
+    if (ref) await showBoard(chatId, messageId, ref, deps);
     return answer();
   }
 
@@ -310,7 +342,7 @@ async function handleCallback(cb: CallbackQuery, deps: Deps): Promise<void> {
   if (kind === "t") {
     const task = await deps.repo.getTask(id);
     if (!task || task.chat_id !== chatId) return answer("No encontrado.");
-    return handleTaskButton(task, op!, arg, messageId, answer, deps);
+    return handleTaskButton(task, op!, arg, ref, messageId, answer, deps);
   }
 
   return answer();
@@ -387,31 +419,50 @@ async function handleTaskButton(
   task: Task,
   op: string,
   arg: string | undefined,
+  rawRef: BoardRef | null,
   messageId: number | undefined,
   answer: Answer,
   deps: Deps,
 ): Promise<void> {
-  const { repo, tg } = deps;
-  const render = async (mode: "view" | "edit", sendNew = false) => {
+  const { repo } = deps;
+  const ref = rawRef ?? DEFAULT_REF;
+  const name = taskTitle(task);
+  const ficha = async (mode: "main" | "followup" | "edit", sendNew = false) => {
+    const target = sendNew ? undefined : messageId;
     const t = (await repo.getTask(task.id))!;
-    const followupAt = await activeFollowup(t.id, deps);
-    const text =
-      mode === "edit"
-        ? editText(t, timeCtx(deps))
-        : taskText(t, t.depends_on ? await repo.getTask(t.depends_on) : null, { ...timeCtx(deps), followupAt });
-    const keyboard = mode === "edit" ? editKeyboard("t", t.id, t) : taskKeyboard(t, followupAt);
-    if (sendNew || !messageId) await tg.sendMessage(t.chat_id, text, { keyboard });
-    else await tg.editMessage(t.chat_id, messageId, text, keyboard);
+    if (mode === "edit") {
+      return show(t.chat_id, target, { text: editText(t, timeCtx(deps)), keyboard: editKeyboard("t", t.id, t, refCode(ref)) }, deps);
+    }
+    const data = {
+      task: t,
+      ref,
+      dependsOn: t.depends_on ? await repo.getTask(t.depends_on) : null,
+      followupAt: await activeFollowup(t.id, deps),
+      waitingSince: t.status === "en_espera" ? await repo.waitingSince(t.id) : null,
+    };
+    return show(t.chat_id, target, { text: fichaText(data, timeCtx(deps)), keyboard: fichaKeyboard(data, mode) }, deps);
   };
+  // Tras una acción: de vuelta al tablero actualizado, con una franja que dice qué pasó.
+  const board = (banner?: Banner) => showBoard(task.chat_id, messageId, ref, deps, banner);
   const setStatus = async (status: Task["status"]) => {
     const changed = await changeTask(task.id, { status }, deps);
-    await render("view");
-    return answer(changed ? STATUS_LABEL[status] : `Ya estaba: ${STATUS_LABEL[status]}`);
+    if (!changed) {
+      await board();
+      return answer(`Ya estaba: ${STATUS_LABEL[status]}`);
+    }
+    const banner: Record<Task["status"], Banner> = {
+      hecha: { text: `✓ Hecha: ${name}` },
+      en_espera: { text: `⏸ En espera: ${name}\n¿Te recuerdo revisarla?`, rows: followupBannerRows(task.id, ref) },
+      pendiente: { text: `↩ De vuelta en pendientes: ${name}` },
+    };
+    await board(banner[status]);
+    return answer(status === "hecha" ? "✓ Hecha" : status === "en_espera" ? "⏸ En espera" : "↩ Pendiente");
   };
 
   switch (op) {
     case "v":
-      await render("view", true); // desde la lista: abrir el detalle como mensaje nuevo
+      // Desde un tablero: la ficha reemplaza al tablero. Desde una lista vieja: mensaje nuevo.
+      await ficha("main", !rawRef);
       return answer();
     case "h":
       return setStatus("hecha");
@@ -419,18 +470,21 @@ async function handleTaskButton(
       return setStatus("en_espera");
     case "r":
       return setStatus("pendiente");
+    case "o":
+      await ficha(task.status === "en_espera" ? "followup" : "main");
+      return answer();
     case "e":
-      await render("edit");
+      await ficha("edit");
       return answer();
     case "b":
-      await render("view");
+      await ficha("main");
       return answer();
     case "s":
     case "p": {
       const fields = op === "s" ? statusField(arg) : priorityField(arg);
       if (!fields) return answer("Opción inválida.");
       await changeTask(task.id, fields, deps);
-      await render("edit");
+      await ficha("edit");
       return answer("Actualizada");
     }
     case "f":
@@ -439,14 +493,15 @@ async function handleTaskButton(
     case "n": {
       // Seguimiento de una tarea en espera: 60/120/240 min, "m" = las próximas 07:00, "0" = quitar.
       if (task.status !== "en_espera") {
-        await render("view");
+        await board();
         return answer("El seguimiento es para tareas en espera.");
       }
       const when = arg === "m" ? "morning" : Number(arg);
       if (when !== "morning" && !(when >= 0 && when <= 24 * 60)) return answer("Opción inválida.");
       const at = await setFollowup(task, when, deps);
-      await render("view");
-      return answer(at ? `🔔 Te aviso el ${formatWhen(at, deps.now(), deps.config.timeZone)}` : "🔕 Seguimiento quitado");
+      const text = at ? `🔔 Te aviso el ${formatWhen(at, deps.now(), deps.config.timeZone)}` : "🔕 Seguimiento quitado";
+      await board({ text: `${text}: ${name}` });
+      return answer(text);
     }
   }
   return answer();
@@ -601,10 +656,15 @@ async function applyInput(
     if (!task || task.chat_id !== chatId) return;
     await changeTask(task.id, fields, deps);
     const fresh = (await repo.getTask(task.id))!;
-    const followupAt = await activeFollowup(fresh.id, deps);
-    await tg.sendMessage(chatId, `✓ Actualizada:\n${taskText(fresh, null, { ...timeCtx(deps), followupAt })}`, {
-      keyboard: taskKeyboard(fresh, followupAt),
-    });
+    const data = {
+      task: fresh,
+      ref: DEFAULT_REF,
+      dependsOn: fresh.depends_on ? await repo.getTask(fresh.depends_on) : null,
+      followupAt: await activeFollowup(fresh.id, deps),
+      waitingSince: fresh.status === "en_espera" ? await repo.waitingSince(fresh.id) : null,
+      banner: "✓ Actualizada",
+    };
+    await tg.sendMessage(chatId, fichaText(data, timeCtx(deps)), { keyboard: fichaKeyboard(data) });
   }
   await repo.deleteInputPrompt(chatId, msg.reply_to_message!.message_id);
 }

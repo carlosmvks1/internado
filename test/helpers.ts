@@ -54,7 +54,10 @@ export class FakeTelegram implements TelegramClient {
     this.sent.push({ chatId, id, text, opts });
     return id;
   }
+  /** Simula mensajes que ya no se pueden editar (viejos o borrados). */
+  failEdits = false;
   async editMessage(_chatId: number, messageId: number, text: string, keyboard?: Keyboard): Promise<void> {
+    if (this.failEdits) throw new Error("Bad Request: message can't be edited");
     this.edits.push({ messageId, text, keyboard });
   }
   async answerCallback(_id: string, text?: string): Promise<void> {

@@ -172,14 +172,16 @@ test("A11 · /pendientes marca 🔴 las vencidas y ordena por fecha real entre d
   await handleUpdate(textUpdate("/pendientes"), ctx.deps);
   const list = ctx.tg.sent.at(-1)!.text;
   assert.match(list, /🔴 1 vencida/);
-  assert.match(list, /🔴 1\. A · Rx — antes de las 11:00\n2\. B · USG — a las 08:00 · mañana/);
+  // v0.4.2 (UX 2.0): la descripción y el plazo van en líneas separadas.
+  assert.match(list, /1\. A · Rx\n   🔴 Vencida · era antes de las 11:00\n2\. B · USG\n   ⏰ a las 08:00 · mañana/);
 });
 
 test("A12 · seguimiento de una tarea en espera: llega a las 2 h; si sale de en espera, se cancela", async () => {
   const ctx = await setup();
   await handleUpdate(callback(`t:w:${ctx.t.id}`), ctx.deps); // ⏸ En espera
-  const detail = ctx.tg.edits.at(-1)!;
-  assert.deepEqual(detail.keyboard![1]!.map((b) => b.text), ["🔔 1 h", "🔔 2 h", "🔔 4 h", "🔔 Próximas 7:00"]);
+  // v0.4.2 (UX 2.0): vuelve al tablero, que ofrece el seguimiento en la franja de arriba.
+  const board = ctx.tg.edits.at(-1)!;
+  assert.deepEqual(board.keyboard!.slice(0, 2).flat().map((b) => b.text), ["🔔 1 h", "🔔 2 h", "🔔 4 h", "🔔 Próximas 7:00"]);
   await handleUpdate(callback(`t:n:${ctx.t.id}:120`), ctx.deps);
   assert.equal(ctx.tg.answers.at(-1), "🔔 Te aviso el 05/12 09:00 (hoy)");
   const f = active(ctx, ctx.t.id).find((r) => r.kind === "followup")!;
@@ -269,7 +271,7 @@ test("A18 · tareas anteriores a la v0.4 (hora sin fecha): sin avisos y se ven c
   assert.equal(reminders(ctx).length, 0);
   ctx.clock.now = at("2026-12-05T20:00:00Z");
   await handleUpdate(textUpdate("/pendientes"), ctx.deps);
-  assert.match(ctx.tg.sent.at(-1)!.text, /\n1\. C · Rx — antes de las 11:00$/m);
+  assert.match(ctx.tg.sent.at(-1)!.text, /\n1\. C · Rx\n   ⏰ antes de las 11:00$/m); // v0.4.2: plazo en su línea
   assert.ok(!sentTexts(ctx).at(-1)!.includes("🔴"));
 });
 

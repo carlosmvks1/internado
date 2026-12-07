@@ -1,6 +1,6 @@
 # UX 2.0 — Plan de implementación
 
-Estado: **propuesta, pendiente de aprobación**. Referencia oficial de diseño para la próxima etapa.
+Estado: **aprobada** con las 5 decisiones de §7. Incremento 1 (v0.4.2): **implementado**. Referencia oficial de diseño para la próxima etapa.
 Base: v0.4.1 (`5e00585`, desplegada como `fad85f28`).
 
 Principio rector: la interfaz se organiza según lo que el usuario necesita hacer, no según las tablas.
@@ -358,3 +358,16 @@ Sobre las 62 pruebas actuales: sus escenarios no cambian. Algunas comparan texto
 - «Ayudarme con esta tarea» y cualquier asistencia clínica: solo se deja el lugar previsto en la ficha.
 - `/entrega`, notas de voz, gestión de pacientes.
 - Cambios en la IA, en la base de datos o en el motor de recordatorios.
+
+## 9. Registro de implementación
+
+### v0.4.2 — tablero y ficha (incremento 1)
+- `src/board.ts` (nuevo): tablero, orden por atención, ficha y franjas. Son funciones puras.
+- `src/bot.ts`:
+  - `showBoard` y `show` (editan el mensaje vivo; si no se puede, mandan uno nuevo);
+  - callbacks `v:<vista>:<página>` y `t:<op>:<id>:<arg>:<ref>`;
+  - los botones viejos (`t:h:<id>`, `t:v:<id>`, `l:p`, `l:d`) siguen funcionando.
+- `src/views.ts`: se quitaron `taskText`, `taskKeyboard` y `taskListView`. `editKeyboard` acepta la referencia de vuelta.
+- Se adelantó la franja de seguimiento tras «⏸ En espera» (prevista para el incremento 2). Sin ella, pasar a espera perdía la pregunta de seguimiento que ya existía.
+- Pendiente para el incremento 2: Deshacer, Editar con prioridad en palabras (el menú de edición todavía muestra P0–P4) y Nota original (la ficha todavía muestra la nota completa).
+- Pruebas: 13 de interfaz nuevas (`test/ui.test.ts`). Se actualizó el texto esperado de A11, A12, A18 y E5d, por el formato del tablero. A18 no estaba en la lista prevista de §5.

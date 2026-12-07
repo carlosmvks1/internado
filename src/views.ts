@@ -96,16 +96,19 @@ export function itemKeyboard(item: DraftItem): Keyboard | undefined {
   return [[btn("✓ Confirmar", `i:c:${item.id}`), btn("✏️ Editar", `i:e:${item.id}`), btn("✗ Descartar", `i:x:${item.id}`)]];
 }
 
-/** Menú de edición, común a propuestas (i) y tareas (t). */
-export function editKeyboard(kind: "i" | "t", id: number, f: TaskFields): Keyboard {
+/**
+ * Menú de edición, común a propuestas (i) y tareas (t).
+ * ref: vista del tablero a la que vuelve la ficha (solo tareas; ver board.ts).
+ */
+export function editKeyboard(kind: "i" | "t", id: number, f: TaskFields, ref?: string): Keyboard {
   const mark = (on: boolean, text: string) => (on ? `• ${text}` : text);
+  const cb = (op: string, arg = "") =>
+    ref ? `${kind}:${op}:${id}:${arg}:${ref}` : arg ? `${kind}:${op}:${id}:${arg}` : `${kind}:${op}:${id}`;
   return [
-    [btn("✏️ Acción", `${kind}:f:${id}:a`), btn("👤 Paciente", `${kind}:f:${id}:p`), btn("🕐 Plazo", `${kind}:f:${id}:d`)],
-    (["pendiente", "en_espera", "hecha"] as TaskStatus[]).map((s) =>
-      btn(mark(f.status === s, STATUS_LABEL[s]), `${kind}:s:${id}:${CODE_OF[s]}`),
-    ),
-    PRIORITIES.map((p) => btn(mark(f.priority === p, p), `${kind}:p:${id}:${p}`)),
-    [btn("⬅ Listo", `${kind}:b:${id}`)],
+    [btn("✏️ Acción", cb("f", "a")), btn("👤 Paciente", cb("f", "p")), btn("🕐 Plazo", cb("f", "d"))],
+    (["pendiente", "en_espera", "hecha"] as TaskStatus[]).map((s) => btn(mark(f.status === s, STATUS_LABEL[s]), cb("s", CODE_OF[s]))),
+    PRIORITIES.map((p) => btn(mark(f.priority === p, p), cb("p", p))),
+    [btn("⬅ Listo", cb("b"))],
   ];
 }
 
@@ -144,47 +147,7 @@ export function sortItems<T extends { patient: string | null; n: number }>(items
   });
 }
 
-// ───────────── Tareas ─────────────
-
-export function taskText(
-  task: Task,
-  dependsOn?: Task | null,
-  ctx?: TimeCtx & { followupAt?: Date | null },
-): string {
-  return [
-    `${task.status === "hecha" ? "✅ " : task.status === "en_espera" ? "⏸ " : ""}${title(task)}`,
-    detailLine(task, ctx),
-    ctx && isOverdue(task, ctx.now) ? "🔴 Vencida" : "",
-    ctx?.followupAt ? `🔔 Seguimiento ${formatWhen(ctx.followupAt, ctx.now, ctx.timeZone)}` : "",
-    dependsOn ? `⛓ Después de: ${title(dependsOn)}${dependsOn.status === "hecha" ? " (hecha)" : ""}` : "",
-    notesLine(task.notes),
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
-
-export function taskKeyboard(task: Task, followupAt?: Date | null): Keyboard {
-  const id = task.id;
-  const actions: Record<TaskStatus, InlineButton[]> = {
-    pendiente: [btn("✓ Hecha", `t:h:${id}`), btn("⏸ En espera", `t:w:${id}`)],
-    en_espera: [btn("✓ Hecha", `t:h:${id}`), btn("↩ Reabrir", `t:r:${id}`)],
-    hecha: [btn("↩ Reabrir", `t:r:${id}`)],
-  };
-  const rows: Keyboard = [actions[task.status]];
-  // Seguimiento: solo para tareas en espera, y solo si el usuario lo pide.
-  if (task.status === "en_espera") {
-    // Elegir una opción reemplaza el seguimiento anterior.
-    rows.push([
-      btn("🔔 1 h", `t:n:${id}:60`),
-      btn("🔔 2 h", `t:n:${id}:120`),
-      btn("🔔 4 h", `t:n:${id}:240`),
-      btn("🔔 Próximas 7:00", `t:n:${id}:m`),
-    ]);
-    if (followupAt) rows.push([btn("🔕 Quitar seguimiento", `t:n:${id}:0`)]);
-  }
-  rows.push([btn("✏️ Editar / prioridad", `t:e:${id}`)]);
-  return rows;
-}
+// ───────────── Tareas (tablero y ficha: board.ts) ─────────────
 
 /** Fecha y hora siempre explícitas: "07/12 07:00 (mañana)". Para confirmar a qué hora se avisa. */
 export function formatWhen(at: Date, now: Date, timeZone: string): string {
@@ -194,35 +157,6 @@ export function formatWhen(at: Date, now: Date, timeZone: string): string {
   const rel = dayLabel(at, now, timeZone);
   const word = rel === "" ? "hoy" : rel === "mañana" || rel === "ayer" ? rel : "";
   return `${date} ${hhmm}${word ? ` (${word})` : ""}`;
-}
-
-const short = (s: string, n = 34) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-
-/** Lista compacta: un botón por tarea que abre su detalle con acciones. */
-export function taskListView(
-  heading: string,
-  tasks: Task[],
-  footer: { doneCount?: number } & Partial<TimeCtx> = {},
-): { text: string; keyboard: Keyboard } {
-  const ctx = footer.now && footer.timeZone ? { now: footer.now, timeZone: footer.timeZone } : undefined;
-  if (!tasks.length) {
-    return {
-      text: `${heading}\nNo hay tareas.`,
-      keyboard: footer.doneCount ? [[btn(`✅ Ver hechas (${footer.doneCount})`, "l:d")]] : [],
-    };
-  }
-  const lines: string[] = [heading];
-  let group: string | null = null;
-  tasks.forEach((t, i) => {
-    const g = t.status === "en_espera" ? "⏸ En espera" : t.status === "hecha" ? "✅ Hechas" : t.priority;
-    if (g !== group) lines.push("", g as string), (group = g);
-    const due = ctx ? dueLabel(t, ctx.now, ctx.timeZone) : formatDue(t);
-    const late = ctx && isOverdue(t, ctx.now) ? "🔴 " : "";
-    lines.push(`${late}${i + 1}. ${title(t)}${due ? ` — ${due}` : ""}${t.depends_on ? " ⛓" : ""}`);
-  });
-  const keyboard: Keyboard = tasks.map((t, i) => [btn(`${i + 1} · ${short(title(t))}`, `t:v:${t.id}`)]);
-  if (footer.doneCount) keyboard.push([btn(`✅ Ver hechas (${footer.doneCount})`, "l:d")]);
-  return { text: lines.join("\n"), keyboard };
 }
 
 export function parsePriority(s: string): Priority | null {
