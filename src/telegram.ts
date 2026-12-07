@@ -63,6 +63,8 @@ export class TelegramApiError extends Error {
     readonly method: string,
     readonly status: number,
     readonly description: string,
+    /** Segundos que Telegram pide esperar (429), si los indicó. */
+    readonly retryAfter?: number,
   ) {
     super(`Telegram ${method} → ${status}: ${description}`);
   }
@@ -99,7 +101,7 @@ export class HttpTelegramClient implements TelegramClient {
         await this.sleep(wait * 1000);
         continue;
       }
-      throw new TelegramApiError(method, res.status, data.description ?? res.statusText);
+      throw new TelegramApiError(method, res.status, data.description ?? res.statusText, wait);
     }
   }
 

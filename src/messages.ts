@@ -10,7 +10,7 @@ export function formatTime(iso: string | Date, timeZone: string): string {
   }).format(d);
 }
 
-export const HELP = `Ronda MD · v0.4
+export const HELP = `Ronda MD · v0.4.1
 
 Durante el pase escribí tus pendientes como mensajes normales. Cada nota guardada recibe 👍; si no ves el 👍, la nota todavía no llegó.
 
@@ -28,7 +28,7 @@ Cómo funciona:
 3. /pendientes: tu lista de trabajo. Ahí marcás cada tarea como ✓ Hecha cuando la terminás.
 
 Avisos: si escribís una hora ("Rx antes 11"), te aviso 15 min antes y otra vez si vence (🔴). Desde el aviso podés marcarla ✓ Hecha, posponer el aviso (el plazo no cambia) o cambiar el plazo. Sin hora escrita no hay aviso.
-Tareas en espera: en su detalle elegí 🔔 1 h / 2 h / 4 h / mañana 7:00 y te pregunto si ya salió.
+Tareas en espera: en su detalle elegí 🔔 1 h / 2 h / 4 h / próximas 7:00 y te pregunto si ya salió. Si Telegram falla, reintento varias horas; si un aviso no llega, te lo cuento cuando vuelva la conexión.
 Próximamente: /entrega.`;
 
 export const SAVED_EMOJI = "👍";

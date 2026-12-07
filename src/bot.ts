@@ -28,6 +28,7 @@ import {
   taskKeyboard,
   taskListView,
   taskText,
+  formatWhen,
 } from "./views";
 
 export interface BotConfig {
@@ -436,7 +437,7 @@ async function handleTaskButton(
       await askInput("task", task.id, arg, task, deps);
       return answer();
     case "n": {
-      // Seguimiento de una tarea en espera: 60/120/240 min, "m" = mañana 07:00, "0" = quitar.
+      // Seguimiento de una tarea en espera: 60/120/240 min, "m" = las próximas 07:00, "0" = quitar.
       if (task.status !== "en_espera") {
         await render("view");
         return answer("El seguimiento es para tareas en espera.");
@@ -445,7 +446,7 @@ async function handleTaskButton(
       if (when !== "morning" && !(when >= 0 && when <= 24 * 60)) return answer("Opción inválida.");
       const at = await setFollowup(task, when, deps);
       await render("view");
-      return answer(at ? `🔔 Te aviso a las ${formatTime(at, deps.config.timeZone)}` : "🔕 Seguimiento quitado");
+      return answer(at ? `🔔 Te aviso el ${formatWhen(at, deps.now(), deps.config.timeZone)}` : "🔕 Seguimiento quitado");
     }
   }
   return answer();
@@ -490,10 +491,14 @@ async function handleReminderButton(
       const res = await snooze(r, minutes, deps);
       if (!res.ok) return answer(res.reason);
       const due = task.due_at && r.kind !== "followup" && !r.anchor.startsWith("followup:");
+      const when = formatWhen(res.at, now, tz);
+      // Si cae junto al aviso de vencida, se avisa una sola vez: al vencer.
       await close(
-        `⏰ Te aviso de nuevo a las ${formatTime(res.at, tz)}${due ? ` — el plazo sigue siendo ${formatDue(task)}` : ""}`,
+        res.merged
+          ? `⏰ Te aviso al vencer, el ${when}`
+          : `⏰ Te aviso de nuevo el ${when}${due ? ` — el plazo sigue siendo ${formatDue(task)}` : ""}`,
       );
-      return answer(`⏰ ${formatTime(res.at, tz)}`);
+      return answer(res.merged ? `⏰ Al vencer: ${formatTime(res.at, tz)}` : `⏰ ${formatTime(res.at, tz)}`);
     }
     case "e":
       if (task.status === "hecha") return answer("Esa tarea ya está hecha.");

@@ -132,7 +132,7 @@ test("A8 · cambiar el plazo cancela los avisos viejos y programa los nuevos", a
   assert.equal(reminderMsgs(ctx).length, 0);
 });
 
-test("A9 · posponer +15 min mueve solo el aviso: el plazo y el aviso de vencida no cambian", async () => {
+test("A9 · posponer +15 min mueve solo el aviso: el plazo y el aviso de vencida no cambian (v0.4.1: si coincide con la vencida, se une a ella)", async () => {
   const ctx = await setup();
   await tick(ctx, "2026-12-05T16:45:00Z");
   const msg = reminderMsgs(ctx)[0]!;
@@ -140,12 +140,10 @@ test("A9 · posponer +15 min mueve solo el aviso: el plazo y el aviso de vencida
   await handleUpdate(callback(`r:z:${due.id}:15`, msg.id, msg.text), ctx.deps);
   const t = (await ctx.deps.repo.getTask(ctx.t.id))!;
   assert.equal(t.due_at, "2026-12-05T17:00:00.000Z", "el plazo no cambia");
-  assert.deepEqual(active(ctx, t.id).map((r) => [r.kind, r.fire_at]).sort(), [
-    ["overdue", "2026-12-05T17:00:00.000Z"],
-    ["snooze", "2026-12-05T17:00:00.000Z"],
-  ]);
+  // v0.4.1: +15 a las 10:45 cae a las 11:00, igual que la vencida → un solo aviso, no dos.
+  assert.deepEqual(active(ctx, t.id).map((r) => [r.kind, r.fire_at]).sort(), [["overdue", "2026-12-05T17:00:00.000Z"]]);
   const edit = ctx.tg.edits.at(-1)!;
-  assert.match(edit.text, /Te aviso de nuevo a las 11:00 — el plazo sigue siendo antes de las 11:00/);
+  assert.match(edit.text, /Te aviso al vencer, el 05\/12 11:00 \(hoy\)/);
   assert.ok(!edit.keyboard?.length, "el aviso pierde los botones");
 });
 
@@ -181,9 +179,9 @@ test("A12 · seguimiento de una tarea en espera: llega a las 2 h; si sale de en 
   const ctx = await setup();
   await handleUpdate(callback(`t:w:${ctx.t.id}`), ctx.deps); // ⏸ En espera
   const detail = ctx.tg.edits.at(-1)!;
-  assert.deepEqual(detail.keyboard![1]!.map((b) => b.text), ["🔔 1 h", "🔔 2 h", "🔔 4 h", "🔔 Mañana 7:00"]);
+  assert.deepEqual(detail.keyboard![1]!.map((b) => b.text), ["🔔 1 h", "🔔 2 h", "🔔 4 h", "🔔 Próximas 7:00"]);
   await handleUpdate(callback(`t:n:${ctx.t.id}:120`), ctx.deps);
-  assert.equal(ctx.tg.answers.at(-1), "🔔 Te aviso a las 09:00");
+  assert.equal(ctx.tg.answers.at(-1), "🔔 Te aviso el 05/12 09:00 (hoy)");
   const f = active(ctx, ctx.t.id).find((r) => r.kind === "followup")!;
   assert.equal(f.fire_at, "2026-12-05T15:00:00.000Z");
   await tick(ctx, "2026-12-05T15:00:00Z");
@@ -195,20 +193,20 @@ test("A12 · seguimiento de una tarea en espera: llega a las 2 h; si sale de en 
   await handleUpdate(callback(`t:n:${ctx.t.id}:60`), ctx.deps);
   await handleUpdate(callback(`t:r:${ctx.t.id}`), ctx.deps);
   assert.ok(!active(ctx, ctx.t.id).some((r) => r.kind === "followup"));
-  // Mañana 07:00
+  // Próximas 07:00 (a las 09:00 → mañana)
   await handleUpdate(callback(`t:w:${ctx.t.id}`), ctx.deps);
   await handleUpdate(callback(`t:n:${ctx.t.id}:m`), ctx.deps);
   assert.equal(active(ctx, ctx.t.id).find((r) => r.kind === "followup")!.fire_at, "2026-12-06T13:00:00.000Z");
 });
 
-test("A13 · caída de 3 h que cruza el plazo: solo llega la vencida, marcada como atrasada", async () => {
+test("A13 · caída de 3 h que cruza el plazo: solo llega la vencida, marcada como retrasada", async () => {
   const ctx = await setup();
   const r = await tick(ctx, "2026-12-05T20:00:00Z");
   assert.equal(r.sent, 1);
   assert.equal(r.cancelled, 1);
   const msgs = reminderMsgs(ctx);
   assert.equal(msgs.length, 1);
-  assert.match(msgs[0]!.text, /^🔴 Vencida · A · Rx tórax\nera antes de las 11:00\n\(aviso atrasado, era para las 11:00\)$/);
+  assert.match(msgs[0]!.text, /^🔴 Vencida · A · Rx tórax\nera antes de las 11:00\n\(llega con retraso: debía llegarte el 05\/12 11:00 \(hoy\)\)$/);
 });
 
 test("A14 · Telegram falla y se recupera: un solo envío; un 403 queda 'failed' sin bucle", async () => {
@@ -216,8 +214,10 @@ test("A14 · Telegram falla y se recupera: un solo envío; un 403 queda 'failed'
   ctx.tg.failNext = [new Error("red caída"), new Error("red caída")];
   assert.equal((await tick(ctx, "2026-12-05T16:45:00Z")).retried, 1);
   assert.equal((await tick(ctx, "2026-12-05T16:46:00Z")).retried, 1);
-  assert.equal((await tick(ctx, "2026-12-05T16:47:00Z")).sent, 1);
-  await tick(ctx, "2026-12-05T16:48:00Z");
+  // v0.4.1: esperas crecientes (1, 2, 5… min): tras el 2.º fallo, el siguiente intento es a las 16:48.
+  assert.equal((await tick(ctx, "2026-12-05T16:47:00Z")).sent, 0);
+  assert.equal((await tick(ctx, "2026-12-05T16:48:00Z")).sent, 1);
+  await tick(ctx, "2026-12-05T16:49:00Z");
   assert.equal(reminderMsgs(ctx).length, 1);
 
   ctx.tg.failNext = [new TelegramApiError("sendMessage", 403, "Forbidden: bot was blocked by the user")];

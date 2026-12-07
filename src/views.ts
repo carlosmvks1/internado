@@ -2,7 +2,7 @@
 import type { Batch, DraftItem, Priority, Task, TaskFields, TaskStatus } from "./db";
 import { PRIORITIES } from "./db";
 import type { InlineButton, Keyboard } from "./telegram";
-import { dayLabel } from "./time";
+import { dayLabel, localDate } from "./time";
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {
   pendiente: "Pendiente",
@@ -155,7 +155,7 @@ export function taskText(
     `${task.status === "hecha" ? "✅ " : task.status === "en_espera" ? "⏸ " : ""}${title(task)}`,
     detailLine(task, ctx),
     ctx && isOverdue(task, ctx.now) ? "🔴 Vencida" : "",
-    ctx?.followupAt ? `🔔 Seguimiento ${dayTime(ctx.followupAt, ctx)}` : "",
+    ctx?.followupAt ? `🔔 Seguimiento ${formatWhen(ctx.followupAt, ctx.now, ctx.timeZone)}` : "",
     dependsOn ? `⛓ Después de: ${title(dependsOn)}${dependsOn.status === "hecha" ? " (hecha)" : ""}` : "",
     notesLine(task.notes),
   ]
@@ -178,7 +178,7 @@ export function taskKeyboard(task: Task, followupAt?: Date | null): Keyboard {
       btn("🔔 1 h", `t:n:${id}:60`),
       btn("🔔 2 h", `t:n:${id}:120`),
       btn("🔔 4 h", `t:n:${id}:240`),
-      btn("🔔 Mañana 7:00", `t:n:${id}:m`),
+      btn("🔔 Próximas 7:00", `t:n:${id}:m`),
     ]);
     if (followupAt) rows.push([btn("🔕 Quitar seguimiento", `t:n:${id}:0`)]);
   }
@@ -186,11 +186,14 @@ export function taskKeyboard(task: Task, followupAt?: Date | null): Keyboard {
   return rows;
 }
 
-/** "14:30", o "14:30 · mañana" si no es hoy. */
-function dayTime(at: Date, ctx: TimeCtx): string {
-  const hhmm = new Intl.DateTimeFormat("es-HN", { timeZone: ctx.timeZone, hour: "2-digit", minute: "2-digit", hour12: false }).format(at);
-  const day = dayLabel(at, ctx.now, ctx.timeZone);
-  return day ? `${hhmm} · ${day}` : hhmm;
+/** Fecha y hora siempre explícitas: "07/12 07:00 (mañana)". Para confirmar a qué hora se avisa. */
+export function formatWhen(at: Date, now: Date, timeZone: string): string {
+  const d = localDate(at, timeZone);
+  const date = `${String(d.d).padStart(2, "0")}/${String(d.m).padStart(2, "0")}`;
+  const hhmm = new Intl.DateTimeFormat("es-HN", { timeZone, hour: "2-digit", minute: "2-digit", hour12: false }).format(at);
+  const rel = dayLabel(at, now, timeZone);
+  const word = rel === "" ? "hoy" : rel === "mañana" || rel === "ayer" ? rel : "";
+  return `${date} ${hhmm}${word ? ` (${word})` : ""}`;
 }
 
 const short = (s: string, n = 34) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);

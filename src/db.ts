@@ -124,6 +124,11 @@ export interface Reminder {
   sent_at: string | null;
   message_id: number | null;
   created_at: string;
+  /** Hora programada antes del primer reintento (null si nunca se reintentó). */
+  original_fire_at: string | null;
+  last_error: string | null;
+  /** Cuándo se le contó al usuario que este aviso falló. */
+  reported_at: string | null;
 }
 
 export interface InputPrompt {
@@ -613,18 +618,58 @@ export class Repo {
     id: number,
     to: "sent" | "cancelled" | "failed" | "scheduled",
     at: Date,
-    extra: { messageId?: number; retryAt?: Date } = {},
+    extra: { messageId?: number; retryAt?: Date; error?: string } = {},
   ): Promise<void> {
+    // En un UPDATE de SQLite todas las expresiones leen la fila vieja: original_fire_at
+    // guarda la hora programada original antes de que fire_at pase a la del reintento.
     await this.db
       .prepare(
         `UPDATE reminders SET status = ?,
            sent_at = CASE WHEN ? = 'sent' THEN ? ELSE sent_at END,
            message_id = COALESCE(?, message_id),
-           fire_at = COALESCE(?, fire_at)
+           original_fire_at = CASE WHEN ? IS NULL THEN original_fire_at ELSE COALESCE(original_fire_at, fire_at) END,
+           fire_at = COALESCE(?, fire_at),
+           last_error = COALESCE(?, last_error)
          WHERE id = ? AND status = 'sending'`,
       )
-      .bind(to, to, at.toISOString(), extra.messageId ?? null, extra.retryAt?.toISOString() ?? null, id)
+      .bind(
+        to,
+        to,
+        at.toISOString(),
+        extra.messageId ?? null,
+        extra.retryAt?.toISOString() ?? null,
+        extra.retryAt?.toISOString() ?? null,
+        extra.error ?? null,
+        id,
+      )
       .run();
+  }
+
+  /** ¿Ya falló definitivamente el aviso de este plazo? (No se reprograma solo; sí al reabrir la tarea.) */
+  async hasFailedReminder(taskId: number, kind: ReminderKind, anchor: string): Promise<boolean> {
+    const r = await this.db
+      .prepare(`SELECT 1 AS x FROM reminders WHERE task_id = ? AND kind = ? AND anchor = ? AND status = 'failed' LIMIT 1`)
+      .bind(taskId, kind, anchor)
+      .first();
+    return r !== null;
+  }
+
+  /** Avisos fallidos de los que el usuario todavía no se enteró, con la tarea. */
+  async unreportedFailures(limit = 20): Promise<(Reminder & { patient: string | null; action: string; task_status: TaskStatus })[]> {
+    const r = await this.db
+      .prepare(
+        `SELECT r.*, t.patient, t.action, t.status AS task_status FROM reminders r JOIN tasks t ON t.id = r.task_id
+         WHERE r.status = 'failed' AND r.reported_at IS NULL ORDER BY r.chat_id, r.fire_at LIMIT ?`,
+      )
+      .bind(limit)
+      .all<Reminder & { patient: string | null; action: string; task_status: TaskStatus }>();
+    return r.results;
+  }
+
+  async markReported(ids: number[], at: Date): Promise<void> {
+    for (const id of ids) {
+      await this.db.prepare(`UPDATE reminders SET reported_at = ? WHERE id = ? AND reported_at IS NULL`).bind(at.toISOString(), id).run();
+    }
   }
 
   /** Cuándo pasó la tarea a "en espera" por última vez (o cuándo se creó, si nació así). */

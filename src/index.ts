@@ -1,7 +1,7 @@
 import { handleUpdate, type Deps } from "./bot";
 import { Repo } from "./db";
 import { runBatch, sweep } from "./process";
-import { dispatchReminders } from "./reminders";
+import { dispatchReminders, reportFailures } from "./reminders";
 import { BOT_COMMANDS } from "./messages";
 import { HttpTelegramClient, type Update } from "./telegram";
 
@@ -52,7 +52,7 @@ export default {
   /**
    * Dos crons (wrangler.toml):
    * - REMINDERS_CRON, cada minuto: envía los avisos que vencieron (puntualidad ≤ ~1 min).
-   * - MAINTENANCE_CRON, cada 15 min: libera procesamientos colgados, limpia y repara el webhook.
+   * - MAINTENANCE_CRON, cada 15 min: libera procesamientos colgados, limpia, informa avisos fallidos y repara el webhook.
    */
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
     if (!env.TELEGRAM_BOT_TOKEN) return;
@@ -83,12 +83,15 @@ export const MAINTENANCE_CRON = "*/15 * * * *";
 export async function runScheduled(cron: string, deps: Deps, heal: () => Promise<void> = async () => {}): Promise<void> {
   if (cron === REMINDERS_CRON) {
     const r = await dispatchReminders(deps);
-    if (r.sent || r.failed || r.retried || r.requeued) console.log("reminders", r);
+    if (r.sent || r.failed || r.retried || r.requeued || r.unrecorded) console.log("reminders", r);
+    // Telegram vuelve a aceptar mensajes: contar los avisos que se perdieron mientras no.
+    if (r.sent) await reportFailures(deps).catch((e) => console.warn("failure report", e));
     return;
   }
   if (cron === MAINTENANCE_CRON) {
     const r = await sweep(deps);
     if (r.expired || r.prompts) console.log("sweep", r);
+    await reportFailures(deps).catch((e) => console.warn("failure report", e));
     await heal().catch((e) => console.warn("webhook check failed", e));
     return;
   }
