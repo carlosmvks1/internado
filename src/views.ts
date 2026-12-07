@@ -96,14 +96,10 @@ export function itemKeyboard(item: DraftItem): Keyboard | undefined {
   return [[btn("✓ Confirmar", `i:c:${item.id}`), btn("✏️ Editar", `i:e:${item.id}`), btn("✗ Descartar", `i:x:${item.id}`)]];
 }
 
-/**
- * Menú de edición, común a propuestas (i) y tareas (t).
- * ref: vista del tablero a la que vuelve la ficha (solo tareas; ver board.ts).
- */
-export function editKeyboard(kind: "i" | "t", id: number, f: TaskFields, ref?: string): Keyboard {
+/** Menú de edición de las propuestas del borrador (las tareas usan el de board.ts). */
+export function editKeyboard(kind: "i" | "t", id: number, f: TaskFields): Keyboard {
   const mark = (on: boolean, text: string) => (on ? `• ${text}` : text);
-  const cb = (op: string, arg = "") =>
-    ref ? `${kind}:${op}:${id}:${arg}:${ref}` : arg ? `${kind}:${op}:${id}:${arg}` : `${kind}:${op}:${id}`;
+  const cb = (op: string, arg = "") => (arg ? `${kind}:${op}:${id}:${arg}` : `${kind}:${op}:${id}`);
   return [
     [btn("✏️ Acción", cb("f", "a")), btn("👤 Paciente", cb("f", "p")), btn("🕐 Plazo", cb("f", "d"))],
     (["pendiente", "en_espera", "hecha"] as TaskStatus[]).map((s) => btn(mark(f.status === s, STATUS_LABEL[s]), cb("s", CODE_OF[s]))),

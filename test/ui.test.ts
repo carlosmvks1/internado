@@ -283,3 +283,127 @@ test("U20 · editar desde la ficha conserva la vuelta al tablero de origen", asy
   assert.match(lastScreen(c).text, /❗ Urgente/);
   assert.ok(allCallbacks(lastScreen(c).keyboard).includes("v:w:1"));
 });
+
+// ───────────── v0.4.3 · Deshacer, Editar, Nota original ─────────────
+
+test("U10 · ↩ Deshacer dentro de 15 min devuelve el estado y los avisos, sin repetir los enviados", async () => {
+  const c = makeDeps(new FakeAi({}), T0);
+  const [a] = seed(c, [{ action: "BH", due_time: "11:00", due_at: "2026-12-05T17:00:00.000Z" }]);
+  const { syncReminders, dispatchReminders } = await import("../src/reminders");
+  await syncReminders(a!, c.deps);
+  c.clock.now = new Date("2026-12-05T16:45:00Z");
+  await dispatchReminders(c.deps); // ya llegó el aviso previo
+  await tap(c, `t:h:${a}::t1`);
+  const undo = lastScreen(c).keyboard!.flat().find((b) => b.text === "↩ Deshacer")!;
+  assert.ok(undo, "la franja ofrece Deshacer");
+  assert.equal(c.raw.prepare("SELECT COUNT(*) AS n FROM reminders WHERE status = 'scheduled'").get()!.n, 0);
+  c.clock.now = new Date("2026-12-05T16:50:00Z");
+  await tap(c, undo.callback_data);
+  assert.equal((await c.deps.repo.getTask(a!))!.status, "pendiente");
+  assert.equal(c.tg.answers.at(-1), "↩ Deshecho");
+  assert.match(lastScreen(c).text, /^↩ Deshecho: Cama 1 · BH vuelve a pendientes\n/);
+  assert.ok(!lastScreen(c).keyboard!.flat().some((b) => b.text === "↩ Deshacer"), "no se deshace lo deshecho");
+  const states = c.raw.prepare("SELECT kind, status FROM reminders ORDER BY id").all();
+  assert.deepEqual(states.map((r) => `${r.kind}:${r.status}`), ["due:sent", "overdue:cancelled", "overdue:scheduled"]);
+  // Tocar Deshacer otra vez (mismo botón): ya no corresponde.
+  await tap(c, undo.callback_data);
+  assert.equal(c.tg.answers.at(-1), "Ya no se puede deshacer; abrí la tarea para cambiarla.");
+  assert.equal((await c.deps.repo.getTask(a!))!.status, "pendiente");
+});
+
+test("U10b · Deshacer no corre si pasaron más de 15 min o la tarea cambió después", async () => {
+  const c = makeDeps(new FakeAi({}), T0);
+  const [a, b] = seed(c, [{ action: "BH" }, { action: "ECG" }]);
+  await tap(c, `t:h:${a}::t1`);
+  const late = lastScreen(c).keyboard!.flat().find((x) => x.text === "↩ Deshacer")!.callback_data;
+  c.clock.now = new Date(T0.getTime() + 16 * 60000);
+  await tap(c, late);
+  assert.equal((await c.deps.repo.getTask(a!))!.status, "hecha");
+  assert.equal(c.tg.answers.at(-1), "Ya no se puede deshacer; abrí la tarea para cambiarla.");
+
+  await tap(c, `t:w:${b}::t1`);
+  const stale = lastScreen(c).keyboard!.flat().find((x) => x.text === "↩ Deshacer")!.callback_data;
+  await tap(c, `t:h:${b}::t1`); // cambió después: hecha
+  await tap(c, stale);
+  assert.equal((await c.deps.repo.getTask(b!))!.status, "hecha", "no la devuelve a pendiente por un botón viejo");
+});
+
+test("U10c · deshacer «Hecha» de una tarea en espera la devuelve a espera y vuelve a ofrecer el seguimiento", async () => {
+  const c = makeDeps(new FakeAi({}), T0);
+  const [a] = seed(c, [{ action: "US", status: "en_espera" }]);
+  await tap(c, `t:n:${a}:60:w1`);
+  await tap(c, `t:h:${a}::w1`);
+  await tap(c, lastScreen(c).keyboard!.flat().find((x) => x.text === "↩ Deshacer")!.callback_data);
+  assert.equal((await c.deps.repo.getTask(a!))!.status, "en_espera");
+  assert.match(lastScreen(c).text, /^↩ Deshecho: Cama 1 · US vuelve a en espera\n¿Te recuerdo revisarla\?/);
+  assert.deepEqual(lastScreen(c).keyboard!.slice(0, 2).flat().map((x) => x.text), ["🔔 1 h", "🔔 2 h", "🔔 4 h", "🔔 Próximas 7:00"]);
+});
+
+test("U12 · Editar: prioridad en palabras; «Normal» sobre una P2 no la convierte en P3", async () => {
+  const c = makeDeps(new FakeAi({}), T0);
+  const [a] = seed(c, [{ action: "BH", priority: "P2", due_time: "11:00", due_at: "2026-12-05T17:00:00.000Z" }]);
+  await tap(c, `t:e:${a}::t1`);
+  const edit = lastScreen(c);
+  assert.doesNotMatch(edit.text, /\bP[0-4]\b/);
+  assert.match(edit.text, /^✏️ Editar · Cama 1 · BH\n\nPrioridad: Normal\n/);
+  assert.deepEqual(edit.keyboard!.map((r) => r.map((b) => b.text)), [
+    ["✏️ Acción", "🛏 Cama"],
+    ["🚨 Comunicar ya", "❗ Urgente"],
+    ["• Normal", "Baja"],
+    ["⬅ Listo"],
+  ]);
+  await tap(c, `t:p:${a}:N:t1`);
+  assert.equal((await c.deps.repo.getTask(a!))!.priority, "P2");
+  await tap(c, `t:p:${a}:P1:t1`);
+  assert.equal((await c.deps.repo.getTask(a!))!.priority, "P1");
+  assert.match(lastScreen(c).text, /Prioridad: ❗ Urgente/);
+  await tap(c, `t:p:${a}:N:t1`);
+  assert.equal((await c.deps.repo.getTask(a!))!.priority, "P3");
+  await tap(c, `t:p:${a}:P4:t1`);
+  assert.match(lastScreen(c).text, /Prioridad: Baja/);
+  await tap(c, `t:b:${a}::t1`); // ⬅ Listo → ficha
+  assert.match(lastScreen(c).text, /^🛏 Cama 1\nBH/);
+});
+
+test("U13 · 📝 Nota original muestra hora y texto; la ficha ya no repite la nota", async () => {
+  const c = makeDeps(new FakeAi({ tasks: [], no_action: [] }), T0);
+  const ai = c.deps.ai as FakeAi;
+  ai.response = {
+    tasks: [{ n: 1, patient: "Cama 1", category: "laboratorio", action: "reclamar hemograma", status: "pendiente", due_time: null, due_kind: null, due_text: null, depends_on: null, source_notes: [1], doubt: null }],
+    no_action: [],
+  };
+  await handleUpdate(textUpdate("Cama 1: reclamar hemograma, urge", new Date("2026-12-05T13:05:00Z")), c.deps);
+  await handleUpdate(textUpdate("/procesar"), c.deps);
+  const { runBatch } = await import("../src/process");
+  await runBatch(c.queue.at(-1)!, c.deps);
+  for (const it of await c.deps.repo.listItems(c.queue.at(-1)!)) {
+    if (it.mark === "review") await handleUpdate(callback(`d:t:${it.id}`), c.deps);
+  }
+  await handleUpdate(callback(`d:s:${c.queue.at(-1)}`), c.deps);
+  const [t] = await c.deps.repo.listTasks(CHAT, ["pendiente"]);
+  await tap(c, `t:v:${t!.id}::t1`);
+  const ficha = lastScreen(c);
+  assert.doesNotMatch(ficha.text, /«/);
+  const btnNote = ficha.keyboard!.flat().find((b) => b.text === "📝 Nota original")!;
+  await tap(c, btnNote.callback_data);
+  assert.equal(lastScreen(c).text, "📝 Nota original de: Cama 1 · reclamar hemograma\n\n07:05 — «Cama 1: reclamar hemograma, urge»");
+  assert.deepEqual(lastScreen(c).keyboard!.flat().map((b) => b.text), ["⬅ Volver a la tarea"]);
+  await tap(c, lastScreen(c).keyboard![0]![0]!.callback_data);
+  assert.match(lastScreen(c).text, /^🛏 Cama 1\nreclamar hemograma/);
+});
+
+test("U13b · la ficha ordena las acciones: principales, secundarias, nota, volver", async () => {
+  const c = makeDeps(new FakeAi({}), T0);
+  const [a, b] = seed(c, [{ action: "BH" }, { action: "ECG", status: "hecha" }]);
+  c.raw.prepare("INSERT INTO notes (chat_id, message_id, text, sent_at, received_at, status) VALUES (?, 1, 'BH', ?, ?, 'processed')").run(CHAT, T0.toISOString(), T0.toISOString());
+  c.raw.prepare("INSERT INTO task_notes (task_id, note_id) VALUES (?, 1)").run(a!);
+  await tap(c, `t:v:${a}::t1`);
+  assert.deepEqual(lastScreen(c).keyboard!.map((r) => r.map((x) => x.text)), [
+    ["✓ Hecha", "⏸ En espera"],
+    ["🕐 Cambiar plazo", "✏️ Editar tarea"],
+    ["📝 Nota original"],
+    ["⬅ Volver"],
+  ]);
+  await tap(c, `t:v:${b}::d1`);
+  assert.deepEqual(lastScreen(c).keyboard!.map((r) => r.map((x) => x.text)), [["↩ Reabrir"], ["⬅ Volver"]]);
+});

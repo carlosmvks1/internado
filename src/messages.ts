@@ -10,7 +10,7 @@ export function formatTime(iso: string | Date, timeZone: string): string {
   }).format(d);
 }
 
-export const HELP = `Ronda MD · v0.4.2
+export const HELP = `Ronda MD · v0.4.3
 
 Durante el pase escribí tus pendientes como mensajes normales. Cada nota guardada recibe 👍; si no ves el 👍, la nota todavía no llegó.
 
@@ -25,7 +25,7 @@ Durante el pase escribí tus pendientes como mensajes normales. Cada nota guarda
 Cómo funciona:
 1. Anotás durante el pase (cada nota recibe 👍).
 2. /procesar: te muestro las tareas que entendí, en un solo mensaje. Si alguna sobra, tocá su número y no se agrega; ✏️ Corregir para cambiarla. Después ➕ Agregar a pendientes.
-3. /pendientes: tu tablero, con lo más urgente arriba. Tocá el número de una tarea y después ✓ Hecha: vuelve solo al tablero actualizado.
+3. /pendientes: tu tablero, con lo más urgente arriba. Tocá el número de una tarea y después ✓ Hecha: vuelve solo al tablero actualizado. Si te equivocaste, ↩ Deshacer (hasta 15 min).
 
 Avisos: si escribís una hora ("Rx antes 11"), te aviso 15 min antes y otra vez si vence (🔴). Desde el aviso podés marcarla ✓ Hecha, posponer el aviso (el plazo no cambia) o cambiar el plazo. Sin hora escrita no hay aviso.
 Tareas en espera: al pasarla a ⏸ En espera elegí 🔔 1 h / 2 h / 4 h / próximas 7:00 y te pregunto si ya salió. Si Telegram falla, reintento varias horas; si un aviso no llega, te lo cuento cuando vuelva la conexión.

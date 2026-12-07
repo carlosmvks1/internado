@@ -1,6 +1,6 @@
 # UX 2.0 — Plan de implementación
 
-Estado: **aprobada** con las 5 decisiones de §7. Incremento 1 (v0.4.2): **implementado**. Referencia oficial de diseño para la próxima etapa.
+Estado: **aprobada** con las 5 decisiones de §7. Incrementos 1 (v0.4.2) y 2 (v0.4.3): **implementados**. Referencia oficial de diseño para la próxima etapa.
 Base: v0.4.1 (`5e00585`, desplegada como `fad85f28`).
 
 Principio rector: la interfaz se organiza según lo que el usuario necesita hacer, no según las tablas.
@@ -371,3 +371,16 @@ Sobre las 62 pruebas actuales: sus escenarios no cambian. Algunas comparan texto
 - Se adelantó la franja de seguimiento tras «⏸ En espera» (prevista para el incremento 2). Sin ella, pasar a espera perdía la pregunta de seguimiento que ya existía.
 - Pendiente para el incremento 2: Deshacer, Editar con prioridad en palabras (el menú de edición todavía muestra P0–P4) y Nota original (la ficha todavía muestra la nota completa).
 - Pruebas: 13 de interfaz nuevas (`test/ui.test.ts`). Se actualizó el texto esperado de A11, A12, A18 y E5d, por el formato del tablero. A18 no estaba en la lista prevista de §5.
+
+### v0.4.3 — Deshacer, Editar, Nota original (incremento 2)
+- **↩ Deshacer** en la franja, tras cualquier cambio de estado desde el tablero o la ficha (`t:u:<id>:<evento>:<ref>`).
+  - Corre solo si el último cambio de estado de la tarea sigue siendo ese evento y pasaron ≤ 15 min (`UNDO_MS`). Si no, lo explica y no cambia nada.
+  - Vuelve el estado con `changeTask`, así que los avisos se reprograman igual que al reabrir y los ya enviados no se repiten.
+  - Lo deshecho no se puede volver a deshacer: no hay rehacer, para mantenerlo simple.
+- **Editar tarea** (`taskEditView`):
+  - Acción y Cama; la prioridad en palabras (🚨 Comunicar ya · ❗ Urgente · Normal · Baja).
+  - «Normal» sobre una P2 o P3 no la cambia.
+  - El estado ya no se edita ahí. El menú de las propuestas del borrador queda igual hasta el incremento 4.
+- **📝 Nota original**: hora y texto de cada nota de origen. La ficha ya no repite la nota.
+- `db.ts`: dos consultas de lectura (`lastStatusEvent`, `taskNotes`). Sin migración.
+- Pruebas: 6 de interfaz nuevas (U10, U10b, U10c, U12, U13, U13b). Ninguna prueba existente cambió.

@@ -5,15 +5,18 @@ import {
   fichaKeyboard,
   fichaText,
   followupBannerRows,
+  originalNoteView,
+  taskEditView,
+  undoRow,
+  UNDO_MS,
   parseRef,
-  refCode,
   sortByAttention,
   taskTitle,
   type Banner,
   type BoardRef,
 } from "./board";
 import type { AiRunner } from "./ai/interpreter";
-import type { DraftItem, Reminder, Repo, Task, TaskFields } from "./db";
+import type { DraftItem, Priority, Reminder, Repo, Task, TaskFields } from "./db";
 import type { CallbackQuery, Keyboard, Message, TelegramClient, Update } from "./telegram";
 import {
   COMING_SOON,
@@ -431,7 +434,7 @@ async function handleTaskButton(
     const target = sendNew ? undefined : messageId;
     const t = (await repo.getTask(task.id))!;
     if (mode === "edit") {
-      return show(t.chat_id, target, { text: editText(t, timeCtx(deps)), keyboard: editKeyboard("t", t.id, t, refCode(ref)) }, deps);
+      return show(t.chat_id, target, taskEditView(t, ref), deps);
     }
     const data = {
       task: t,
@@ -444,18 +447,25 @@ async function handleTaskButton(
   };
   // Tras una acción: de vuelta al tablero actualizado, con una franja que dice qué pasó.
   const board = (banner?: Banner) => showBoard(task.chat_id, messageId, ref, deps, banner);
+  /** Franja tras cambiar el estado. withUndo: agrega "↩ Deshacer" (no después de deshacer). */
+  const statusBanner = async (status: Task["status"], text: string, withUndo: boolean): Promise<Banner> => {
+    const ev = withUndo ? await repo.lastStatusEvent(task.id) : null;
+    return {
+      text: status === "en_espera" ? `${text}\n¿Te recuerdo revisarla?` : text,
+      rows: [
+        ...(status === "en_espera" ? followupBannerRows(task.id, ref) : []),
+        ...(ev ? undoRow(task.id, ev.id, ref) : []),
+      ],
+    };
+  };
   const setStatus = async (status: Task["status"]) => {
     const changed = await changeTask(task.id, { status }, deps);
     if (!changed) {
       await board();
       return answer(`Ya estaba: ${STATUS_LABEL[status]}`);
     }
-    const banner: Record<Task["status"], Banner> = {
-      hecha: { text: `✓ Hecha: ${name}` },
-      en_espera: { text: `⏸ En espera: ${name}\n¿Te recuerdo revisarla?`, rows: followupBannerRows(task.id, ref) },
-      pendiente: { text: `↩ De vuelta en pendientes: ${name}` },
-    };
-    await board(banner[status]);
+    const text = { hecha: `✓ Hecha: ${name}`, en_espera: `⏸ En espera: ${name}`, pendiente: `↩ De vuelta en pendientes: ${name}` }[status];
+    await board(await statusBanner(status, text, true));
     return answer(status === "hecha" ? "✓ Hecha" : status === "en_espera" ? "⏸ En espera" : "↩ Pendiente");
   };
 
@@ -473,6 +483,28 @@ async function handleTaskButton(
     case "o":
       await ficha(task.status === "en_espera" ? "followup" : "main");
       return answer();
+    case "g": {
+      const view = originalNoteView(task, await repo.taskNotes(task.id), ref, timeCtx(deps));
+      await show(task.chat_id, messageId, view, deps);
+      return answer();
+    }
+    case "u": {
+      // Deshacer solo si el último cambio de estado sigue siendo este y fue hace ≤ 15 min.
+      const ev = await repo.lastStatusEvent(task.id);
+      const safe =
+        ev !== null &&
+        ev.id === Number(arg) &&
+        ev.new_value === task.status &&
+        deps.now().getTime() - Date.parse(ev.at) <= UNDO_MS;
+      if (!safe) {
+        await board();
+        return answer("Ya no se puede deshacer; abrí la tarea para cambiarla.");
+      }
+      await changeTask(task.id, { status: ev.old_value }, deps);
+      const back = { pendiente: "pendientes", en_espera: "en espera", hecha: "hechas" }[ev.old_value];
+      await board(await statusBanner(ev.old_value, `↩ Deshecho: ${name} vuelve a ${back}`, false));
+      return answer("↩ Deshecho");
+    }
     case "e":
       await ficha("edit");
       return answer();
@@ -481,7 +513,7 @@ async function handleTaskButton(
       return answer();
     case "s":
     case "p": {
-      const fields = op === "s" ? statusField(arg) : priorityField(arg);
+      const fields = op === "s" ? statusField(arg) : priorityField(arg, task.priority);
       if (!fields) return answer("Opción inválida.");
       await changeTask(task.id, fields, deps);
       await ficha("edit");
@@ -568,7 +600,9 @@ function statusField(arg?: string): Partial<TaskFields> | null {
   return status ? { status } : null;
 }
 
-function priorityField(arg?: string): Partial<TaskFields> | null {
+/** "N" = Normal: P2 y P3 ya lo son (no se toca el orden interno); otra prioridad pasa a P3. */
+function priorityField(arg?: string, current?: Priority): Partial<TaskFields> | null {
+  if (arg === "N") return { priority: current === "P2" || current === "P3" ? current : "P3" };
   const priority = arg ? parsePriority(arg) : null;
   return priority ? { priority } : null;
 }

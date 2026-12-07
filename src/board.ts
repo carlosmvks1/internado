@@ -230,7 +230,6 @@ export function fichaText(d: FichaData, ctx: TimeCtx): string {
         : "🔔 Sin seguimiento"
       : "",
     d.dependsOn ? `⛓ Después de: ${title(d.dependsOn)}${d.dependsOn.status === "hecha" ? " (hecha)" : ""}` : "",
-    t.notes.length ? `📝 ${t.notes.map((n) => `«${n}»`).join(" · ")}` : "",
   ];
   return lines.filter((l, i) => l !== "" || i === 3).join("\n");
 }
@@ -240,8 +239,12 @@ export function fichaText(d: FichaData, ctx: TimeCtx): string {
  * (docs/ux-2.0.md §4.3); por ahora no se agrega nada.
  */
 function secondaryRows(t: Task, ref: BoardRef): Keyboard {
-  if (t.status === "hecha") return [];
-  return [[btn("🕐 Cambiar plazo", taskCb("f", t.id, ref, "d")), btn("✏️ Editar tarea", taskCb("e", t.id, ref))]];
+  const rows: Keyboard = [];
+  if (t.status !== "hecha") {
+    rows.push([btn("🕐 Cambiar plazo", taskCb("f", t.id, ref, "d")), btn("✏️ Editar tarea", taskCb("e", t.id, ref))]);
+  }
+  if (t.notes.length) rows.push([btn("📝 Nota original", taskCb("g", t.id, ref))]);
+  return rows;
 }
 
 export function fichaKeyboard(d: FichaData, mode: "main" | "followup" = "main"): Keyboard {
@@ -274,3 +277,62 @@ export function followupBannerRows(taskId: number, ref: BoardRef): Keyboard {
 }
 
 export { title as taskTitle };
+
+// ───────────── Nota original ─────────────
+
+export function originalNoteView(
+  t: Task,
+  notes: { text: string; sent_at: string }[],
+  ref: BoardRef,
+  ctx: TimeCtx,
+): { text: string; keyboard: Keyboard } {
+  const lines = [`📝 Nota original de: ${title(t)}`, ""];
+  if (!notes.length) lines.push("Esta tarea no tiene nota de origen.");
+  for (const n of notes) lines.push(`${when(n.sent_at, ctx)} — «${n.text}»`);
+  return { text: lines.join("\n"), keyboard: [[btn("⬅ Volver a la tarea", taskCb("b", t.id, ref))]] };
+}
+
+// ───────────── Editar tarea ─────────────
+
+/** Prioridad en palabras. Normal = P2 o P3 (P2 se asigna sola a las tareas con hora). */
+export const PRIORITY_CHOICES: { label: string; arg: string; is: (p: Priority) => boolean }[] = [
+  { label: "🚨 Comunicar ya", arg: "P0", is: (p) => p === "P0" },
+  { label: "❗ Urgente", arg: "P1", is: (p) => p === "P1" },
+  { label: "Normal", arg: "N", is: (p) => p === "P2" || p === "P3" },
+  { label: "Baja", arg: "P4", is: (p) => p === "P4" },
+];
+
+export function priorityName(p: Priority): string {
+  return PRIORITY_CHOICES.find((c) => c.is(p))!.label;
+}
+
+export function taskEditView(t: Task, ref: BoardRef): { text: string; keyboard: Keyboard } {
+  const choices = PRIORITY_CHOICES.map((c) =>
+    btn(c.is(t.priority) ? `• ${c.label}` : c.label, taskCb("p", t.id, ref, c.arg)),
+  );
+  return {
+    text: [
+      `✏️ Editar · ${title(t)}`,
+      "",
+      `Prioridad: ${priorityName(t.priority)}`,
+      "🚨 Comunicar ya = avisar de inmediato al equipo.",
+      "",
+      "Tocá lo que querés cambiar.",
+    ].join("\n"),
+    keyboard: [
+      [btn("✏️ Acción", taskCb("f", t.id, ref, "a")), btn("🛏 Cama", taskCb("f", t.id, ref, "p"))],
+      choices.slice(0, 2),
+      choices.slice(2),
+      [btn("⬅ Listo", taskCb("b", t.id, ref))],
+    ],
+  };
+}
+
+// ───────────── Deshacer ─────────────
+
+/** Deshacer es seguro solo si nadie cambió la tarea después y no pasó demasiado tiempo. */
+export const UNDO_MS = 15 * 60 * 1000;
+
+export function undoRow(taskId: number, eventId: number, ref: BoardRef): Keyboard {
+  return [[btn("↩ Deshacer", taskCb("u", taskId, ref, String(eventId)))]];
+}

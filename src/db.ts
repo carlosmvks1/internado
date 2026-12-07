@@ -672,6 +672,28 @@ export class Repo {
     }
   }
 
+  /** Último cambio de estado de una tarea (para "Deshacer"). */
+  async lastStatusEvent(taskId: number): Promise<{ id: number; at: string; old_value: TaskStatus; new_value: TaskStatus } | null> {
+    return this.db
+      .prepare(
+        `SELECT id, at, old_value, new_value FROM task_events WHERE task_id = ? AND field = 'status' ORDER BY id DESC LIMIT 1`,
+      )
+      .bind(taskId)
+      .first();
+  }
+
+  /** Notas de las que salió una tarea, con su hora. */
+  async taskNotes(taskId: number): Promise<{ text: string; sent_at: string }[]> {
+    const r = await this.db
+      .prepare(
+        `SELECT n.text, n.sent_at FROM task_notes l JOIN notes n ON n.id = l.note_id
+         WHERE l.task_id = ? ORDER BY n.sent_at, n.message_id`,
+      )
+      .bind(taskId)
+      .all<{ text: string; sent_at: string }>();
+    return r.results;
+  }
+
   /** Cuándo pasó la tarea a "en espera" por última vez (o cuándo se creó, si nació así). */
   async waitingSince(taskId: number): Promise<string | null> {
     const ev = await this.db
