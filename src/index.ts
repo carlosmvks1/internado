@@ -1,6 +1,7 @@
 import { handleUpdate, type Deps } from "./bot";
 import { Repo } from "./db";
 import { runBatch, sweep } from "./process";
+import { dispatchReminders } from "./reminders";
 import { BOT_COMMANDS } from "./messages";
 import { HttpTelegramClient, type Update } from "./telegram";
 
@@ -12,6 +13,7 @@ export interface Env {
   TELEGRAM_BOT_TOKEN: string; // secreto: se carga en el panel de Cloudflare
   ALLOWED_USER_ID: string;
   TIME_ZONE: string;
+  REMINDER_LEAD_MIN?: string;
 }
 
 export const WEBHOOK_PATH = "/telegram/webhook";
@@ -47,12 +49,14 @@ export default {
     return text("ok");
   },
 
-  /** Cron: libera procesamientos colgados y limpia datos temporales. */
-  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+  /**
+   * Dos crons (wrangler.toml):
+   * - REMINDERS_CRON, cada minuto: envía los avisos que vencieron (puntualidad ≤ ~1 min).
+   * - MAINTENANCE_CRON, cada 15 min: libera procesamientos colgados, limpia y repara el webhook.
+   */
+  async scheduled(controller: ScheduledController, env: Env): Promise<void> {
     if (!env.TELEGRAM_BOT_TOKEN) return;
-    const r = await sweep(makeDeps(env));
-    if (r.expired || r.prompts) console.log("sweep", r);
-    await healWebhook(env).catch((e) => console.warn("webhook check failed", e));
+    await runScheduled(controller.cron, makeDeps(env), () => healWebhook(env));
   },
 
   /** Consumidor de la cola: interpreta notas con la IA (puede tardar ~1 min). */
@@ -72,6 +76,25 @@ export default {
   },
 };
 
+export const REMINDERS_CRON = "* * * * *";
+export const MAINTENANCE_CRON = "*/15 * * * *";
+
+/** Despacha cada cron a su tarea. Separado del handler para poder probarlo. */
+export async function runScheduled(cron: string, deps: Deps, heal: () => Promise<void> = async () => {}): Promise<void> {
+  if (cron === REMINDERS_CRON) {
+    const r = await dispatchReminders(deps);
+    if (r.sent || r.failed || r.retried || r.requeued) console.log("reminders", r);
+    return;
+  }
+  if (cron === MAINTENANCE_CRON) {
+    const r = await sweep(deps);
+    if (r.expired || r.prompts) console.log("sweep", r);
+    await heal().catch((e) => console.warn("webhook check failed", e));
+    return;
+  }
+  console.warn("cron desconocido", cron);
+}
+
 export function makeDeps(env: Env): Deps {
   return {
     repo: new Repo(env.DB),
@@ -79,6 +102,7 @@ export function makeDeps(env: Env): Deps {
     config: {
       allowedUserId: Number(env.ALLOWED_USER_ID) || 0,
       timeZone: env.TIME_ZONE || "America/Tegucigalpa",
+      reminderLeadMin: Number(env.REMINDER_LEAD_MIN) || undefined,
     },
     now: () => new Date(),
     ai: env.AI as unknown as Deps["ai"],

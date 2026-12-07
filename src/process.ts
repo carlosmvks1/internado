@@ -13,6 +13,8 @@ import { interpretNotes, DEFAULT_MODEL } from "./ai/interpreter";
 import { DraftParseError } from "./ai/validate";
 import { formatTime } from "./messages";
 import { suggestPriority } from "./priority";
+import { syncReminders } from "./reminders";
+import { resolveDue } from "./time";
 import { draftView, itemText, needsReview, type DraftMode } from "./views";
 
 /** Un procesamiento en cola o interpretando por más de esto se considera colgado. */
@@ -93,21 +95,42 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
     const noteId = (n: number) => notes[n - 1]?.id;
     const textOf = (ns: number[]) => ns.map((n) => notes[n - 1]?.text ?? "").join("\n");
 
-    const items: NewDraftItem[] = result.draft.tasks.map((t) => ({
-      n: t.n,
-      patient: t.patient,
-      category: t.category,
-      action: t.action,
-      status: t.status,
-      priority: suggestPriority({ ...t, sourceText: textOf(t.source_notes) }),
-      due_time: t.due_time,
-      due_kind: t.due_kind,
-      due_text: t.due_text,
-      depends_on_n: t.depends_on,
-      doubt: t.doubt,
-      alerts: [...new Set(result.issues.filter((i) => i.task === t.n).map((i) => i.text))],
-      noteIds: t.source_notes.map(noteId).filter((id): id is number => id !== undefined),
-    }));
+    const tz = deps.config.timeZone;
+    const items: NewDraftItem[] = result.draft.tasks.map((t) => {
+      // Fecha del plazo: solo si se escribió una hora (validada contra la nota). La referencia es
+      // la nota más temprana que la origina. Si la hora ya había pasado al anotar, se pasa a
+      // mañana y queda ⚠️ para que el usuario lo confirme.
+      const alerts = [...new Set(result.issues.filter((i) => i.task === t.n).map((i) => i.text))];
+      let due_at: string | null = null;
+      if (t.due_time) {
+        const sources = t.source_notes.map((n) => notes[n - 1]?.sent_at).filter((x): x is string => !!x).sort();
+        const reference = new Date(sources[0] ?? deps.now().toISOString());
+        const tomorrow = /(?<![\p{L}])mañana(?![\p{L}])/iu.test(t.due_text ?? "");
+        const { dueAt, rolled } = resolveDue(t.due_time, reference, tz, { tomorrow });
+        due_at = dueAt.toISOString();
+        if (rolled) {
+          alerts.push(
+            `Plazo interpretado para mañana ${t.due_time}: la hora ya había pasado cuando se anotó (${formatTime(reference, tz)}). Confirmá o corregí.`,
+          );
+        }
+      }
+      return {
+        n: t.n,
+        patient: t.patient,
+        category: t.category,
+        action: t.action,
+        status: t.status,
+        priority: suggestPriority({ ...t, sourceText: textOf(t.source_notes) }),
+        due_time: t.due_time,
+        due_kind: t.due_kind,
+        due_text: t.due_text,
+        depends_on_n: t.depends_on,
+        doubt: t.doubt,
+        due_at,
+        alerts,
+        noteIds: t.source_notes.map(noteId).filter((id): id is number => id !== undefined),
+      };
+    });
 
     const uncovered = result.uncoveredNotes.map((n) => notes[n - 1]!).filter(Boolean);
     const general = result.issues
@@ -164,7 +187,7 @@ export async function sendDraft(batchId: number, deps: Deps, opts: { resume?: bo
       .editMessage(batch.chat_id, batch.header_message_id, "⬇️ Este borrador sigue más abajo.")
       .catch(() => undefined);
   }
-  const view = draftView(batch, await repo.listItems(batchId));
+  const view = draftView(batch, await repo.listItems(batchId), "main", { now: deps.now(), timeZone: deps.config.timeZone });
   const id = await tg.sendMessage(batch.chat_id, view.text, { keyboard: view.keyboard });
   await repo.setBatchHeader(batchId, id);
 }
@@ -175,7 +198,7 @@ export async function refreshHeader(batchId: number, deps: Deps, mode: DraftMode
   if (!batch?.header_message_id) return;
   const items = await deps.repo.listItems(batchId);
   const inbox = batch.status === "finished" ? await deps.repo.countInbox(batch.chat_id) : 0;
-  const view = draftView(batch, items, mode, { inbox });
+  const view = draftView(batch, items, mode, { inbox, now: deps.now(), timeZone: deps.config.timeZone });
   await deps.tg
     .editMessage(batch.chat_id, batch.header_message_id, view.text, view.keyboard)
     .catch((e) => console.warn("draft edit failed", e));
@@ -206,7 +229,8 @@ export async function confirmItem(item: DraftItem, deps: Deps): Promise<"confirm
   const changed = await deps.repo.decideItem(item.id, "confirmed", deps.now());
   const fresh = (await deps.repo.getItem(item.id))!;
   if (fresh.decision !== "confirmed") return "discarded";
-  await deps.repo.createTaskFromItem(fresh, deps.now());
+  const taskId = await deps.repo.createTaskFromItem(fresh, deps.now());
+  await syncReminders(taskId, deps); // idempotente: también repara un intento anterior a medias
   return changed ? "confirmed" : "already";
 }
 

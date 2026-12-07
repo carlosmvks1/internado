@@ -56,6 +56,8 @@ export interface TaskFields {
   due_time: string | null;
   due_kind: DueKind | null;
   due_text: string | null;
+  /** Instante UTC (ISO) del plazo. Solo existe si se escribió una hora. Lo usan los avisos. */
+  due_at: string | null;
 }
 
 export type BatchStatus = "queued" | "interpreting" | "draft" | "finished" | "failed";
@@ -104,6 +106,24 @@ export interface Task extends TaskFields {
   updated_at: string;
   completed_at: string | null;
   notes: string[];
+}
+
+export type ReminderKind = "due" | "overdue" | "followup" | "snooze";
+export type ReminderStatus = "scheduled" | "sending" | "sent" | "cancelled" | "failed";
+
+export interface Reminder {
+  id: number;
+  task_id: number;
+  chat_id: number;
+  kind: ReminderKind;
+  anchor: string;
+  fire_at: string;
+  status: ReminderStatus;
+  attempts: number;
+  claimed_at: string | null;
+  sent_at: string | null;
+  message_id: number | null;
+  created_at: string;
 }
 
 export interface InputPrompt {
@@ -298,13 +318,14 @@ export class Repo {
         .prepare(
           `INSERT OR IGNORE INTO draft_items
              (batch_id, n, patient, category, action, status, priority, due_time, due_kind, due_text,
-              depends_on_n, doubt, alerts, mark)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              depends_on_n, doubt, alerts, mark, due_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           batchId, it.n, it.patient, it.category, it.action, it.status, it.priority,
           it.due_time, it.due_kind, it.due_text, it.depends_on_n, it.doubt, JSON.stringify(it.alerts),
           it.doubt || it.alerts.length ? "review" : "in",
+          it.due_at,
         )
         .run();
       if (!r.meta.changes) continue;
@@ -412,12 +433,13 @@ export class Repo {
       .prepare(
         `INSERT OR IGNORE INTO tasks
            (chat_id, source_item_id, patient, category, action, status, priority,
-            due_time, due_kind, due_text, created_at, updated_at, completed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            due_time, due_kind, due_text, due_at, created_at, updated_at, completed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         item.chat_id, item.id, item.patient, item.category, item.action, item.status, item.priority,
-        item.due_time, item.due_kind, item.due_text, now, now, item.status === "hecha" ? now : null,
+        item.due_time, item.due_kind, item.due_text, item.due_at ?? null, now, now,
+        item.status === "hecha" ? now : null,
       )
       .run();
     const task = await this.db
@@ -463,7 +485,7 @@ export class Repo {
     const order =
       statuses.length === 1 && statuses[0] === "hecha"
         ? "completed_at DESC"
-        : "priority, due_time IS NULL, due_time, created_at, id";
+        : "priority, due_at IS NULL, due_at, due_time IS NULL, due_time, created_at, id";
     const r = await this.db
       .prepare(
         `SELECT * FROM tasks WHERE chat_id = ? AND status IN (${statuses.map(() => "?").join(",")})
@@ -517,6 +539,106 @@ export class Repo {
         .run();
     }
     return true;
+  }
+
+  // ───────────── Avisos ─────────────
+  // Todas las transiciones son condicionales (WHERE status = ...) para que dos ejecuciones
+  // del cron, o un toque repetido, no produzcan efectos dobles.
+
+  /** Programa un aviso. false si los índices únicos lo impiden (ya hay uno activo, o ya se avisó ese plazo). */
+  async insertReminder(r: Pick<Reminder, "task_id" | "chat_id" | "kind" | "anchor" | "fire_at">, at: Date): Promise<boolean> {
+    const res = await this.db
+      .prepare(
+        `INSERT OR IGNORE INTO reminders (task_id, chat_id, kind, anchor, fire_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(r.task_id, r.chat_id, r.kind, r.anchor, r.fire_at, at.toISOString())
+      .run();
+    return res.meta.changes > 0;
+  }
+
+  async getReminder(id: number): Promise<Reminder | null> {
+    return this.db.prepare(`SELECT * FROM reminders WHERE id = ?`).bind(id).first<Reminder>();
+  }
+
+  /** Avisos programados o en envío de una tarea. */
+  async activeReminders(taskId: number): Promise<Reminder[]> {
+    const r = await this.db
+      .prepare(`SELECT * FROM reminders WHERE task_id = ? AND status IN ('scheduled', 'sending') ORDER BY fire_at`)
+      .bind(taskId)
+      .all<Reminder>();
+    return r.results;
+  }
+
+  /** Cancela un aviso que todavía no se empezó a enviar. */
+  async cancelReminder(id: number): Promise<boolean> {
+    const r = await this.db
+      .prepare(`UPDATE reminders SET status = 'cancelled' WHERE id = ? AND status = 'scheduled'`)
+      .bind(id)
+      .run();
+    return r.meta.changes > 0;
+  }
+
+  /** Vuelve a la cola los avisos que quedaron "enviando" (el Worker se cortó a mitad). */
+  async requeueStuckReminders(before: Date): Promise<number> {
+    const r = await this.db
+      .prepare(`UPDATE reminders SET status = 'scheduled' WHERE status = 'sending' AND claimed_at < ?`)
+      .bind(before.toISOString())
+      .run();
+    return r.meta.changes;
+  }
+
+  async dueReminders(now: Date, limit = 50): Promise<Reminder[]> {
+    const r = await this.db
+      .prepare(`SELECT * FROM reminders WHERE status = 'scheduled' AND fire_at <= ? ORDER BY fire_at, id LIMIT ?`)
+      .bind(now.toISOString(), limit)
+      .all<Reminder>();
+    return r.results;
+  }
+
+  /** Reserva un aviso para enviarlo. false si otra ejecución ya lo tomó. */
+  async claimReminder(id: number, at: Date): Promise<boolean> {
+    const r = await this.db
+      .prepare(
+        `UPDATE reminders SET status = 'sending', claimed_at = ?, attempts = attempts + 1
+         WHERE id = ? AND status = 'scheduled'`,
+      )
+      .bind(at.toISOString(), id)
+      .run();
+    return r.meta.changes > 0;
+  }
+
+  /** Cierra un aviso reservado: enviado, cancelado, fallido o de vuelta a la cola. */
+  async finishReminder(
+    id: number,
+    to: "sent" | "cancelled" | "failed" | "scheduled",
+    at: Date,
+    extra: { messageId?: number; retryAt?: Date } = {},
+  ): Promise<void> {
+    await this.db
+      .prepare(
+        `UPDATE reminders SET status = ?,
+           sent_at = CASE WHEN ? = 'sent' THEN ? ELSE sent_at END,
+           message_id = COALESCE(?, message_id),
+           fire_at = COALESCE(?, fire_at)
+         WHERE id = ? AND status = 'sending'`,
+      )
+      .bind(to, to, at.toISOString(), extra.messageId ?? null, extra.retryAt?.toISOString() ?? null, id)
+      .run();
+  }
+
+  /** Cuándo pasó la tarea a "en espera" por última vez (o cuándo se creó, si nació así). */
+  async waitingSince(taskId: number): Promise<string | null> {
+    const ev = await this.db
+      .prepare(
+        `SELECT at FROM task_events WHERE task_id = ? AND field = 'status' AND new_value = 'en_espera'
+         ORDER BY id DESC LIMIT 1`,
+      )
+      .bind(taskId)
+      .first<{ at: string }>();
+    if (ev) return ev.at;
+    const t = await this.db.prepare(`SELECT created_at FROM tasks WHERE id = ?`).bind(taskId).first<{ created_at: string }>();
+    return t?.created_at ?? null;
   }
 
   // ───────────── Respuestas pendientes ─────────────

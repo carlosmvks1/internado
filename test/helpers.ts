@@ -40,7 +40,12 @@ export class FakeTelegram implements TelegramClient {
   failAfter: number | null = null;
   private nextId = 1000;
 
+  /** Errores que lanzarán los próximos envíos, en orden. */
+  failNext: Error[] = [];
+
   async sendMessage(chatId: number, text: string, opts?: SendOptions): Promise<number> {
+    const next = this.failNext.shift();
+    if (next) throw next;
     if (this.failAfter !== null && this.failAfter-- === 0) {
       this.failAfter = null;
       throw new Error("Telegram caído");
@@ -120,5 +125,17 @@ export function task(n: number, extra: Record<string, unknown> = {}) {
     source_notes: [n],
     doubt: null,
     ...extra,
+  };
+}
+
+export function callback(data: string, messageId = 1, text?: string) {
+  return {
+    update_id: Math.floor(Math.random() * 1e9),
+    callback_query: {
+      id: "cb",
+      from: { id: USER, is_bot: false, first_name: "Dr" },
+      message: { message_id: messageId, date: 0, chat: { id: CHAT, type: "private" as const }, text },
+      data,
+    },
   };
 }

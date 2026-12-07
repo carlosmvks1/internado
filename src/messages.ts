@@ -10,7 +10,7 @@ export function formatTime(iso: string | Date, timeZone: string): string {
   }).format(d);
 }
 
-export const HELP = `Ronda MD · v0.3.1
+export const HELP = `Ronda MD · v0.4
 
 Durante el pase escribí tus pendientes como mensajes normales. Cada nota guardada recibe 👍; si no ves el 👍, la nota todavía no llegó.
 
@@ -26,6 +26,9 @@ Cómo funciona:
 1. Anotás durante el pase (cada nota recibe 👍).
 2. /procesar: te muestro las tareas que entendí, en un solo mensaje. Si alguna sobra, tocá su número y no se agrega; ✏️ Corregir para cambiarla. Después ➕ Agregar a pendientes.
 3. /pendientes: tu lista de trabajo. Ahí marcás cada tarea como ✓ Hecha cuando la terminás.
+
+Avisos: si escribís una hora ("Rx antes 11"), te aviso 15 min antes y otra vez si vence (🔴). Desde el aviso podés marcarla ✓ Hecha, posponer el aviso (el plazo no cambia) o cambiar el plazo. Sin hora escrita no hay aviso.
+Tareas en espera: en su detalle elegí 🔔 1 h / 2 h / 4 h / mañana 7:00 y te pregunto si ya salió.
 Próximamente: /entrega.`;
 
 export const SAVED_EMOJI = "👍";

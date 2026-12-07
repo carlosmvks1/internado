@@ -2,6 +2,7 @@
 import type { Batch, DraftItem, Priority, Task, TaskFields, TaskStatus } from "./db";
 import { PRIORITIES } from "./db";
 import type { InlineButton, Keyboard } from "./telegram";
+import { dayLabel } from "./time";
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {
   pendiente: "Pendiente",
@@ -31,12 +32,34 @@ export function formatDue(f: Pick<TaskFields, "due_time" | "due_kind" | "due_tex
   return f.due_text ?? "";
 }
 
+/** Contexto para mostrar plazos relativos a "ahora" (día, vencida). Opcional: sin él se ve como antes. */
+export interface TimeCtx {
+  now: Date;
+  timeZone: string;
+}
+
+/** "antes de las 11:00", con el día si no es hoy: "antes de las 11:00 · mañana". */
+export function dueLabel(
+  f: Pick<TaskFields, "due_time" | "due_kind" | "due_text" | "due_at">,
+  now: Date,
+  timeZone: string,
+): string {
+  const base = formatDue(f);
+  if (!f.due_at || !base) return base;
+  const day = dayLabel(new Date(f.due_at), now, timeZone);
+  return day ? `${base} · ${day}` : base;
+}
+
+export function isOverdue(task: Pick<Task, "status" | "due_at">, now: Date): boolean {
+  return task.status !== "hecha" && !!task.due_at && Date.parse(task.due_at) <= now.getTime();
+}
+
 function title(f: Pick<TaskFields, "patient" | "action">): string {
   return f.patient ? `${f.patient} · ${f.action}` : f.action;
 }
 
-function detailLine(f: TaskFields): string {
-  const due = formatDue(f);
+function detailLine(f: TaskFields, ctx?: TimeCtx): string {
+  const due = ctx ? dueLabel(f, ctx.now, ctx.timeZone) : formatDue(f);
   return [CATEGORY_LABEL[f.category] ?? f.category, STATUS_LABEL[f.status], f.priority, due && `🕐 ${due}`]
     .filter(Boolean)
     .join(" · ");
@@ -86,8 +109,8 @@ export function editKeyboard(kind: "i" | "t", id: number, f: TaskFields): Keyboa
   ];
 }
 
-export function editText(f: TaskFields & { notes: string[] }): string {
-  return `✏️ Editando\n${title(f)}\n${detailLine(f)}\n${notesLine(f.notes)}\n\nTocá un campo para cambiarlo. P0 = comunicar de inmediato al equipo.`;
+export function editText(f: TaskFields & { notes: string[] }, ctx?: TimeCtx): string {
+  return `✏️ Editando\n${title(f)}\n${detailLine(f, ctx)}\n${notesLine(f.notes)}\n\nTocá un campo para cambiarlo. P0 = comunicar de inmediato al equipo.`;
 }
 
 export function headerText(batch: Batch, items: DraftItem[]): string {
@@ -123,10 +146,16 @@ export function sortItems<T extends { patient: string | null; n: number }>(items
 
 // ───────────── Tareas ─────────────
 
-export function taskText(task: Task, dependsOn?: Task | null): string {
+export function taskText(
+  task: Task,
+  dependsOn?: Task | null,
+  ctx?: TimeCtx & { followupAt?: Date | null },
+): string {
   return [
     `${task.status === "hecha" ? "✅ " : task.status === "en_espera" ? "⏸ " : ""}${title(task)}`,
-    detailLine(task),
+    detailLine(task, ctx),
+    ctx && isOverdue(task, ctx.now) ? "🔴 Vencida" : "",
+    ctx?.followupAt ? `🔔 Seguimiento ${dayTime(ctx.followupAt, ctx)}` : "",
     dependsOn ? `⛓ Después de: ${title(dependsOn)}${dependsOn.status === "hecha" ? " (hecha)" : ""}` : "",
     notesLine(task.notes),
   ]
@@ -134,14 +163,34 @@ export function taskText(task: Task, dependsOn?: Task | null): string {
     .join("\n");
 }
 
-export function taskKeyboard(task: Task): Keyboard {
+export function taskKeyboard(task: Task, followupAt?: Date | null): Keyboard {
   const id = task.id;
   const actions: Record<TaskStatus, InlineButton[]> = {
     pendiente: [btn("✓ Hecha", `t:h:${id}`), btn("⏸ En espera", `t:w:${id}`)],
     en_espera: [btn("✓ Hecha", `t:h:${id}`), btn("↩ Reabrir", `t:r:${id}`)],
     hecha: [btn("↩ Reabrir", `t:r:${id}`)],
   };
-  return [actions[task.status], [btn("✏️ Editar / prioridad", `t:e:${id}`)]];
+  const rows: Keyboard = [actions[task.status]];
+  // Seguimiento: solo para tareas en espera, y solo si el usuario lo pide.
+  if (task.status === "en_espera") {
+    // Elegir una opción reemplaza el seguimiento anterior.
+    rows.push([
+      btn("🔔 1 h", `t:n:${id}:60`),
+      btn("🔔 2 h", `t:n:${id}:120`),
+      btn("🔔 4 h", `t:n:${id}:240`),
+      btn("🔔 Mañana 7:00", `t:n:${id}:m`),
+    ]);
+    if (followupAt) rows.push([btn("🔕 Quitar seguimiento", `t:n:${id}:0`)]);
+  }
+  rows.push([btn("✏️ Editar / prioridad", `t:e:${id}`)]);
+  return rows;
+}
+
+/** "14:30", o "14:30 · mañana" si no es hoy. */
+function dayTime(at: Date, ctx: TimeCtx): string {
+  const hhmm = new Intl.DateTimeFormat("es-HN", { timeZone: ctx.timeZone, hour: "2-digit", minute: "2-digit", hour12: false }).format(at);
+  const day = dayLabel(at, ctx.now, ctx.timeZone);
+  return day ? `${hhmm} · ${day}` : hhmm;
 }
 
 const short = (s: string, n = 34) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -150,8 +199,9 @@ const short = (s: string, n = 34) => (s.length > n ? `${s.slice(0, n - 1)}…` :
 export function taskListView(
   heading: string,
   tasks: Task[],
-  footer: { doneCount?: number } = {},
+  footer: { doneCount?: number } & Partial<TimeCtx> = {},
 ): { text: string; keyboard: Keyboard } {
+  const ctx = footer.now && footer.timeZone ? { now: footer.now, timeZone: footer.timeZone } : undefined;
   if (!tasks.length) {
     return {
       text: `${heading}\nNo hay tareas.`,
@@ -163,8 +213,9 @@ export function taskListView(
   tasks.forEach((t, i) => {
     const g = t.status === "en_espera" ? "⏸ En espera" : t.status === "hecha" ? "✅ Hechas" : t.priority;
     if (g !== group) lines.push("", g as string), (group = g);
-    const due = formatDue(t);
-    lines.push(`${i + 1}. ${title(t)}${due ? ` — ${due}` : ""}${t.depends_on ? " ⛓" : ""}`);
+    const due = ctx ? dueLabel(t, ctx.now, ctx.timeZone) : formatDue(t);
+    const late = ctx && isOverdue(t, ctx.now) ? "🔴 " : "";
+    lines.push(`${late}${i + 1}. ${title(t)}${due ? ` — ${due}` : ""}${t.depends_on ? " ⛓" : ""}`);
   });
   const keyboard: Keyboard = tasks.map((t, i) => [btn(`${i + 1} · ${short(title(t))}`, `t:v:${t.id}`)]);
   if (footer.doneCount) keyboard.push([btn(`✅ Ver hechas (${footer.doneCount})`, "l:d")]);
@@ -186,8 +237,8 @@ const MARK_ICON: Record<DraftItem["mark"], string> = { in: "", out: "🚫", revi
 /** Las alertas traen "Tarea 3 (A): ..." con el número interno de la IA; bajo su tarea sobra. */
 const stripTaskPrefix = (a: string) => a.replace(/^Tarea \d+(?: \([^)]*\))?: /, "");
 
-function draftLine(item: DraftItem, i: number): string {
-  const due = formatDue(item);
+function draftLine(item: DraftItem, i: number, ctx?: TimeCtx): string {
+  const due = ctx ? dueLabel(item, ctx.now, ctx.timeZone) : formatDue(item);
   const extra = [
     due && `🕐 ${due}`,
     item.status !== "pendiente" && STATUS_LABEL[item.status].toLowerCase(),
@@ -204,12 +255,12 @@ export function numbered(items: DraftItem[]): { item: DraftItem; i: number }[] {
   return sortItems(items).map((item, idx) => ({ item, i: idx + 1 }));
 }
 
-function groupedLines(list: { item: DraftItem; i: number }[], withDetails: boolean): string[] {
+function groupedLines(list: { item: DraftItem; i: number }[], withDetails: boolean, ctx?: TimeCtx): string[] {
   const lines: string[] = [];
   let group: string | null | undefined;
   for (const { item, i } of list) {
     if (item.patient !== group) lines.push(item.patient ?? "Sin paciente"), (group = item.patient);
-    lines.push(draftLine(item, i));
+    lines.push(draftLine(item, i, ctx));
     if (withDetails && item.decision === "pending") {
       if (item.doubt) lines.push(`      ❓ ${item.doubt}`);
       for (const a of item.alerts) lines.push(`      ⚠️ ${stripTaskPrefix(a)}`);
@@ -224,8 +275,9 @@ export function draftView(
   batch: Batch,
   items: DraftItem[],
   mode: DraftMode = "main",
-  footer: { inbox?: number } = {},
+  footer: { inbox?: number } & Partial<TimeCtx> = {},
 ): { text: string; keyboard: Keyboard } {
+  const ctx = footer.now && footer.timeZone ? { now: footer.now, timeZone: footer.timeZone } : undefined;
   const list = numbered(items);
   const pending = list.filter(({ item }) => item.decision === "pending");
 
@@ -237,7 +289,7 @@ export function draftView(
       ? [
           `➕ Agregué ${added.length} tarea(s) a tus pendientes:`,
           "",
-          ...groupedLines(added.map(({ item }, idx) => ({ item, i: idx + 1 })), false),
+          ...groupedLines(added.map(({ item }, idx) => ({ item, i: idx + 1 })), false, ctx),
         ]
       : ["No se agregó ninguna tarea."];
     if (skipped) lines.push("", `🚫 ${skipped} no agregada(s).`);
@@ -249,7 +301,7 @@ export function draftView(
     `📋 Entendí ${list.length} tarea(s) de tus notas.`,
     "¿Las agrego a tus pendientes?",
     "",
-    ...groupedLines(list, true),
+    ...groupedLines(list, true, ctx),
   ];
   const general = [
     ...batch.alerts.map((a) => `⚠️ ${a}`),

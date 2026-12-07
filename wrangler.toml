@@ -8,6 +8,7 @@ workers_dev = true
 ALLOWED_USER_ID = "1015296388"
 TIME_ZONE = "America/Tegucigalpa"
 # AI_MODEL = "@cf/openai/gpt-oss-120b"  # opcional: reemplaza el modelo por defecto
+# REMINDER_LEAD_MIN = "15"               # opcional: anticipación del recordatorio de plazo
 
 # Secreto (no va en el repo): wrangler secret put TELEGRAM_BOT_TOKEN
 
@@ -31,4 +32,6 @@ max_batch_timeout = 1
 max_retries = 2
 
 [triggers]
-crons = ["*/15 * * * *"] # libera procesamientos colgados (ver sweep en src/process.ts)
+# "* * * * *": avisos de plazo y seguimiento (ver src/reminders.ts)
+# "*/15 * * * *": mantenimiento (ver sweep en src/process.ts y healWebhook en src/index.ts)
+crons = ["* * * * *", "*/15 * * * *"]
