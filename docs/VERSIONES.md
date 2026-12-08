@@ -15,6 +15,7 @@ sobre una base migrada más nueva, salvo lo indicado.
 | v0.4 | `f9b2f13` | `v0.4` | `fccb294b` | 0001–0004 | Plazos, recordatorios y seguimiento |
 | v0.4.1 | `5e00585` | `v0.4.1` | `fad85f28` | 0001–0005 | Corrige la gestión temporal: ver docs/v0.4-gestion-temporal.md §11 |
 | v0.4.2 | `933a3ec` | `v0.4.2` | `e252513d` | 0001–0005 | UX 2.0, incremento 1: tablero y ficha (docs/ux-2.0.md) |
+| v0.4.3 | `2f8e973` | `v0.4.3` | `ae89e98c` | 0001–0005 | UX 2.0, incremento 2: deshacer, editar en palabras, nota original |
 
 Volver de v0.4.1 a v0.4 sobre una base con 0005: funciona (las columnas nuevas se ignoran), pero el
 índice `reminders_once` ya no cuenta los avisos fallidos, así que la v0.4 podría reprogramar una
@@ -27,9 +28,9 @@ subirlas a GitHub. Para publicarlas desde otra máquina:
 
 ```sh
 git fetch origin claude/hopeful-einstein-it96su
-for t in "v0.2.1 8714c9f" "v0.2.2 59d8c1b" "v0.3 a679e45" "v0.3.1 b4fba21" "v0.4 f9b2f13" "v0.4.1 5e00585" "v0.4.2 933a3ec"; do
+for t in "v0.2.1 8714c9f" "v0.2.2 59d8c1b" "v0.3 a679e45" "v0.3.1 b4fba21" "v0.4 f9b2f13" "v0.4.1 5e00585" "v0.4.2 933a3ec" "v0.4.3 2f8e973"; do
   set -- $t; git tag -a "$1" "$2" -m "$1"; done
-git push origin v0.2.1 v0.2.2 v0.3 v0.3.1 v0.4 v0.4.1 v0.4.2
+git push origin v0.2.1 v0.2.2 v0.3 v0.3.1 v0.4 v0.4.1 v0.4.2 v0.4.3
 ```
 
 ## Puntos de restauración de D1
