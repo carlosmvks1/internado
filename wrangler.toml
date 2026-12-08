@@ -1,0 +1,37 @@
+# Configuración del Worker tal como está desplegado en Cloudflare.
+name = "ronda-md"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+ALLOWED_USER_ID = "1015296388"
+TIME_ZONE = "America/Tegucigalpa"
+# AI_MODEL = "@cf/openai/gpt-oss-120b"  # opcional: reemplaza el modelo por defecto
+# REMINDER_LEAD_MIN = "15"               # opcional: anticipación del recordatorio de plazo
+
+# Secreto (no va en el repo): wrangler secret put TELEGRAM_BOT_TOKEN
+
+[ai]
+binding = "AI"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ronda-md"
+database_id = "f4f5776e-b439-4cc8-97af-12dc43991e7d"
+migrations_dir = "migrations"
+
+[[queues.producers]]
+binding = "PROCESS_QUEUE"
+queue = "ronda-md-procesar"
+
+[[queues.consumers]]
+queue = "ronda-md-procesar"
+max_batch_size = 1
+max_batch_timeout = 1
+max_retries = 2
+
+[triggers]
+# "* * * * *": avisos de plazo y seguimiento (ver src/reminders.ts)
+# "*/15 * * * *": mantenimiento (ver sweep en src/process.ts y healWebhook en src/index.ts)
+crons = ["* * * * *", "*/15 * * * *"]

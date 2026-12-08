@@ -1,0 +1,40 @@
+# Versiones de Ronda MD
+
+Cada versión desplegada, con su commit, su versión en Cloudflare y las migraciones de D1 que requiere.
+Para volver a una versión: `git checkout <commit>` y `npx wrangler versions deploy <versión-cloudflare>`
+(o `npm run deploy` desde ese commit). Las migraciones solo agregan; una versión vieja funciona
+sobre una base migrada más nueva, salvo lo indicado.
+
+| Versión | Commit | Etiqueta | Versión Cloudflare | Migraciones | Notas |
+|---|---|---|---|---|---|
+| v0.2 (original) | — | — | `6c62e675` (2026-11-30) | 0001–0002 | Código rescatado del Worker en `5a346a0` |
+| v0.2.1 | `8714c9f` | `v0.2.1` | `70c14933` | 0001–0002 | No perder notas, borradores interrumpidos |
+| v0.2.2 | `59d8c1b` | `v0.2.2` | `fe0f9abb` | 0001–0002 | Modelo gpt-oss-120b (incluye `cec3bb1`) |
+| v0.3 | `a679e45` | `v0.3` | `444e39a2` | 0001–0003 | Borrador en un solo mensaje, autorreparación del webhook |
+| v0.3.1 | `b4fba21` | `v0.3.1` | `303b3c1b` | 0001–0003 | Versión estable validada (15 pruebas de aceptación) |
+| v0.4 | `f9b2f13` | `v0.4` | `fccb294b` | 0001–0004 | Plazos, recordatorios y seguimiento |
+| v0.4.1 | `5e00585` | `v0.4.1` | `fad85f28` | 0001–0005 | Corrige la gestión temporal: ver docs/v0.4-gestion-temporal.md §11 |
+| v0.4.2 | `933a3ec` | `v0.4.2` | `e252513d` | 0001–0005 | UX 2.0, incremento 1: tablero y ficha (docs/ux-2.0.md) |
+| v0.4.3 | `2f8e973` | `v0.4.3` | `ae89e98c` | 0001–0005 | UX 2.0, incremento 2: deshacer, editar en palabras, nota original |
+
+Volver de v0.4.1 a v0.4 sobre una base con 0005: funciona (las columnas nuevas se ignoran), pero el
+índice `reminders_once` ya no cuenta los avisos fallidos, así que la v0.4 podría reprogramar una
+vencida fallida al editar la tarea.
+
+## Etiquetas
+
+Las etiquetas existen en el repositorio local de la sesión, pero el proxy de esta sesión no permite
+subirlas a GitHub. Para publicarlas desde otra máquina:
+
+```sh
+git fetch origin claude/hopeful-einstein-it96su
+for t in "v0.2.1 8714c9f" "v0.2.2 59d8c1b" "v0.3 a679e45" "v0.3.1 b4fba21" "v0.4 f9b2f13" "v0.4.1 5e00585" "v0.4.2 933a3ec" "v0.4.3 2f8e973"; do
+  set -- $t; git tag -a "$1" "$2" -m "$1"; done
+git push origin v0.2.1 v0.2.2 v0.3 v0.3.1 v0.4 v0.4.1 v0.4.2 v0.4.3
+```
+
+## Puntos de restauración de D1
+
+- Antes de la migración 0005 (v0.4.1, 2026-12-07): bookmark
+  `000000c7-00000026-0000513a-f6faef58537027cbf9dba09df458069a`
+  (`npx wrangler d1 time-travel restore ronda-md --bookmark=<bookmark>`; D1 los conserva 30 días).
