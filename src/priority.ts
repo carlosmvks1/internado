@@ -1,21 +1,4 @@
-import type { DueKind, Priority } from "./db";
-
-/**
- * Prioridad sugerida por reglas explícitas (spec §6.5), no por la IA.
- * P0 nunca se asigna automáticamente: requiere comunicación inmediata con el equipo.
- */
-export function suggestPriority(t: {
-  category: string;
-  due_time: string | null;
-  depends_on: number | null;
-  sourceText: string;
-}): Priority {
-  if (/(?<![\p{L}])(urgente|urge|stat|inmediat[oa])(?![\p{L}])/iu.test(t.sourceText)) return "P1";
-  if (t.due_time) return "P2";
-  if (t.category === "academico") return "P4";
-  if (t.depends_on !== null) return "P2";
-  return "P3";
-}
+import type { DueKind } from "./db";
 
 export type ParsedDue = {
   due_time: string | null;

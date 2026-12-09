@@ -5,7 +5,7 @@
  * ("referencia", p. ej. "t2" = Todas, página 2), dentro del límite de 64 bytes de Telegram.
  * Botones de tarea: t:<op>:<id>:<arg>:<ref>. Botones de tablero: v:<vista>:<página>.
  */
-import type { Priority, Task, TaskStatus } from "./db";
+import type { Task, TaskStatus } from "./db";
 import { formatTime } from "./messages";
 import type { InlineButton, Keyboard } from "./telegram";
 import { dayLabel } from "./time";
@@ -49,11 +49,6 @@ export function shortName(action: string, n = SHORT_NAME): string {
   return chars.length > n ? `${chars.slice(0, n - 1).join("").trimEnd()}…` : chars.join("");
 }
 
-/** Solo las prioridades altas se muestran, en palabras. P2–P4 no se ven nunca. */
-export function priorityLabel(p: Priority): string {
-  return p === "P0" ? "🚨 Comunicar ya al equipo" : p === "P1" ? "❗ Urgente" : "";
-}
-
 /** "en 25 min" / "en 1 h 40 min", solo si faltan menos de 3 h. */
 function untilLabel(dueAt: string, now: Date): string {
   const min = Math.round((Date.parse(dueAt) - now.getTime()) / 60000);
@@ -81,14 +76,13 @@ function when(iso: string, ctx: TimeCtx): string {
 function rank(t: Task, now: Date): number {
   if (t.status === "en_espera") return 6;
   if (isOverdue(t, now)) return 0;
-  if (t.priority === "P0") return 1;
-  if (t.priority === "P1") return 2;
   if (t.due_at) return 3;
-  return t.priority === "P4" ? 5 : 4;
+  return 4;
 }
 
 /**
- * Vencidas (la más antigua primero) → 🚨 → ❗ → con plazo (la más próxima) → resto → baja → en espera.
+ * Vencidas (la más antigua primero) → con plazo (la más próxima) → resto → en espera.
+ * Sin prioridades (docs/v0.5-expediente.md §8): el orden sale solo de los plazos anotados.
  * Estable: dentro de cada grupo se respeta el orden de la base (creación).
  */
 export function sortByAttention(tasks: Task[], now: Date): Task[] {
@@ -119,7 +113,6 @@ export interface BoardData {
 function boardDetail(t: Task, followupAt: Date | undefined, ctx: TimeCtx): string {
   const parts = [
     dueLine(t, ctx),
-    priorityLabel(t.priority),
     t.status === "en_espera" ? `⏸ En espera · ${followupAt ? `🔔 ${formatWhen(followupAt, ctx.now, ctx.timeZone)}` : "sin seguimiento"}` : "",
     t.status === "hecha" && t.completed_at ? `✅ ${when(t.completed_at, ctx)}` : "",
     t.depends_on && t.status !== "hecha" ? "⛓ después de otra tarea" : "",
@@ -223,7 +216,6 @@ export function fichaText(d: FichaData, ctx: TimeCtx): string {
     "",
     `Estado: ${status}`,
     dueText,
-    priorityLabel(t.priority),
     t.status === "en_espera"
       ? d.followupAt
         ? `🔔 Seguimiento: ${formatWhen(d.followupAt, ctx.now, ctx.timeZone)}`
@@ -294,35 +286,11 @@ export function originalNoteView(
 
 // ───────────── Editar tarea ─────────────
 
-/** Prioridad en palabras. Normal = P2 o P3 (P2 se asigna sola a las tareas con hora). */
-export const PRIORITY_CHOICES: { label: string; arg: string; is: (p: Priority) => boolean }[] = [
-  { label: "🚨 Comunicar ya", arg: "P0", is: (p) => p === "P0" },
-  { label: "❗ Urgente", arg: "P1", is: (p) => p === "P1" },
-  { label: "Normal", arg: "N", is: (p) => p === "P2" || p === "P3" },
-  { label: "Baja", arg: "P4", is: (p) => p === "P4" },
-];
-
-export function priorityName(p: Priority): string {
-  return PRIORITY_CHOICES.find((c) => c.is(p))!.label;
-}
-
 export function taskEditView(t: Task, ref: BoardRef): { text: string; keyboard: Keyboard } {
-  const choices = PRIORITY_CHOICES.map((c) =>
-    btn(c.is(t.priority) ? `• ${c.label}` : c.label, taskCb("p", t.id, ref, c.arg)),
-  );
   return {
-    text: [
-      `✏️ Editar · ${title(t)}`,
-      "",
-      `Prioridad: ${priorityName(t.priority)}`,
-      "🚨 Comunicar ya = avisar de inmediato al equipo.",
-      "",
-      "Tocá lo que querés cambiar.",
-    ].join("\n"),
+    text: [`✏️ Editar · ${title(t)}`, "", "Tocá lo que querés cambiar."].join("\n"),
     keyboard: [
       [btn("✏️ Acción", taskCb("f", t.id, ref, "a")), btn("🛏 Cama", taskCb("f", t.id, ref, "p"))],
-      choices.slice(0, 2),
-      choices.slice(2),
       [btn("⬅ Listo", taskCb("b", t.id, ref))],
     ],
   };

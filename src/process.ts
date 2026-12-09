@@ -9,10 +9,10 @@
  */
 import type { Deps } from "./bot";
 import type { DraftItem, NewDraftItem } from "./db";
+import { NO_PRIORITY } from "./db";
 import { interpretNotes, DEFAULT_MODEL } from "./ai/interpreter";
 import { DraftParseError } from "./ai/validate";
 import { formatTime } from "./messages";
-import { suggestPriority } from "./priority";
 import { syncReminders } from "./reminders";
 import { resolveDue } from "./time";
 import { draftView, itemText, needsReview, type DraftMode } from "./views";
@@ -93,7 +93,6 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
     const promptNotes = notes.map((n, i) => ({ n: i + 1, time: formatTime(n.sent_at, deps.config.timeZone), text: n.text }));
     const result = await interpretNotes(deps.ai, promptNotes, model);
     const noteId = (n: number) => notes[n - 1]?.id;
-    const textOf = (ns: number[]) => ns.map((n) => notes[n - 1]?.text ?? "").join("\n");
 
     const tz = deps.config.timeZone;
     const items: NewDraftItem[] = result.draft.tasks.map((t) => {
@@ -120,7 +119,8 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
         category: t.category,
         action: t.action,
         status: t.status,
-        priority: suggestPriority({ ...t, sourceText: textOf(t.source_notes) }),
+        // Sin prioridades (docs/v0.5-expediente.md §8): la columna sigue en la base con un valor fijo.
+        priority: NO_PRIORITY,
         due_time: t.due_time,
         due_kind: t.due_kind,
         due_text: t.due_text,

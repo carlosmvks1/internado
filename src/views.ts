@@ -1,6 +1,5 @@
 /** Cómo se ven tareas, borradores y listas en Telegram (texto plano + botones). */
-import type { Batch, DraftItem, Priority, Task, TaskFields, TaskStatus } from "./db";
-import { PRIORITIES } from "./db";
+import type { Batch, DraftItem, Task, TaskFields, TaskStatus } from "./db";
 import type { InlineButton, Keyboard } from "./telegram";
 import { dayLabel, localDate } from "./time";
 
@@ -60,7 +59,7 @@ function title(f: Pick<TaskFields, "patient" | "action">): string {
 
 function detailLine(f: TaskFields, ctx?: TimeCtx): string {
   const due = ctx ? dueLabel(f, ctx.now, ctx.timeZone) : formatDue(f);
-  return [CATEGORY_LABEL[f.category] ?? f.category, STATUS_LABEL[f.status], f.priority, due && `🕐 ${due}`]
+  return [CATEGORY_LABEL[f.category] ?? f.category, STATUS_LABEL[f.status], due && `🕐 ${due}`]
     .filter(Boolean)
     .join(" · ");
 }
@@ -103,13 +102,12 @@ export function editKeyboard(kind: "i" | "t", id: number, f: TaskFields): Keyboa
   return [
     [btn("✏️ Acción", cb("f", "a")), btn("👤 Paciente", cb("f", "p")), btn("🕐 Plazo", cb("f", "d"))],
     (["pendiente", "en_espera", "hecha"] as TaskStatus[]).map((s) => btn(mark(f.status === s, STATUS_LABEL[s]), cb("s", CODE_OF[s]))),
-    PRIORITIES.map((p) => btn(mark(f.priority === p, p), cb("p", p))),
     [btn("⬅ Listo", cb("b"))],
   ];
 }
 
 export function editText(f: TaskFields & { notes: string[] }, ctx?: TimeCtx): string {
-  return `✏️ Editando\n${title(f)}\n${detailLine(f, ctx)}\n${notesLine(f.notes)}\n\nTocá un campo para cambiarlo. P0 = comunicar de inmediato al equipo.`;
+  return `✏️ Editando\n${title(f)}\n${detailLine(f, ctx)}\n${notesLine(f.notes)}\n\nTocá un campo para cambiarlo.`;
 }
 
 export function headerText(batch: Batch, items: DraftItem[]): string {
@@ -155,10 +153,6 @@ export function formatWhen(at: Date, now: Date, timeZone: string): string {
   return `${date} ${hhmm}${word ? ` (${word})` : ""}`;
 }
 
-export function parsePriority(s: string): Priority | null {
-  return (PRIORITIES as string[]).includes(s) ? (s as Priority) : null;
-}
-
 // ───────────── Borrador en un solo mensaje ─────────────
 //
 // El borrador NO marca tareas como hechas: solo decide cuáles se agregan a /pendientes.
@@ -175,7 +169,6 @@ function draftLine(item: DraftItem, i: number, ctx?: TimeCtx): string {
   const extra = [
     due && `🕐 ${due}`,
     item.status !== "pendiente" && STATUS_LABEL[item.status].toLowerCase(),
-    item.priority !== "P3" && item.priority,
     item.depends_on_n !== null && "⛓",
   ].filter(Boolean);
   const icon = item.decision === "pending" ? MARK_ICON[item.mark] : "";

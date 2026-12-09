@@ -16,7 +16,7 @@ import {
   type BoardRef,
 } from "./board";
 import type { AiRunner } from "./ai/interpreter";
-import type { DraftItem, Priority, Reminder, Repo, Task, TaskFields } from "./db";
+import type { DraftItem, Reminder, Repo, Task, TaskFields } from "./db";
 import type { CallbackQuery, Keyboard, Message, TelegramClient, Update } from "./telegram";
 import {
   COMING_SOON,
@@ -28,6 +28,20 @@ import {
   comingSoon,
   formatTime,
 } from "./messages";
+import {
+  FIELDS,
+  FIELD_BY_CODE,
+  aliasKey,
+  askFieldText,
+  checkAlias,
+  dischargeConfirmView,
+  parseFieldInput,
+  patientKeyboard,
+  patientListView,
+  patientText,
+  type Patient,
+  type PatientField,
+} from "./patients";
 import { parseDue } from "./priority";
 import { activeFollowup, changeTask, dueFields, reminderView, setFollowup, snooze } from "./reminders";
 import { confirmAll, confirmItem, maybeFinish, refreshHeader, saveDraft, startProcessing } from "./process";
@@ -41,7 +55,6 @@ import {
   itemKeyboard,
   itemText,
   nextMark,
-  parsePriority,
   formatWhen,
 } from "./views";
 
@@ -96,6 +109,8 @@ export async function handleUpdate(update: Update, deps: Deps): Promise<void> {
 
   // Respuesta a un pedido de edición ("respondé a este mensaje con...").
   if (msg.reply_to_message) {
+    const patientPrompt = await deps.repo.getPatientPrompt(msg.chat.id, msg.reply_to_message.message_id);
+    if (patientPrompt) return applyPatientInput(msg as Message & { text: string }, patientPrompt, deps);
     const prompt = await deps.repo.getInputPrompt(msg.chat.id, msg.reply_to_message.message_id);
     if (prompt) return applyInput(msg as Message & { text: string }, prompt, deps);
   }
@@ -190,6 +205,24 @@ async function handleCommand(command: string, msg: Message, deps: Deps): Promise
 
     case "procesar":
       return startProcessing(chatId, deps);
+
+    case "pacientes":
+      return showPatientList(chatId, undefined, "activos", deps);
+
+    case "paciente": {
+      const arg = (msg.text ?? "").trim().replace(/^\/\S+\s*/, "");
+      if (!arg) return showPatientList(chatId, undefined, "activos", deps);
+      const check = checkAlias(arg);
+      if (!check.ok) {
+        await tg.sendMessage(chatId, check.error);
+        return;
+      }
+      const existing = await repo.findActivePatient(chatId, check.alias);
+      const { patient, created } = existing
+        ? { patient: existing, created: false }
+        : await repo.createPatient(chatId, check.alias, deps.now());
+      return showPatient(chatId, undefined, patient, deps, created ? "🆕 Ficha nueva. Completala con los botones." : undefined);
+    }
 
     case "pendientes":
       return showBoard(chatId, undefined, DEFAULT_REF, deps);
@@ -342,6 +375,8 @@ async function handleCallback(cb: CallbackQuery, deps: Deps): Promise<void> {
     return handleItemButton(item, op!, arg, messageId, answer, deps);
   }
 
+  if (kind === "p") return handlePatientButton(chatId, op!, id, arg, messageId, answer, deps);
+
   if (kind === "t") {
     const task = await deps.repo.getTask(id);
     if (!task || task.chat_id !== chatId) return answer("No encontrado.");
@@ -403,9 +438,10 @@ async function handleItemButton(
       await show(item);
       if (!inDraftMessage) await refreshHeader(item.batch_id, deps);
       return answer();
-    case "s":
-    case "p": {
-      const fields = op === "s" ? statusField(arg) : priorityField(arg);
+    case "p":
+      return answer(PRIORITIES_REMOVED);
+    case "s": {
+      const fields = statusField(arg);
       if (!fields) return answer("Opción inválida.");
       await repo.updateItem(item.id, fields);
       await show((await repo.getItem(item.id))!, "edit");
@@ -511,9 +547,12 @@ async function handleTaskButton(
     case "b":
       await ficha("main");
       return answer();
-    case "s":
-    case "p": {
-      const fields = op === "s" ? statusField(arg) : priorityField(arg, task.priority);
+    case "p":
+      // Botón de prioridad de un mensaje viejo.
+      await ficha("edit");
+      return answer(PRIORITIES_REMOVED);
+    case "s": {
+      const fields = statusField(arg);
       if (!fields) return answer("Opción inválida.");
       await changeTask(task.id, fields, deps);
       await ficha("edit");
@@ -600,12 +639,7 @@ function statusField(arg?: string): Partial<TaskFields> | null {
   return status ? { status } : null;
 }
 
-/** "N" = Normal: P2 y P3 ya lo son (no se toca el orden interno); otra prioridad pasa a P3. */
-function priorityField(arg?: string, current?: Priority): Partial<TaskFields> | null {
-  if (arg === "N") return { priority: current === "P2" || current === "P3" ? current : "P3" };
-  const priority = arg ? parsePriority(arg) : null;
-  return priority ? { priority } : null;
-}
+const PRIORITIES_REMOVED = "Las prioridades se quitaron: el orden sale de los plazos.";
 
 // ───────────── Edición por respuesta ─────────────
 
@@ -701,4 +735,119 @@ async function applyInput(
     await tg.sendMessage(chatId, fichaText(data, timeCtx(deps)), { keyboard: fichaKeyboard(data) });
   }
   await repo.deleteInputPrompt(chatId, msg.reply_to_message!.message_id);
+}
+
+// ───────────── Ficha del paciente (v0.5) ─────────────
+
+async function openTasksOf(p: Patient, deps: Deps): Promise<number> {
+  const key = aliasKey(p.alias);
+  return (await deps.repo.openTaskPatients(p.chat_id)).filter((x) => aliasKey(x) === key).length;
+}
+
+async function showPatient(chatId: number, messageId: number | undefined, p: Patient, deps: Deps, banner?: string) {
+  const view = { text: patientText(p, await openTasksOf(p, deps), banner), keyboard: patientKeyboard(p) };
+  await show(chatId, messageId, view, deps);
+}
+
+async function showPatientList(chatId: number, messageId: number | undefined, mode: "activos" | "egresados", deps: Deps) {
+  const list = await deps.repo.listPatients(chatId, mode === "activos" ? "activo" : "egresado");
+  const discharged = mode === "activos" ? await deps.repo.countPatients(chatId, "egresado") : 0;
+  await show(chatId, messageId, patientListView(list, discharged, mode), deps);
+}
+
+/** Botones de la ficha: p:<op>:<id>:<arg>. l/L = listas, v = ver, x = sexo, f = pedir campo, e/E = egreso, a = reactivar. */
+async function handlePatientButton(
+  chatId: number,
+  op: string,
+  id: number,
+  arg: string | undefined,
+  messageId: number | undefined,
+  answer: Answer,
+  deps: Deps,
+): Promise<void> {
+  const { repo } = deps;
+  if (op === "l" || op === "L") {
+    await showPatientList(chatId, messageId, op === "l" ? "activos" : "egresados", deps);
+    return answer();
+  }
+  const p = await repo.getPatient(id);
+  if (!p || p.chat_id !== chatId) return answer("No encontrado.");
+  const refresh = async (banner?: string) => showPatient(chatId, messageId, (await repo.getPatient(id))!, deps, banner);
+
+  if (p.status === "egresado" && op !== "v" && op !== "a") {
+    await refresh();
+    return answer("Este paciente está egresado. Reactivalo para editar.");
+  }
+  switch (op) {
+    case "v":
+      await refresh();
+      return answer();
+    case "x": {
+      const sex = arg === "M" || arg === "F" ? arg : arg === "-" ? null : undefined;
+      if (sex === undefined) return answer("Opción inválida.");
+      await repo.setPatientField(id, "sex", sex, deps.now());
+      await refresh();
+      return answer(sex ? `Sexo: ${sex}` : "Sexo borrado");
+    }
+    case "f": {
+      const field = FIELD_BY_CODE[arg ?? ""];
+      if (!field) return answer("Opción inválida.");
+      const promptId = await deps.tg.sendMessage(chatId, askFieldText(p, field), {
+        forceReply: { placeholder: FIELDS[field].example },
+      });
+      await repo.savePatientPrompt(chatId, promptId, { patient_id: id, field, view_id: messageId ?? null }, deps.now());
+      return answer();
+    }
+    case "e":
+      await show(chatId, messageId, dischargeConfirmView(p), deps);
+      return answer();
+    case "E": {
+      const changed = await repo.setPatientStatus(id, "egresado", deps.now());
+      await refresh(changed ? "🏁 Egresado. La ficha queda guardada." : undefined);
+      return answer(changed ? "🏁 Egresado" : "Ya estaba egresado");
+    }
+    case "a": {
+      if (p.status === "activo") {
+        await refresh();
+        return answer("Ya está activo.");
+      }
+      if (await repo.findActivePatient(chatId, p.alias)) {
+        return answer(`Ya hay otro paciente activo como ${p.alias}. Egresalo primero.`);
+      }
+      await repo.setPatientStatus(id, "activo", deps.now());
+      await refresh("↩ Reactivado");
+      return answer("↩ Reactivado");
+    }
+  }
+  return answer();
+}
+
+async function applyPatientInput(
+  msg: Message & { text: string },
+  prompt: { patient_id: number; field: PatientField; view_id: number | null },
+  deps: Deps,
+): Promise<void> {
+  const { repo, tg } = deps;
+  const chatId = msg.chat.id;
+  const p = await repo.getPatient(prompt.patient_id);
+  if (!p || p.chat_id !== chatId) return;
+  if (p.status !== "activo") {
+    await tg.sendMessage(chatId, "Ese paciente está egresado; no se cambió. Reactivalo desde /pacientes.");
+    return;
+  }
+  const result = parseFieldInput(prompt.field, msg.text, p[prompt.field]);
+  if (!result.ok) {
+    // El mensaje con el dato rechazado puede traer un identificador: se borra del chat.
+    if (result.error.startsWith("🔒")) await tg.deleteMessage(chatId, msg.message_id).catch(() => undefined);
+    await tg.sendMessage(chatId, `${result.error}\nProbá de nuevo respondiendo al mismo mensaje.`);
+    return;
+  }
+  const changed = await repo.setPatientField(p.id, prompt.field, result.value, deps.now());
+  const label = FIELDS[prompt.field].label;
+  const banner = changed ? `✓ ${label} ${result.value === null ? "borrado" : "actualizado"}` : `${label}: sin cambios`;
+  // La ficha se actualiza en su mensaje (o se manda de nuevo) y se limpia el chat.
+  await showPatient(chatId, prompt.view_id ?? undefined, (await repo.getPatient(p.id))!, deps, banner);
+  await repo.deletePatientPrompt(chatId, msg.reply_to_message!.message_id);
+  await tg.deleteMessage(chatId, msg.reply_to_message!.message_id).catch(() => undefined);
+  await tg.deleteMessage(chatId, msg.message_id).catch(() => undefined);
 }

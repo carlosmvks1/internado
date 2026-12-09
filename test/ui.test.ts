@@ -102,28 +102,25 @@ test("U2 · botones en 2 columnas con número y nombre corto; descripción compl
   assert.equal(shortName("ECG"), "ECG");
 });
 
-test("U3 · tablero y ficha sin códigos P; las prioridades altas en palabras", async () => {
+test("U3 · sin prioridades: ni códigos P ni «urgente» en tablero, ficha ni edición (v0.5)", async () => {
   const c = makeDeps(new FakeAi({}), T0);
-  const [p0, , , p3] = seed(c, [
+  // Tareas viejas con P0/P1 en la base: ya no se muestran ni cambian el orden.
+  const [p0, p1] = seed(c, [
     { action: "avisar al residente", priority: "P0" },
     { action: "TAC", priority: "P1" },
-    { action: "BH", priority: "P2", due_time: "11:00", due_at: "2026-12-05T17:00:00.000Z" },
-    { action: "evolución", priority: "P3" },
-    { action: "leer artículo", priority: "P4" },
   ]);
   await handleUpdate(textUpdate("/pendientes"), c.deps);
   const board = c.tg.sent.at(-1)!.text;
-  assert.doesNotMatch(board, /\bP[0-4]\b/);
-  assert.match(board, /avisar al residente\n   🚨 Comunicar ya al equipo/);
-  assert.match(board, /TAC\n   ❗ Urgente/);
-  for (const id of [p0!, p3!]) {
+  assert.doesNotMatch(board, /\bP[0-4]\b|Comunicar ya|Urgente/);
+  for (const id of [p0!, p1!]) {
     await tap(c, `t:v:${id}::t1`);
-    assert.doesNotMatch(lastScreen(c).text, /\bP[0-4]\b/);
+    assert.doesNotMatch(lastScreen(c).text, /\bP[0-4]\b|Comunicar ya|Urgente/);
+    await tap(c, `t:e:${id}::t1`);
+    assert.doesNotMatch(lastScreen(c).text, /Prioridad/);
   }
-  assert.match(c.tg.edits.at(-2)!.text, /🚨 Comunicar ya al equipo/);
 });
 
-test("U4 · orden por atención: vencidas primero, luego urgentes, plazo próximo, resto y en espera", async () => {
+test("U4 · orden por atención: vencidas primero, plazo próximo, resto (por creación) y en espera", async () => {
   const c = makeDeps(new FakeAi({}), T0);
   seed(c, [
     { action: "en espera", status: "en_espera" },
@@ -139,7 +136,7 @@ test("U4 · orden por atención: vencidas primero, luego urgentes, plazo próxim
   const onPage = (t: string) => [...t.matchAll(/^\d+\. Cama 1 · (.+)$/gm)].map((m) => m[1]);
   await tap(c, "v:t:2");
   assert.deepEqual([...onPage(text), ...onPage(lastScreen(c).text)], [
-    "vencida 06:00", "urgente", "plazo 07:30", "plazo 10:00", "sin plazo", "baja", "en espera",
+    "vencida 06:00", "plazo 07:30", "plazo 10:00", "sin plazo", "urgente", "baja", "en espera",
   ]);
   const tasks = (await c.deps.repo.listTasks(CHAT, ["pendiente", "en_espera"])) as Task[];
   assert.deepEqual(sortByAttention(tasks, T0).map((t) => t.action), [...onPage(text), ...onPage(lastScreen(c).text)]);
@@ -277,10 +274,7 @@ test("U20 · editar desde la ficha conserva la vuelta al tablero de origen", asy
   await tap(c, `t:e:${a}::w1`);
   const edit = lastScreen(c).keyboard!;
   assert.ok(allCallbacks(edit).every((d) => d.endsWith(":w1")));
-  await tap(c, `t:p:${a}:P1:w1`);
-  assert.equal((await c.deps.repo.getTask(a!))!.priority, "P1");
   await tap(c, `t:b:${a}::w1`);
-  assert.match(lastScreen(c).text, /❗ Urgente/);
   assert.ok(allCallbacks(lastScreen(c).keyboard).includes("v:w:1"));
 });
 
@@ -339,28 +333,16 @@ test("U10c · deshacer «Hecha» de una tarea en espera la devuelve a espera y v
   assert.deepEqual(lastScreen(c).keyboard!.slice(0, 2).flat().map((x) => x.text), ["🔔 1 h", "🔔 2 h", "🔔 4 h", "🔔 Próximas 7:00"]);
 });
 
-test("U12 · Editar: prioridad en palabras; «Normal» sobre una P2 no la convierte en P3", async () => {
+test("U12 · Editar: solo acción y cama; un botón de prioridad viejo no cambia nada", async () => {
   const c = makeDeps(new FakeAi({}), T0);
   const [a] = seed(c, [{ action: "BH", priority: "P2", due_time: "11:00", due_at: "2026-12-05T17:00:00.000Z" }]);
   await tap(c, `t:e:${a}::t1`);
   const edit = lastScreen(c);
-  assert.doesNotMatch(edit.text, /\bP[0-4]\b/);
-  assert.match(edit.text, /^✏️ Editar · Cama 1 · BH\n\nPrioridad: Normal\n/);
-  assert.deepEqual(edit.keyboard!.map((r) => r.map((b) => b.text)), [
-    ["✏️ Acción", "🛏 Cama"],
-    ["🚨 Comunicar ya", "❗ Urgente"],
-    ["• Normal", "Baja"],
-    ["⬅ Listo"],
-  ]);
-  await tap(c, `t:p:${a}:N:t1`);
-  assert.equal((await c.deps.repo.getTask(a!))!.priority, "P2");
+  assert.match(edit.text, /^✏️ Editar · Cama 1 · BH\n\nTocá lo que querés cambiar\.$/);
+  assert.deepEqual(edit.keyboard!.map((r) => r.map((b) => b.text)), [["✏️ Acción", "🛏 Cama"], ["⬅ Listo"]]);
   await tap(c, `t:p:${a}:P1:t1`);
-  assert.equal((await c.deps.repo.getTask(a!))!.priority, "P1");
-  assert.match(lastScreen(c).text, /Prioridad: ❗ Urgente/);
-  await tap(c, `t:p:${a}:N:t1`);
-  assert.equal((await c.deps.repo.getTask(a!))!.priority, "P3");
-  await tap(c, `t:p:${a}:P4:t1`);
-  assert.match(lastScreen(c).text, /Prioridad: Baja/);
+  assert.equal((await c.deps.repo.getTask(a!))!.priority, "P2");
+  assert.match(c.tg.answers.at(-1)!, /prioridades se quitaron/);
   await tap(c, `t:b:${a}::t1`); // ⬅ Listo → ficha
   assert.match(lastScreen(c).text, /^🛏 Cama 1\nBH/);
 });

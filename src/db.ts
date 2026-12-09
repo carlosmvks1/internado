@@ -14,9 +14,12 @@ export interface Database {
   prepare(sql: string): Statement;
 }
 
+import type { Patient, PatientField, Sex } from "./patients";
+
 export type TaskStatus = "pendiente" | "en_espera" | "hecha";
 export type Priority = "P0" | "P1" | "P2" | "P3" | "P4";
-export const PRIORITIES: Priority[] = ["P0", "P1", "P2", "P3", "P4"];
+/** Las prioridades se quitaron (v0.5); la columna queda en la base con este valor. */
+export const NO_PRIORITY: Priority = "P3";
 export type DueKind = "antes_de" | "a_las";
 
 export interface Note {
@@ -490,7 +493,7 @@ export class Repo {
     const order =
       statuses.length === 1 && statuses[0] === "hecha"
         ? "completed_at DESC"
-        : "priority, due_at IS NULL, due_at, due_time IS NULL, due_time, created_at, id";
+        : "due_at IS NULL, due_at, due_time IS NULL, due_time, created_at, id";
     const r = await this.db
       .prepare(
         `SELECT * FROM tasks WHERE chat_id = ? AND status IN (${statuses.map(() => "?").join(",")})
@@ -727,18 +730,139 @@ export class Repo {
       .first<InputPrompt>();
   }
 
-  /** Borra pedidos de edición que nunca se respondieron. Devuelve cuántos. */
+  /** Borra pedidos de edición (de tareas y de fichas) que nunca se respondieron. Devuelve cuántos. */
   async deleteInputPromptsBefore(before: Date): Promise<number> {
     const r = await this.db
       .prepare(`DELETE FROM input_prompts WHERE created_at < ?`)
       .bind(before.toISOString())
       .run();
-    return r.meta.changes;
+    const p = await this.db
+      .prepare(`DELETE FROM patient_prompts WHERE created_at < ?`)
+      .bind(before.toISOString())
+      .run();
+    return r.meta.changes + p.meta.changes;
   }
 
   async deleteInputPrompt(chatId: number, messageId: number): Promise<void> {
     await this.db
       .prepare(`DELETE FROM input_prompts WHERE chat_id = ? AND message_id = ?`)
+      .bind(chatId, messageId)
+      .run();
+  }
+
+  // ───────────── Pacientes (v0.5) ─────────────
+
+  async findActivePatient(chatId: number, alias: string): Promise<Patient | null> {
+    return this.db
+      .prepare(`SELECT * FROM patients WHERE chat_id = ? AND alias = ? COLLATE NOCASE AND status = 'activo'`)
+      .bind(chatId, alias)
+      .first<Patient>();
+  }
+
+  /** Crea la ficha. Si ya existe un activo con ese alias (doble toque, reintento), devuelve ese. */
+  async createPatient(chatId: number, alias: string, at: Date): Promise<{ patient: Patient; created: boolean }> {
+    const r = await this.db
+      .prepare(
+        `INSERT OR IGNORE INTO patients (chat_id, alias, bed, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+      )
+      .bind(chatId, alias, /^\d{1,3}[a-z]?$/i.test(alias) ? alias : null, at.toISOString(), at.toISOString())
+      .run();
+    const patient = (await this.findActivePatient(chatId, alias))!;
+    return { patient, created: r.meta.changes > 0 };
+  }
+
+  async getPatient(id: number): Promise<Patient | null> {
+    return this.db.prepare(`SELECT * FROM patients WHERE id = ?`).bind(id).first<Patient>();
+  }
+
+  async listPatients(chatId: number, status: Patient["status"]): Promise<Patient[]> {
+    const order = status === "activo" ? "alias COLLATE NOCASE, id" : "discharged_at DESC, id DESC";
+    const r = await this.db
+      .prepare(`SELECT * FROM patients WHERE chat_id = ? AND status = ? ORDER BY ${order} LIMIT 60`)
+      .bind(chatId, status)
+      .all<Patient>();
+    // Orden natural del alias: "2" antes que "10".
+    return status === "activo"
+      ? r.results.sort((a, b) => a.alias.localeCompare(b.alias, "es", { numeric: true, sensitivity: "base" }))
+      : r.results;
+  }
+
+  async countPatients(chatId: number, status: Patient["status"]): Promise<number> {
+    const r = await this.db
+      .prepare(`SELECT COUNT(*) AS n FROM patients WHERE chat_id = ? AND status = ?`)
+      .bind(chatId, status)
+      .first<{ n: number }>();
+    return r?.n ?? 0;
+  }
+
+  /** Cambia un campo y lo registra en el historial. Devuelve false si no cambió nada. */
+  async setPatientField(id: number, field: PatientField | "sex", value: string | Sex | null, at: Date): Promise<boolean> {
+    const current = await this.getPatient(id);
+    if (!current || current.status !== "activo" || current[field] === value) return false;
+    await this.db
+      .prepare(`UPDATE patients SET ${field} = ?, updated_at = ? WHERE id = ? AND status = 'activo'`)
+      .bind(value, at.toISOString(), id)
+      .run();
+    await this.db
+      .prepare(`INSERT INTO patient_events (patient_id, at, field, old_value, new_value) VALUES (?, ?, ?, ?, ?)`)
+      .bind(id, at.toISOString(), field, current[field], value)
+      .run();
+    return true;
+  }
+
+  async setPatientStatus(id: number, status: Patient["status"], at: Date): Promise<boolean> {
+    const from = status === "activo" ? "egresado" : "activo";
+    const r = await this.db
+      .prepare(
+        `UPDATE patients SET status = ?, discharged_at = ?, updated_at = ? WHERE id = ? AND status = ?`,
+      )
+      .bind(status, status === "egresado" ? at.toISOString() : null, at.toISOString(), id, from)
+      .run();
+    if (!r.meta.changes) return false;
+    await this.db
+      .prepare(`INSERT INTO patient_events (patient_id, at, field, old_value, new_value) VALUES (?, ?, 'status', ?, ?)`)
+      .bind(id, at.toISOString(), from, status)
+      .run();
+    return true;
+  }
+
+  /** Pacientes de las tareas abiertas (para contar las de una ficha por alias). */
+  async openTaskPatients(chatId: number): Promise<string[]> {
+    const r = await this.db
+      .prepare(`SELECT patient FROM tasks WHERE chat_id = ? AND status IN ('pendiente', 'en_espera') AND patient IS NOT NULL`)
+      .bind(chatId)
+      .all<{ patient: string }>();
+    return r.results.map((x) => x.patient);
+  }
+
+  async savePatientPrompt(
+    chatId: number,
+    messageId: number,
+    p: { patient_id: number; field: PatientField; view_id: number | null },
+    at: Date,
+  ): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT OR REPLACE INTO patient_prompts (chat_id, message_id, patient_id, field, view_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(chatId, messageId, p.patient_id, p.field, p.view_id, at.toISOString())
+      .run();
+  }
+
+  async getPatientPrompt(
+    chatId: number,
+    messageId: number,
+  ): Promise<{ patient_id: number; field: PatientField; view_id: number | null } | null> {
+    return this.db
+      .prepare(`SELECT patient_id, field, view_id FROM patient_prompts WHERE chat_id = ? AND message_id = ?`)
+      .bind(chatId, messageId)
+      .first();
+  }
+
+  async deletePatientPrompt(chatId: number, messageId: number): Promise<void> {
+    await this.db
+      .prepare(`DELETE FROM patient_prompts WHERE chat_id = ? AND message_id = ?`)
       .bind(chatId, messageId)
       .run();
   }
