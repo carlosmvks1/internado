@@ -194,52 +194,79 @@ test("P1 · cama 1: anotar → procesar → 5 piezas relacionadas → confirmar 
   assert.match(record, /🎯 10\/12 07:10 \(pase\) Motivo \(ecocardiograma\): aclarar el cuadro/);
   assert.match(record, /📋 10\/12 07:40 Solicitar ecocardiograma \(pendiente\)/);
 
-  // 5. Pedir el borrador con la frase natural: no se guarda como nota.
+  // 5. Pedir el borrador con la frase natural: no se guarda como nota. Llegan dos mensajes:
+  //    la solicitud redactada y, aparte, las fuentes y lo que falta.
   const notesBefore = count(c, "notes");
-  await send(c, "ayúdame a redactar la solicitud de ecocardiograma");
+  await send(c, "redactame la solicitud de ecocardiograma");
   assert.equal(count(c, "notes"), notesBefore);
-  const req = lastScreen(c).text;
+  const [draftMsg, sourcesMsg] = c.screens.slice(-2);
   assert.equal(
-    req,
+    draftMsg!.text,
     [
-      "✍️ Borrador · Solicitud de ecocardiograma",
-      "ABC · cama 1 · ingreso del 10/12",
-      "Revisalo y corregilo antes de usarlo. No está firmado ni enviado, y el encargo no cambia de estado.",
+      "✍️ Borrador redactado · Solicitud de ecocardiograma",
+      "Para revisar y corregir. [n] = de dónde salió (mensaje siguiente) · [falta: …] = dato que no está en Ronda MD.",
       "",
-      "Paciente: ABC · Sexo: [falta] · Edad: 67 años · Peso: [falta]",
-      "Servicio: Medicina interna · Sala: [falta] · Cama: 1",
-      "Diagnósticos (ficha):",
-      "[falta]",
+      "SOLICITUD DE ECOCARDIOGRAMA",
+      "Servicio: Medicina interna · Sala: [falta: sala] · Cama: 1",
+      "Paciente: ABC · Sexo: [falta: sexo] · Edad: 67 años · Peso: [falta: peso]",
+      "Diagnósticos: [falta: diagnósticos]",
       "",
-      "Estudio solicitado: ecocardiograma",
-      "Motivo (según el Dr): aclarar el cuadro [3]",
+      "Resumen clínico: Paciente de 67 años, sexo [falta: sexo], ingresado/a en Medicina interna, cama 1. Congestión referida por el Dr, en mejoría [1]. En el pase, el Dr. sospecha insuficiencia mitral [2]. Se solicita ecocardiograma para aclarar el cuadro [3].",
       "",
-      "Resumen clínico:",
-      " • Congestión referida por el Dr, en mejoría [1]",
+      "Impresión diagnóstica: Sospecha de insuficiencia mitral (según el Dr.) [2]",
+      "Motivo de la solicitud: aclarar el cuadro (según el Dr.) [3].",
+      "Estudio solicitado: Ecocardiograma.",
       "",
-      "Impresión del Dr (tal como la expresó; no es un diagnóstico confirmado salvo que diga «Confirmada»):",
-      " • Sospecha (Dr): insuficiencia mitral [2]",
+      "Médico que solicita: [falta: nombre, firma y sello]",
+    ].join("\n"),
+  );
+  // Nada inventado: después de la presentación (datos de la ficha), cada oración del resumen cita su fuente.
+  const summary = draftMsg!.text.split("\n").find((l) => l.startsWith("Resumen clínico: "))!;
+  const sentences = summary.replace("Resumen clínico: ", "").split(/(?<=\.) (?=[A-ZÁÉÍÓÚÑ])/u);
+  assert.equal(sentences.length, 4);
+  for (const x of sentences.slice(1)) assert.match(x, / \[\d\]\.$/, `sin fuente: ${x}`);
+  // La sospecha no se presenta como diagnóstico: no está en «Diagnósticos» y conserva «sospecha».
+  assert.doesNotMatch(draftMsg!.text, /Diagnósticos: .*mitral/);
+  assert.equal(
+    sourcesMsg!.text,
+    [
+      "📎 Fuentes · Solicitud de ecocardiograma · ABC · cama 1 · ingreso del 10/12",
+      "No está firmada ni enviada, y el encargo no cambió de estado.",
       "",
-      "Encargo: Solicitar ecocardiograma · estado: pendiente (no consta como solicitado)",
+      "Datos de la ficha usados: edad 67 años, servicio Medicina interna, cama 1.",
+      "Encargo: Solicitar ecocardiograma · pendiente (no consta como solicitado)",
       "",
-      "📎 De dónde salió cada frase:",
+      "De dónde salió cada frase:",
       "[1] 🩺 Dato clínico · pase · 10/12 07:10 · de la misma nota que el encargo",
+      "    Registrado: «Congestión referida por el Dr, en mejoría»",
       "    Frase: «estaba muy congestionado, pero ahora menos»",
       `    Nota: «${CASE}»`,
       "[2] 💭 Impresión del Dr · sospecha · pase · 10/12 07:10 · vinculada al estudio",
+      "    Registrado: «Sospecha (Dr): insuficiencia mitral»",
       "    Frase: «Sospecha insuficiencia mitral»",
       `    Nota: «${CASE}»`,
       "[3] 🎯 Motivo · pase · 10/12 07:10 · vinculada al estudio",
+      "    Registrado: «Motivo (ecocardiograma): aclarar el cuadro»",
       "    Frase: «quiere un ecocardiograma para aclarar el cuadro»",
       `    Nota: «${CASE}»`,
       "",
       "⚠️ Falta completar:",
       " • Ficha: sexo, peso, sala.",
       " • Diagnósticos de la ficha.",
-      " • Datos que no se anotaron en Ronda MD (signos vitales, examen físico, hallazgos): completalos del expediente si el formato los pide.",
-      " • Firma, sello y entrega: pasos tuyos.",
+      " • Lo que no se anotó en Ronda MD (signos vitales, examen físico, otros hallazgos): completalo del expediente si el formato lo pide.",
+      " • Nombre, firma y sello del médico, y la entrega: pasos tuyos.",
     ].join("\n"),
   );
+  // 📋 Sin referencias: el mismo texto para copiar; los [falta: …] siguen ahí.
+  const clean = draftMsg!.keyboard!.flat().find((b) => b.text === "📋 Sin referencias (para copiar)")!;
+  await tap(c, clean.callback_data, draftMsg!.id);
+  assert.match(lastScreen(c).text, /^📋 Borrador sin referencias · Solicitud de ecocardiograma\n\nSOLICITUD DE ECOCARDIOGRAMA/);
+  assert.match(lastScreen(c).text, /Congestión referida por el Dr, en mejoría\. En el pase, el Dr\. sospecha insuficiencia mitral\. Se solicita ecocardiograma para aclarar el cuadro\./);
+  assert.doesNotMatch(lastScreen(c).text, /\[\d\]/);
+  assert.match(lastScreen(c).text, /\[falta: sexo\]/);
+  const req = `${draftMsg!.text}\n---\n${sourcesMsg!.text}`;
+  const lastTwo = () => c.screens.slice(-2).map((x) => x.text).join("\n---\n");
+
   // Redactar no cambia nada: la sospecha sigue siendo sospecha y el encargo sigue pendiente.
   assert.equal((c.raw.prepare(`SELECT certainty FROM entries WHERE kind = 'impresion'`).get() as { certainty: string }).certainty, "sospecha");
   assert.equal((c.raw.prepare(`SELECT status FROM tasks WHERE action LIKE '%ecocardiograma%'`).get() as { status: string }).status, "pendiente");
@@ -248,10 +275,10 @@ test("P1 · cama 1: anotar → procesar → 5 piezas relacionadas → confirmar 
   const taskId = (c.raw.prepare(`SELECT id FROM tasks WHERE action LIKE '%ecocardiograma%'`).get() as { id: number }).id;
   await tap(c, `t:v:${taskId}::t1`);
   await tap(c, cbOf(c, "✍️ Redactar solicitud"));
-  assert.equal(lastScreen(c).text, req);
+  assert.equal(lastTwo(), req);
   // Y con el comando.
   await send(c, "/redactar 1 ecocardiograma");
-  assert.equal(lastScreen(c).text, req);
+  assert.equal(lastTwo(), req);
 });
 
 // ───────────── Otras notas ─────────────
@@ -295,41 +322,71 @@ test("P3 · una nota que mezcla contexto y encargos: cada cosa a su lugar", asyn
   assert.equal(count(c, "entries WHERE episode_id <> " + def), 0);
 });
 
-test("P4 · paciente o frase dudosa: queda ⚠️ para mi revisión; nada se asigna solo", async () => {
+test("P4 · «El Dr. sospecha neumonía. Lo de ayer, repetir»: nada sin ingreso identificado ni con duda se guarda, toque lo que toque", async () => {
   const c = make();
   await admitCase(c);
   c.clock.now = at("07:30");
-  await send(c, "El Dr sospecha neumonía. Lo de ayer, repetir");
+  await send(c, "El Dr. sospecha neumonía. Lo de ayer, repetir");
   const draft = await processWith(c, [
-    piece(1, { kind: "impresion", text: "neumonía", certainty: "sospecha", quote: "El Dr sospecha neumonía" }),
+    piece(1, { kind: "impresion", text: "neumonía", certainty: "sospecha", quote: "El Dr. sospecha neumonía" }),
     piece(2, { kind: "encargo", text: "Repetir lo de ayer", category: "logistica", status: "pendiente", doubt: "¿Qué hay que repetir? «lo de ayer» no dice qué estudio." }),
   ]);
   assert.match(
     draft.text,
-    /\n❓ Sin paciente \(elegilo antes de guardar\)\n ⚠️ 1\. 💭 Sospecha \(Dr\): neumonía\n +«El Dr sospecha neumonía»\n +⚠️ ¿De qué paciente es\? La nota no dice de qué paciente es\. Elegilo \(🛏 Paciente\) antes de guardarla: no la asigno por mi cuenta\.\n ⚠️ 2\. Repetir lo de ayer\n +❓ ¿Qué hay que repetir\? «lo de ayer» no dice qué estudio\.\n\n/,
+    /\n❓ Sin paciente \(elegilo antes de guardar\)\n ⚠️ 1\. 💭 Sospecha \(Dr\): neumonía\n +«El Dr\. sospecha neumonía»\n +⚠️ ¿De qué paciente es\? La nota no dice de qué paciente es\. Elegilo \(🛏 Paciente\) antes de guardarla: no la asigno por mi cuenta\.\n ⚠️ 2\. Repetir lo de ayer\n +❓ ¿Qué hay que repetir\? «lo de ayer» no dice qué estudio\.\n +⚠️ ¿De qué paciente es\? La nota no dice de qué paciente es\. Elegilo \(🛏 Paciente\) o, si no es de un paciente, «📋 Tarea general»\.\n/,
   );
-  assert.equal(cbOf(c, /^➕ Guardar 0/).startsWith("d:s:"), true);
+  const ids = rows<{ id: number }>(c, `SELECT id FROM draft_items ORDER BY n`).map((r) => r.id);
+  const batchId = (c.raw.prepare(`SELECT id FROM batches`).get() as { id: number }).id;
+  const nothingSaved = (step: string) => {
+    assert.equal(count(c, "entries"), 0, `${step}: se guardó una pieza`);
+    assert.equal(count(c, "tasks"), 0, `${step}: se guardó un encargo`);
+    assert.equal(count(c, "draft_items WHERE decision <> 'pending'"), 0, `${step}: algo quedó decidido`);
+  };
 
-  // Aunque la marque para guardar, sin paciente no se guarda: vuelve a ⚠️.
-  await tap(c, cbOf(c, "1 ⚠️"), draft.id);
-  await tap(c, cbOf(c, "➕ Guardar 1"), draft.id);
-  assert.equal(count(c, "entries"), 0);
-  assert.match(c.tg.answers.at(-1) ?? "", /quedan 1 ⚠️|Revisá primero/);
+  // Todos los caminos para guardar, sin resolver nada:
+  for (const id of ids) {
+    await tap(c, `d:t:${id}`, draft.id); // tocar ⚠️ (una y otra vez)
+    assert.match(lastScreen(c).text, /^⚠️ Para poder guardarla falta: elegir el paciente/);
+    await tap(c, `d:t:${id}`, draft.id);
+  }
+  assert.match(lastScreen(c).text, /aclarar la duda/); // la 2 además tiene duda
+  await tap(c, `d:s:${batchId}`, draft.id); // ➕ Guardar
+  nothingSaved("Guardar");
+  await tap(c, `b:a:${batchId}`, draft.id); // ✓ Confirmar todo (borradores viejos)
+  nothingSaved("Confirmar todo");
+  for (const id of ids) await tap(c, `i:c:${id}`, draft.id); // ✓ Confirmar de a una (borradores viejos)
+  nothingSaved("Confirmar de a una");
+  await tap(c, `i:K:${ids[0]}:0`, draft.id); // «sin paciente» para una pieza del registro: no existe
+  nothingSaved("Sin paciente en una pieza");
+  assert.deepEqual(rows(c, `SELECT mark FROM draft_items ORDER BY n`), [{ mark: "review" }, { mark: "review" }]);
 
-  // Elegirlo: ✏️ Corregir → ✏️ 1 → 🛏 Paciente → ABC.
-  await tap(c, cbOf(c, "✏️ Corregir"), draft.id);
-  await tap(c, cbOf(c, "✏️ 1"), draft.id);
-  assert.match(lastScreen(c).text, /^✏️ Editando pieza\n💭 Sospecha \(Dr\): neumonía\nTipo: Impresión del Dr · Certeza: Sospecha · Fuente: pase\n🛏 sin paciente/);
+  // 1: elijo el paciente → se libera y se guarda.
+  await tap(c, `i:e:${ids[0]}`, draft.id);
+  await tap(c, cbOf(c, "🛏 Paciente"), draft.id);
+  assert.deepEqual(buttons(c).map((b) => b.text), ["ABC · cama 1", "⬅ Volver"]);
+  await tap(c, cbOf(c, "ABC · cama 1"), draft.id);
+  await tap(c, cbOf(c, "⬅ Listo"), draft.id);
+  assert.match(lastScreen(c).text, /\(elegido\) → ABC · cama 1\n 1\. 💭 Sospecha \(Dr\): neumonía/);
+
+  // 2: elijo el paciente, pero la duda sigue: todavía no se puede guardar.
+  await tap(c, `i:e:${ids[1]}`, draft.id);
   await tap(c, cbOf(c, "🛏 Paciente"), draft.id);
   await tap(c, cbOf(c, "ABC · cama 1"), draft.id);
-  assert.match(lastScreen(c).text, /🛏 ABC · cama 1/);
+  assert.match(lastScreen(c).text, /^⚠️ Para poder guardarla falta: aclarar la duda/);
   await tap(c, cbOf(c, "⬅ Listo"), draft.id);
-  // Ya sin ⚠️ y marcada para guardar; la 2 sigue con su duda.
-  assert.match(lastScreen(c).text, /\(elegido\) → ABC · cama 1\n 1\. 💭 Sospecha \(Dr\): neumonía/);
+  await tap(c, `d:t:${ids[1]}`, draft.id);
+  await tap(c, cbOf(c, "⬅ Listo"), draft.id);
   await tap(c, cbOf(c, "➕ Guardar 1"), draft.id);
   assert.deepEqual(rows(c, `SELECT kind, certainty, text FROM entries`), [{ kind: "impresion", certainty: "sospecha", text: "neumonía" }]);
-  assert.equal(count(c, "tasks"), 0); // la dudosa espera mi decisión
-  assert.match(lastScreen(c).text, /⚠️ 2\. Repetir lo de ayer/);
+  assert.equal(count(c, "tasks"), 0);
+
+  // Aclaro qué hay que repetir reescribiendo la acción: recién ahí se guarda.
+  await tap(c, `i:e:${ids[1]}`, draft.id);
+  await tap(c, cbOf(c, "✏️ Texto"), draft.id);
+  await reply(c, "Repetir Rx de tórax", c.tg.sent.at(-1)!.id);
+  await tap(c, cbOf(c, "⬅ Listo"), draft.id);
+  await tap(c, cbOf(c, "➕ Guardar 1"), draft.id);
+  assert.deepEqual(rows(c, `SELECT action, status, episode_id IS NOT NULL AS linked FROM tasks`), [{ action: "Repetir Rx de tórax", status: "pendiente", linked: 1 }]);
 });
 
 test("P5 · la certeza nunca sube sola y lo indicado no pasa solo a hecho", () => {
@@ -383,14 +440,19 @@ test("P7 · redactar sin saber de quién: pregunta en vez de adivinar", async ()
   assert.match(lastScreen(c).text, /«ecocardiograma» aparece en 2 encargos\. ¿De cuál redacto la solicitud\?/);
   assert.deepEqual(buttons(c).map((b) => b.text), ["ABC · cama 1 — Solicitar ecocardiograma", "DEF · cama 2 — Solicitar ecocardiograma"]);
   await tap(c, cbOf(c, /^DEF/));
-  assert.match(lastScreen(c).text, /^✍️ Borrador · Solicitud de ecocardiograma\nDEF · cama 2/);
-  // Sin piezas registradas: lo dice y no inventa.
-  assert.match(lastScreen(c).text, /Motivo: \[falta\]/);
-  assert.match(lastScreen(c).text, /Motivo del ecocardiograma: no está anotado con este estudio\. No lo deduzco\./);
+  const [d, src] = c.screens.slice(-2).map((x) => x.text);
+  assert.match(src!, /^📎 Fuentes · Solicitud de ecocardiograma · DEF · cama 2/);
+  // Sin piezas registradas: lo dice y no inventa un resumen ni un motivo.
+  assert.match(d!, /\nResumen clínico: Paciente de \[falta: edad\], sexo \[falta: sexo\], ingresado\/a en \[falta: servicio\], cama 2\.\n/);
+  assert.match(d!, /Impresión diagnóstica: \[falta: no hay impresión del Dr\. registrada\]/);
+  assert.match(d!, /Motivo de la solicitud: \[falta: el motivo no está anotado\]/);
+  assert.match(src!, /Motivo del ecocardiograma: no está anotado con este estudio\. No lo deduzco\./);
+  assert.match(src!, /\(no hay piezas registradas en este ingreso\)/);
 });
 
 test("P8 · frases de pedido y nombres de estudio", () => {
   assert.deepEqual(parseComposeRequest("ayúdame a redactar la solicitud de ecocardiograma"), { study: "ecocardiograma", who: null });
+  assert.deepEqual(parseComposeRequest("redactame la solicitud de ecocardiograma"), { study: "ecocardiograma", who: null });
   assert.deepEqual(parseComposeRequest("Redactá la solicitud del ecocardiograma de la cama 1."), { study: "ecocardiograma", who: "1" });
   assert.equal(parseComposeRequest("cama 1 eco pendiente"), null);
   assert.equal(parseComposeRequest("el Dr quiere que redacte la solicitud"), null);

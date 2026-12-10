@@ -186,7 +186,7 @@ test("tocar un número hace que no se agregue; Agregar suma el resto y el mensaj
   assert.equal(tg.answers.at(-1), "➕ 1 agregada(s) · 🚫 1 no agregada(s)");
 });
 
-test("las tareas con duda quedan ⚠️ y no se guardan hasta tocarlas", async () => {
+test("las tareas con duda quedan ⚠️: tocarlas no alcanza; se guardan solo al aclarar la duda", async () => {
   const { deps, raw, draft, items, lastEdit, batchId } = await draftWith(
     [task(1, { action: "hemograma" }), task(2, { action: "EGO pendiente", doubt: "¿Solicitar o reclamar?", source_notes: [1] })],
     ["A hemograma, pendiente EGO"],
@@ -200,7 +200,13 @@ test("las tareas con duda quedan ⚠️ y no se guardan hasta tocarlas", async (
   assert.match(lastEdit().text, /Entendí 2[\s\S]* 1\. hemograma/);
   assert.equal(lastEdit().keyboard![0]!.length, 1, "solo queda el botón de la ⚠️");
 
-  await handleUpdate(cbUpdate(`d:t:${items[1]!.id}`, draft.id), deps); // revisada: se incluye
+  // Tocar ⚠️ abre la corrección: con la duda abierta no se puede marcar para guardar.
+  await handleUpdate(cbUpdate(`d:t:${items[1]!.id}`, draft.id), deps);
+  assert.match(lastEdit().text, /^⚠️ Para poder guardarla falta: aclarar la duda/);
+  await handleUpdate(cbUpdate(`d:s:${batchId}`, draft.id), deps);
+  assert.equal((raw.prepare("SELECT COUNT(*) n FROM tasks").get() as { n: number }).n, 1);
+  // ✓ Ya está claro (o reescribir la acción) la libera.
+  await handleUpdate(cbUpdate(`i:q:${items[1]!.id}`, draft.id), deps);
   await handleUpdate(cbUpdate(`d:s:${batchId}`, draft.id), deps);
   assert.equal((raw.prepare("SELECT COUNT(*) n FROM tasks").get() as { n: number }).n, 2);
   assert.equal((raw.prepare("SELECT status FROM batches").get() as { status: string }).status, "finished");

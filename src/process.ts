@@ -15,7 +15,7 @@ import { DraftParseError } from "./ai/validate";
 import { formatTime } from "./messages";
 import { syncReminders } from "./reminders";
 import { resolveDue } from "./time";
-import { draftView, itemText, needsReview, type DraftMode } from "./views";
+import { PATIENT_ALERT, blockers, draftView, itemText, needsReview, type DraftMode } from "./views";
 
 /** Un procesamiento en cola o interpretando por más de esto se considera colgado. */
 export const STALE_MS = 10 * 60 * 1000;
@@ -198,11 +198,12 @@ export function unresolvedAlert(it: Pick<NewDraftItem, "kind" | "patient">, cand
         ? `${who} no coincide con ningún ingreso a la hora de la nota`
         : `${who} todavía no tiene ficha (/nuevo)`;
   if (it.kind !== "encargo") return `${PATIENT_ALERT} ${why[0]!.toUpperCase()}${why.slice(1)}. Elegilo (🛏 Paciente) antes de guardarla: no la asigno por mi cuenta.`;
-  if (!who || !hasEpisodes) return null; // comportamiento anterior: tarea general o «5» sin fichas
-  return `${PATIENT_ALERT} ${why[0]!.toUpperCase()}${why.slice(1)}. Elegilo (🛏 Paciente) o guardala sin vincular.`;
+  // Sin ninguna ficha creada (uso anterior a v0.5) no hay ingreso que elegir: el encargo se guarda como antes.
+  if (!hasEpisodes) return null;
+  return `${PATIENT_ALERT} ${why[0]!.toUpperCase()}${why.slice(1)}. Elegilo (🛏 Paciente) o, si no es de un paciente, «📋 Tarea general».`;
 }
 
-export const PATIENT_ALERT = "¿De qué paciente es?";
+export { PATIENT_ALERT };
 
 /**
  * Vuelve a calcular el aviso de paciente de una propuesta después de editarla
@@ -223,7 +224,15 @@ export async function refreshPatientAlert(itemId: number, deps: Deps, chosen = f
     if (alert) alerts.push(alert);
   }
   await repo.setItemAlerts(item.id, alerts);
-  if (item.mark === "review" && !alerts.length && !item.doubt) await repo.setItemMark(item.id, "in");
+  await releaseIfResolved(item.id, deps);
+}
+
+/** Si ya no queda nada por resolver, la propuesta deja ⚠️ y queda marcada para guardar. */
+export async function releaseIfResolved(itemId: number, deps: Deps): Promise<void> {
+  const item = await deps.repo.getItem(itemId);
+  if (item && item.decision === "pending" && item.mark === "review" && !item.alerts.length && !item.doubt) {
+    await deps.repo.setItemMark(item.id, "in");
+  }
 }
 
 async function failBatch(batchId: number, chatId: number, err: unknown, deps: Deps): Promise<void> {
@@ -286,8 +295,8 @@ export async function saveDraft(batchId: number, deps: Deps): Promise<{ saved: n
     if (item.mark === "in") {
       const r = await confirmItem(item, deps);
       if (r === "confirmed") saved++;
-      if (r === "needs_patient") {
-        // Pieza sin ingreso: no se guarda a ciegas; vuelve a ⚠️ para que se elija el paciente.
+      if (r === "blocked") {
+        // Sin ingreso o con duda: no se guarda a ciegas; vuelve a ⚠️.
         await deps.repo.setItemMark(item.id, "review");
         review++;
       }
@@ -303,9 +312,10 @@ export async function saveDraft(batchId: number, deps: Deps): Promise<{ saved: n
  * marcó la decisión pero no llegó a crear la tarea o la pieza, este la crea.
  * Encargo → tarea. Otra pieza → registro del ingreso; sin ingreso no se guarda ("needs_patient").
  */
-export async function confirmItem(item: DraftItem, deps: Deps): Promise<"confirmed" | "already" | "discarded" | "needs_patient"> {
+export async function confirmItem(item: DraftItem, deps: Deps): Promise<"confirmed" | "already" | "discarded" | "blocked"> {
   if (item.decision === "discarded") return "discarded";
-  if (item.kind !== "encargo" && item.decision === "pending" && item.episode_id === null) return "needs_patient";
+  // Sin ingreso identificado o con duda sin aclarar no se guarda, aunque se haya marcado.
+  if (item.decision === "pending" && blockers(item).length) return "blocked";
   const changed = await deps.repo.decideItem(item.id, "confirmed", deps.now());
   const fresh = (await deps.repo.getItem(item.id))!;
   if (fresh.decision !== "confirmed") return "discarded";

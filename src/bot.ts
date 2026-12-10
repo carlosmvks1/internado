@@ -28,17 +28,19 @@ import {
   comingSoon,
   formatTime,
 } from "./messages";
-import { composeCommand, composeFromTask, parseComposeRequest } from "./compose";
+import { cleanFromTask, composeCommand, composeFromTask, parseComposeRequest } from "./compose";
 import { episodeLabel } from "./patients";
 import { applyPatientInput, handleLinkButton, handlePatientButton, patientCommand } from "./patientFlow";
 import { parseDue } from "./priority";
 import { activeFollowup, changeTask, dueFields, reminderView, setFollowup, snooze } from "./reminders";
-import { confirmAll, confirmItem, maybeFinish, refreshHeader, refreshPatientAlert, saveDraft, startProcessing } from "./process";
+import { confirmAll, confirmItem, maybeFinish, refreshHeader, refreshPatientAlert, releaseIfResolved, saveDraft, startProcessing } from "./process";
 import {
   STATUS_CODE,
   STATUS_LABEL,
+  BLOCKER_TEXT,
   CERTAINTY_CODE,
   KIND_CODE,
+  blockers,
   editText,
   itemEditKeyboard,
   formatDue,
@@ -309,6 +311,16 @@ async function handleCallback(cb: CallbackQuery, deps: Deps): Promise<void> {
         await refreshHeader(item.batch_id, deps);
         return answer("Esa tarea ya estaba decidida.");
       }
+      const missing = blockers(item);
+      if (missing.length) {
+        // Tocar ⚠️ no alcanza: sin paciente identificado o con duda no se puede marcar para guardar.
+        await deps.repo.setItemMark(item.id, "review");
+        const batch = await deps.repo.getBatch(item.batch_id);
+        if (batch?.header_message_id) {
+          await deps.tg.editMessage(chatId, batch.header_message_id, editText(item, timeCtx(deps)), itemEditKeyboard(item)).catch(() => undefined);
+        }
+        return answer(`Falta: ${missing.map((b) => BLOCKER_TEXT[b]).join(" · ")}`);
+      }
       const mark = nextMark(item.mark);
       await deps.repo.setItemMark(item.id, mark);
       await refreshHeader(item.batch_id, deps);
@@ -327,7 +339,7 @@ async function handleCallback(cb: CallbackQuery, deps: Deps): Promise<void> {
     }
     if (op === "s") {
       const r = await saveDraft(id, deps);
-      if (!r.saved && !r.removed && r.review) return answer("Revisá primero las ⚠️ (paciente o dudas) y tocalas para guardarlas.");
+      if (!r.saved && !r.removed && r.review) return answer("Revisá primero las ⚠️: tocalas para ver qué falta (paciente o duda).");
       return answer(
         [r.saved && `➕ ${r.saved} agregada(s)`, r.removed && `🚫 ${r.removed} no agregada(s)`, r.review && `quedan ${r.review} ⚠️`]
           .filter(Boolean)
@@ -361,8 +373,8 @@ async function handleCallback(cb: CallbackQuery, deps: Deps): Promise<void> {
     return handleItemButton(item, op!, arg, messageId, answer, deps);
   }
 
-  if (kind === "w" && op === "t") {
-    const problem = await composeFromTask(chatId, id, deps);
+  if (kind === "w" && (op === "t" || op === "l")) {
+    const problem = op === "t" ? await composeFromTask(chatId, id, deps) : await cleanFromTask(chatId, id, deps);
     return answer(problem);
   }
 
@@ -424,7 +436,10 @@ async function handleItemButton(
   switch (op) {
     case "c": {
       const r = await confirmItem(item, deps);
-      if (r === "needs_patient") return answer("Elegí primero el paciente (✏️ Editar → 🛏 Paciente).");
+      if (r === "blocked") {
+        await show(item, "edit");
+        return answer(`Falta: ${blockers(item).map((b) => BLOCKER_TEXT[b]).join(" · ")}`);
+      }
       await show((await repo.getItem(item.id))!);
       await maybeFinish(item.batch_id, deps);
       return answer(r === "confirmed" ? "✓ Confirmada" : r === "already" ? "Ya estaba confirmada." : "Estaba descartada.");
@@ -455,7 +470,8 @@ async function handleItemButton(
       if (!messageId) return answer();
       const list = await repo.listEpisodes(item.chat_id, "activo");
       const rows: Keyboard = list.slice(0, 24).map((e) => [{ text: episodeLabel(e).slice(0, 40), callback_data: `i:K:${item.id}:${e.id}` }]);
-      rows.push([{ text: "Sin paciente", callback_data: `i:K:${item.id}:0` }]);
+      // Solo un encargo puede no ser de un paciente (p. ej. preparar una exposición); una pieza del registro, nunca.
+      if (item.kind === "encargo") rows.push([{ text: "📋 Tarea general (sin paciente)", callback_data: `i:K:${item.id}:0` }]);
       rows.push([{ text: "⬅ Volver", callback_data: `i:e:${item.id}` }]);
       const head = `🛏 ¿De qué paciente es?\n${item.patient ? `En la nota dice «${item.patient}». ` : ""}Elegí el ingreso; no lo asigno por mi cuenta.`;
       await tg.editMessage(item.chat_id, messageId, list.length ? head : `${head}\n\nNo hay pacientes activos. Creá uno con /nuevo ABC 5.`, rows);
@@ -463,7 +479,7 @@ async function handleItemButton(
     }
     case "K": {
       const epId = Number(arg);
-      if (!Number.isInteger(epId) || epId < 0) return answer("Opción inválida.");
+      if (!Number.isInteger(epId) || epId < 0 || (epId === 0 && item.kind !== "encargo")) return answer("Opción inválida.");
       if (epId) {
         const ep = await repo.getEpisode(epId);
         if (!ep || ep.chat_id !== item.chat_id) return answer("No encontrado.");
@@ -471,7 +487,20 @@ async function handleItemButton(
       await repo.setItemEpisode(item.id, epId || null);
       await refreshPatientAlert(item.id, deps, true);
       await show((await repo.getItem(item.id))!, "edit");
-      return answer(epId ? "Paciente elegido" : "Sin paciente");
+      return answer(epId ? "Paciente elegido" : "Tarea general");
+    }
+    case "o": {
+      // Quitar del borrador (se descarta al tocar Guardar), también si tiene ⚠️ sin resolver.
+      await repo.setItemMark(item.id, "out");
+      await show((await repo.getItem(item.id))!);
+      return answer("🚫 No se guarda");
+    }
+    case "q": {
+      // El usuario declara que la duda está resuelta (sin cambiar el texto).
+      await repo.updateItem(item.id, { doubt: null });
+      await releaseIfResolved(item.id, deps);
+      await show((await repo.getItem(item.id))!, "edit");
+      return answer("Duda resuelta");
     }
     case "x": {
       const changed = await repo.decideItem(item.id, "discarded", deps.now());
@@ -751,7 +780,8 @@ async function applyInput(
   if (prompt.target === "item") {
     const item = await repo.getItem(prompt.target_id);
     if (!item || item.chat_id !== chatId) return;
-    if (!(await repo.updateItem(item.id, fields))) {
+    // Reescribir la acción es aclarar qué hay que hacer: la duda de la IA queda resuelta.
+    if (!(await repo.updateItem(item.id, prompt.field === "action" ? { ...fields, doubt: null } : fields))) {
       await tg.sendMessage(chatId, "Esa tarea ya fue confirmada o descartada; no se cambió.");
     } else {
       if ("patient" in fields) {
@@ -761,6 +791,7 @@ async function applyInput(
         await repo.setItemEpisode(item.id, ids.length === 1 ? ids[0]! : null);
         await refreshPatientAlert(item.id, deps);
       }
+      await releaseIfResolved(item.id, deps);
       const fresh = (await repo.getItem(item.id))!;
       const batch = await repo.getBatch(fresh.batch_id);
       if (fresh.message_id) {

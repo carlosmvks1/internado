@@ -35,7 +35,7 @@ Cómo funciona:
 Avisos: si escribís una hora ("Rx antes 11"), te aviso 15 min antes y otra vez si vence (🔴). Desde el aviso podés marcarla ✓ Hecha, posponer el aviso (el plazo no cambia) o cambiar el plazo. Sin hora escrita no hay aviso.
 Tareas en espera: al pasarla a ⏸ En espera elegí 🔔 1 h / 2 h / 4 h / próximas 7:00 y te pregunto si ya salió. Si Telegram falla, reintento varias horas; si un aviso no llega, te lo cuento cuando vuelva la conexión.
 Pacientes: cada paciente tiene su ficha y sus ingresos. La cama es un dato que cambia: 🛏 Cambiar cama mueve al paciente con todo su registro. 🏁 Egresar cierra el ingreso y libera la cama, sin borrar nada; ↩ Corregir egreso lo reabre si fue un error; 🏥 Nuevo ingreso abre otro ingreso aparte. 📝 Anotar guarda datos clínicos, sospechas del Dr, resultados, indicaciones o pendientes con fecha y fuente.
-Redactar: «ayúdame a redactar la solicitud de ecocardiograma» (o ✍️ Redactar solicitud en el encargo) arma un borrador con lo registrado, te muestra de dónde salió cada frase y qué falta. No lo firma ni lo envía.
+Redactar: «redactame la solicitud de ecocardiograma» (o ✍️ Redactar solicitud en el encargo) te da la solicitud redactada con lo registrado y, aparte, de dónde salió cada frase y qué falta. No inventa datos: lo que no está queda [falta]. No la firma ni la envía.
 Próximamente: borradores de evolución y de interconsulta con el mismo registro.`;
 
 export const SAVED_EMOJI = "👍";

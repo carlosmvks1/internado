@@ -77,6 +77,29 @@ export function needsReview(item: Pick<DraftItem, "doubt" | "alerts">): boolean 
   return Boolean(item.doubt) || item.alerts.length > 0;
 }
 
+/** Comienzo de la alerta «¿De qué paciente es?» (process.ts la agrega y la quita). */
+export const PATIENT_ALERT = "¿De qué paciente es?";
+
+export type Blocker = "patient" | "doubt";
+
+/**
+ * Lo que impide guardar una propuesta aunque se marque: tocar ⚠️ no alcanza.
+ * - patient: una pieza del registro sin ingreso, o un encargo cuyo paciente no está claro
+ *   (se resuelve eligiendo el ingreso o, solo en encargos, «📋 Tarea general»).
+ * - doubt: la IA no entendió qué hay que hacer (se resuelve corrigiendo el texto o con «✓ Ya está claro»).
+ */
+export function blockers(item: Pick<DraftItem, "kind" | "episode_id" | "alerts" | "doubt">): Blocker[] {
+  const out: Blocker[] = [];
+  if ((item.kind !== "encargo" && item.episode_id === null) || item.alerts.some((a) => a.startsWith(PATIENT_ALERT))) out.push("patient");
+  if (item.doubt) out.push("doubt");
+  return out;
+}
+
+export const BLOCKER_TEXT: Record<Blocker, string> = {
+  patient: "elegir el paciente (🛏 Paciente)",
+  doubt: "aclarar la duda (✏️ Texto o ✓ Ya está claro)",
+};
+
 export function itemText(item: DraftItem): string {
   const prefix =
     item.decision === "confirmed" ? "✅ Confirmada\n" : item.decision === "discarded" ? "🗑 Descartada\n" : "";
@@ -97,18 +120,28 @@ export function itemKeyboard(item: DraftItem): Keyboard | undefined {
   return [[btn("✓ Confirmar", `i:c:${item.id}`), btn("✏️ Editar", `i:e:${item.id}`), btn("✗ Descartar", `i:x:${item.id}`)]];
 }
 
-export function editText(f: TaskFields & { notes: string[] } & Partial<Pick<DraftItem, "kind" | "certainty" | "subject" | "quote" | "source" | "patient_label">>, ctx?: TimeCtx): string {
+export function editText(
+  f: TaskFields & { notes: string[] } & Partial<Pick<DraftItem, "kind" | "certainty" | "subject" | "quote" | "source" | "patient_label" | "episode_id" | "alerts" | "doubt">>,
+  ctx?: TimeCtx,
+): string {
+  const missing =
+    f.kind && f.alerts && f.episode_id !== undefined
+      ? blockers({ kind: f.kind, episode_id: f.episode_id, alerts: f.alerts, doubt: f.doubt ?? null })
+      : [];
+  const top = missing.length ? `⚠️ Para poder guardarla falta: ${missing.map((b) => BLOCKER_TEXT[b]).join(" · ")}.\n` : "";
+  const doubt = f.doubt ? `\n❓ ${f.doubt}` : "";
   if (!f.kind || f.kind === "encargo") {
-    const who = f.patient_label ? `\n🛏 ${f.patient_label}` : "";
-    return `✏️ Editando\n${title(f)}\n${detailLine(f, ctx)}${who}\n${notesLine(f.notes)}\n\nTocá un campo para cambiarlo.`;
+    const who = f.patient_label ? `\n🛏 ${f.patient_label}` : f.kind ? `\n🛏 ${f.patient ? `${f.patient} → sin ingreso` : "sin paciente"}` : "";
+    return `${top}✏️ Editando\n${title(f)}\n${detailLine(f, ctx)}${who}${doubt}\n${notesLine(f.notes)}\n\nTocá un campo para cambiarlo.`;
   }
   const piece = { kind: f.kind, certainty: f.certainty ?? null, subject: f.subject ?? null, action: f.action };
   return [
-    "✏️ Editando pieza",
+    `${top}✏️ Editando pieza`,
     pieceLabel(piece),
     `Tipo: ${KIND_LABEL[f.kind]}${f.kind === "impresion" ? ` · Certeza: ${CERTAINTY_LABEL[f.certainty ?? "sospecha"]}` : ""} · Fuente: ${SOURCE_LABEL[f.source ?? "pase"]}`,
     `🛏 ${f.patient_label ?? (f.patient ? `${f.patient} → sin ingreso` : "sin paciente")}`,
     f.quote ? `Frase: «${f.quote}»` : "",
+    doubt.trim(),
     notesLine(f.notes),
     "",
     "Tocá un campo para cambiarlo. La certeza solo cambia si la tocás vos.",
@@ -144,7 +177,8 @@ export function itemEditKeyboard(item: DraftItem): Keyboard {
   if (item.kind === "encargo") {
     rows.push((["pendiente", "en_espera", "hecha"] as TaskStatus[]).map((s) => btn(mark(item.status === s, STATUS_LABEL[s]), cb("s", CODE_OF[s]))));
   }
-  rows.push([btn("⬅ Listo", cb("b"))]);
+  if (item.doubt) rows.push([btn("✓ Ya está claro", cb("q"))]);
+  rows.push([btn("🚫 No guardar", cb("o")), btn("⬅ Listo", cb("b"))]);
   return rows;
 }
 
@@ -331,7 +365,9 @@ export function draftView(
           anyPiece
             ? "Si alguna sobra o está mal, tocá su número y no se guarda (tocalo otra vez para volver a ponerla). Para cambiar texto, tipo o paciente: ✏️ Corregir."
             : "Si alguna sobra o está mal, tocá su número y no se agrega (tocalo otra vez para volver a ponerla).",
-          review ? `Las ⚠️ tienen dudas: revisalas y tocalas para ${anyPiece ? "guardarlas" : "agregarlas"}.` : "",
+          review
+            ? `Las ⚠️ necesitan revisión: tocalas para ver qué falta. Sin paciente identificado o con una duda abierta no se ${anyPiece ? "guardan" : "agregan"}.`
+            : "",
         ]
           .filter(Boolean)
           .join("\n"),

@@ -408,11 +408,21 @@ test("V2 · en /procesar, «B» con dos pacientes B queda sin vincular y se resu
   await send(c, "B BH control");
   await send(c, "/procesar");
   await runBatch(c.queue.at(-1)!, c.deps);
-  // Ambiguo: no se asigna; queda ⚠️ y se pide elegir (o guardarla sin vincular).
+  // Ambiguo: no se asigna; queda ⚠️ y se pide elegir. Tocar ⚠️ no alcanza para guardarla.
   const draft = c.tg.sent.at(-1)!;
   assert.match(draft.text, /B → 🔗 sin vincular \(después: \/vincular\)\n ⚠️ 1\. BH control\n +⚠️ ¿De qué paciente es\? «B» coincide con 2 ingresos/);
   cbOf(c, /^➕ Agregar 0 \(revisá las ⚠️\)/);
-  await tap(c, cbOf(c, "1 ⚠️"), draft.id); // el usuario decide guardarla sin vincular
+  await tap(c, cbOf(c, "1 ⚠️"), draft.id);
+  assert.match(lastScreen(c).text, /^⚠️ Para poder guardarla falta: elegir el paciente/);
+  await tap(c, cbOf(c, "⬅ Listo"), draft.id);
+  await tap(c, cbOf(c, /^➕ Agregar 0/), draft.id);
+  assert.equal(count(c, "tasks"), 0);
+  // Si no sé de cuál B es, puedo guardarla como tarea general y vincularla después.
+  await tap(c, cbOf(c, "✏️ Corregir"), draft.id);
+  await tap(c, cbOf(c, "✏️ 1"), draft.id);
+  await tap(c, cbOf(c, "🛏 Paciente"), draft.id);
+  await tap(c, cbOf(c, "📋 Tarea general (sin paciente)"), draft.id);
+  await tap(c, cbOf(c, "⬅ Listo"), draft.id);
   await tap(c, cbOf(c, /^➕ Agregar 1/), draft.id);
   assert.equal(count(c, "tasks WHERE episode_id IS NULL"), 1);
   // Desde la tarea: ✏️ Editar → 🛏 Paciente.
