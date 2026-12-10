@@ -27,7 +27,7 @@ test("flujo completo: notas → /procesar → borrador → confirmar todo → ta
 test("número de tarea repetido: se renumera y queda para revisión", () => {
   const draft = { tasks: [task(1), task(1, { source_notes: [2], action: "otra" })], no_action: [] };
   const v = validateDraft(draft, notes("A uno", "A dos"));
-  assert.deepEqual(v.draft.tasks.map((t) => t.n), [1, 2]);
+  assert.deepEqual(v.draft.pieces.map((t) => t.n), [1, 2]);
   assert.ok(v.issues.some((i) => i.task === 2 && /repitió el número 1/.test(i.text)));
 });
 

@@ -28,15 +28,19 @@ import {
   comingSoon,
   formatTime,
 } from "./messages";
+import { composeCommand, composeFromTask, parseComposeRequest } from "./compose";
+import { episodeLabel } from "./patients";
 import { applyPatientInput, handleLinkButton, handlePatientButton, patientCommand } from "./patientFlow";
 import { parseDue } from "./priority";
 import { activeFollowup, changeTask, dueFields, reminderView, setFollowup, snooze } from "./reminders";
-import { confirmAll, confirmItem, maybeFinish, refreshHeader, saveDraft, startProcessing } from "./process";
+import { confirmAll, confirmItem, maybeFinish, refreshHeader, refreshPatientAlert, saveDraft, startProcessing } from "./process";
 import {
   STATUS_CODE,
   STATUS_LABEL,
-  editKeyboard,
+  CERTAINTY_CODE,
+  KIND_CODE,
   editText,
+  itemEditKeyboard,
   formatDue,
   isOverdue,
   itemKeyboard,
@@ -116,6 +120,9 @@ export function parseCommand(text: string): string | null {
 async function captureNote(msg: Message & { text: string }, deps: Deps): Promise<void> {
   const text = msg.text.trim();
   if (!text) return;
+  // «Ayúdame a redactar la solicitud de X» es un pedido, no una nota del pase.
+  const compose = parseComposeRequest(text);
+  if (compose) return composeCommand(msg.chat.id, compose.study, compose.who, deps);
   // Primero persistir; solo después confirmar con 👍.
   await deps.repo.insertNote({
     chatId: msg.chat.id,
@@ -192,6 +199,14 @@ async function handleCommand(command: string, msg: Message, deps: Deps): Promise
 
     case "procesar":
       return startProcessing(chatId, deps);
+
+    case "redactar": {
+      // /redactar [cama|siglas] <estudio>: el primer término es el paciente si coincide con uno activo.
+      const args = (msg.text ?? "").trim().replace(/^\/\S+\s*/, "");
+      const [first, ...rest] = args.split(/\s+/);
+      const who = first && rest.length && (await repo.resolveLabel(chatId, first, deps.now())).length ? first : null;
+      return composeCommand(chatId, who ? rest.join(" ") : args, who, deps);
+    }
 
     case "pendientes":
       return showBoard(chatId, undefined, DEFAULT_REF, deps);
@@ -297,6 +312,7 @@ async function handleCallback(cb: CallbackQuery, deps: Deps): Promise<void> {
       const mark = nextMark(item.mark);
       await deps.repo.setItemMark(item.id, mark);
       await refreshHeader(item.batch_id, deps);
+      if (item.kind !== "encargo") return answer(mark === "in" ? "Se guarda en el registro" : "🚫 No se guarda");
       return answer(mark === "in" ? "Se agrega a pendientes" : "🚫 No se agrega");
     }
     const batch = await deps.repo.getBatch(id);
@@ -311,7 +327,7 @@ async function handleCallback(cb: CallbackQuery, deps: Deps): Promise<void> {
     }
     if (op === "s") {
       const r = await saveDraft(id, deps);
-      if (!r.saved && !r.removed && r.review) return answer("Revisá primero las ⚠️ y tocalas para agregarlas.");
+      if (!r.saved && !r.removed && r.review) return answer("Revisá primero las ⚠️ (paciente o dudas) y tocalas para guardarlas.");
       return answer(
         [r.saved && `➕ ${r.saved} agregada(s)`, r.removed && `🚫 ${r.removed} no agregada(s)`, r.review && `quedan ${r.review} ⚠️`]
           .filter(Boolean)
@@ -343,6 +359,11 @@ async function handleCallback(cb: CallbackQuery, deps: Deps): Promise<void> {
     const item = await deps.repo.getItem(id);
     if (!item || item.chat_id !== chatId) return answer("No encontrado.");
     return handleItemButton(item, op!, arg, messageId, answer, deps);
+  }
+
+  if (kind === "w" && op === "t") {
+    const problem = await composeFromTask(chatId, id, deps);
+    return answer(problem);
   }
 
   if (kind === "p") return handlePatientButton(chatId, op!, id, arg, messageId, answer, deps);
@@ -387,7 +408,7 @@ async function handleItemButton(
   const show = async (it: DraftItem, keyboardOverride?: "edit") => {
     if (!messageId) return;
     if (keyboardOverride === "edit" && it.decision === "pending") {
-      await tg.editMessage(it.chat_id, messageId, editText(it, timeCtx(deps)), editKeyboard("i", it.id, it));
+      await tg.editMessage(it.chat_id, messageId, editText(it, timeCtx(deps)), itemEditKeyboard(it));
     } else if (inDraftMessage) {
       await refreshHeader(it.batch_id, deps, keyboardOverride === "edit" ? "edit" : "main");
     } else {
@@ -403,9 +424,54 @@ async function handleItemButton(
   switch (op) {
     case "c": {
       const r = await confirmItem(item, deps);
+      if (r === "needs_patient") return answer("Elegí primero el paciente (✏️ Editar → 🛏 Paciente).");
       await show((await repo.getItem(item.id))!);
       await maybeFinish(item.batch_id, deps);
       return answer(r === "confirmed" ? "✓ Confirmada" : r === "already" ? "Ya estaba confirmada." : "Estaba descartada.");
+    }
+    case "y": {
+      // Tipo de pieza: lo decide el usuario. Al pasar a impresión empieza como sospecha.
+      const kind = KIND_CODE[arg ?? ""];
+      if (!kind) return answer("Opción inválida.");
+      const wasPiece = item.kind !== "encargo";
+      await repo.updateItem(item.id, {
+        kind,
+        certainty: kind === "impresion" ? (item.certainty ?? "sospecha") : null,
+        category: kind === "encargo" ? (wasPiece ? "encargo" : item.category) : kind,
+        ...(kind !== "encargo" ? { status: "pendiente" as const } : {}),
+      });
+      await refreshPatientAlert(item.id, deps);
+      await show((await repo.getItem(item.id))!, "edit");
+      return answer("Tipo actualizado");
+    }
+    case "u": {
+      const certainty = CERTAINTY_CODE[arg ?? ""];
+      if (!certainty || item.kind !== "impresion") return answer("Opción inválida.");
+      await repo.updateItem(item.id, { certainty });
+      await show((await repo.getItem(item.id))!, "edit");
+      return answer("Certeza actualizada");
+    }
+    case "k": {
+      if (!messageId) return answer();
+      const list = await repo.listEpisodes(item.chat_id, "activo");
+      const rows: Keyboard = list.slice(0, 24).map((e) => [{ text: episodeLabel(e).slice(0, 40), callback_data: `i:K:${item.id}:${e.id}` }]);
+      rows.push([{ text: "Sin paciente", callback_data: `i:K:${item.id}:0` }]);
+      rows.push([{ text: "⬅ Volver", callback_data: `i:e:${item.id}` }]);
+      const head = `🛏 ¿De qué paciente es?\n${item.patient ? `En la nota dice «${item.patient}». ` : ""}Elegí el ingreso; no lo asigno por mi cuenta.`;
+      await tg.editMessage(item.chat_id, messageId, list.length ? head : `${head}\n\nNo hay pacientes activos. Creá uno con /nuevo ABC 5.`, rows);
+      return answer();
+    }
+    case "K": {
+      const epId = Number(arg);
+      if (!Number.isInteger(epId) || epId < 0) return answer("Opción inválida.");
+      if (epId) {
+        const ep = await repo.getEpisode(epId);
+        if (!ep || ep.chat_id !== item.chat_id) return answer("No encontrado.");
+      }
+      await repo.setItemEpisode(item.id, epId || null);
+      await refreshPatientAlert(item.id, deps, true);
+      await show((await repo.getItem(item.id))!, "edit");
+      return answer(epId ? "Paciente elegido" : "Sin paciente");
     }
     case "x": {
       const changed = await repo.decideItem(item.id, "discarded", deps.now());
@@ -693,6 +759,7 @@ async function applyInput(
         const at = (await repo.itemNoteTime(item.id)) ?? deps.now();
         const ids = fields.patient ? await repo.resolveLabel(chatId, fields.patient, at) : [];
         await repo.setItemEpisode(item.id, ids.length === 1 ? ids[0]! : null);
+        await refreshPatientAlert(item.id, deps);
       }
       const fresh = (await repo.getItem(item.id))!;
       const batch = await repo.getBatch(fresh.batch_id);
@@ -703,7 +770,7 @@ async function applyInput(
       } else if (batch?.header_message_id) {
         // Borrador en un solo mensaje: queda en la tarea que se estaba editando y se limpia el chat.
         await tg
-          .editMessage(chatId, batch.header_message_id, editText(fresh, timeCtx(deps)), editKeyboard("i", fresh.id, fresh))
+          .editMessage(chatId, batch.header_message_id, editText(fresh, timeCtx(deps)), itemEditKeyboard(fresh))
           .catch(() => undefined);
         await tg.deleteMessage(chatId, msg.reply_to_message!.message_id).catch(() => undefined);
         await tg.deleteMessage(chatId, msg.message_id).catch(() => undefined);

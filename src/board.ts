@@ -242,7 +242,12 @@ function secondaryRows(t: Task, ref: BoardRef): Keyboard {
   if (t.status !== "hecha") {
     rows.push([btn("🕐 Cambiar plazo", taskCb("f", t.id, ref, "d")), btn("✏️ Editar tarea", taskCb("e", t.id, ref))]);
   }
-  if (t.notes.length) rows.push([btn("📝 Nota original", taskCb("g", t.id, ref))]);
+  const extra = [
+    ...(t.notes.length ? [btn("📝 Nota original", taskCb("g", t.id, ref))] : []),
+    // Redactar la solicitud con el contexto registrado del paciente (no cambia el estado del encargo).
+    ...(t.episode_id !== null ? [btn("✍️ Redactar solicitud", `w:t:${t.id}`)] : []),
+  ];
+  if (extra.length) rows.push(extra);
   return rows;
 }
 

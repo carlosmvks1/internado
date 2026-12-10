@@ -35,7 +35,7 @@ export async function startProcessing(chatId: number, deps: Deps): Promise<void>
     const pending = (await repo.listItems(active.id)).filter((i) => i.decision === "pending").length;
     await tg.sendMessage(
       chatId,
-      `Tenés un borrador abierto con ${pending} tarea(s) por decidir. Te lo reenvío; cuando lo cierres podés procesar las notas nuevas.`,
+      `Tenés un borrador abierto con ${pending} propuesta(s) por decidir. Te lo reenvío; cuando lo cierres podés procesar las notas nuevas.`,
     );
     await sendDraft(active.id, deps);
     return;
@@ -95,7 +95,7 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
     const noteId = (n: number) => notes[n - 1]?.id;
 
     const tz = deps.config.timeZone;
-    const items: NewDraftItem[] = result.draft.tasks.map((t) => {
+    const items: NewDraftItem[] = result.draft.pieces.map((t) => {
       // Fecha del plazo: solo si se escribió una hora (validada contra la nota). La referencia es
       // la nota más temprana que la origina. Si la hora ya había pasado al anotar, se pasa a
       // mañana y queda ⚠️ para que el usuario lo confirme.
@@ -115,9 +115,16 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
       }
       return {
         n: t.n,
+        kind: t.kind,
+        certainty: t.certainty,
+        quote: t.quote,
+        subject: t.subject,
+        source: t.source,
+        related: t.related_to,
         patient: t.patient,
-        category: t.category,
-        action: t.action,
+        // Las piezas del registro no tienen categoría de tarea: la columna guarda su tipo.
+        category: t.category ?? t.kind,
+        action: t.text,
         status: t.status,
         // Sin prioridades (docs/v0.5-expediente.md §8): la columna sigue en la base con un valor fijo.
         priority: NO_PRIORITY,
@@ -134,17 +141,25 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
     });
 
     // ¿A qué ingreso se refiere «5» o «ABC»? Se resuelve con quién ocupaba esa cama (o tenía
-    // esas siglas) a la hora de la nota. Solo se vincula si hay exactamente un candidato; si no,
-    // queda sin vincular y el usuario lo resuelve con /vincular.
+    // esas siglas) a la hora de la nota. Solo se vincula si hay exactamente un candidato.
+    // Si no, se pide al usuario que lo resuelva: las piezas del registro no se guardan sin ingreso;
+    // un encargo puede guardarse sin vincular (y luego /vincular), pero también pasa a revisión.
+    const hasEpisodes = (await repo.countEpisodes(batch.chat_id, "activo")) + (await repo.countEpisodes(batch.chat_id, "egresado")) > 0;
     for (const it of items) {
-      if (!it.patient) continue;
-      const times = it.noteIds
-        .map((id) => notes.find((n) => n.id === id)?.sent_at)
-        .filter((x): x is string => !!x)
-        .sort();
-      const at = new Date(times[0] ?? deps.now().toISOString());
-      const ids = await repo.resolveLabel(batch.chat_id, it.patient, at);
-      if (ids.length === 1) it.episode_id = ids[0]!;
+      let candidates = 0;
+      if (it.patient) {
+        const times = it.noteIds
+          .map((id) => notes.find((n) => n.id === id)?.sent_at)
+          .filter((x): x is string => !!x)
+          .sort();
+        const at = new Date(times[0] ?? deps.now().toISOString());
+        const ids = await repo.resolveLabel(batch.chat_id, it.patient, at);
+        candidates = ids.length;
+        if (ids.length === 1) it.episode_id = ids[0]!;
+      }
+      if (it.episode_id !== null) continue;
+      const alert = unresolvedAlert(it, candidates, hasEpisodes);
+      if (alert) it.alerts.push(alert);
     }
 
     const uncovered = result.uncoveredNotes.map((n) => notes[n - 1]!).filter(Boolean);
@@ -170,6 +185,45 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
 
   await sendDraft(batchId, deps);
   await maybeFinish(batchId, deps);
+}
+
+/** Aviso para una propuesta sin ingreso; null si puede guardarse así (encargo general). */
+export function unresolvedAlert(it: Pick<NewDraftItem, "kind" | "patient">, candidates: number, hasEpisodes: boolean): string | null {
+  const who = it.patient ? `«${it.patient}»` : null;
+  const why = !who
+    ? "la nota no dice de qué paciente es"
+    : candidates > 1
+      ? `${who} coincide con ${candidates} ingresos`
+      : hasEpisodes
+        ? `${who} no coincide con ningún ingreso a la hora de la nota`
+        : `${who} todavía no tiene ficha (/nuevo)`;
+  if (it.kind !== "encargo") return `${PATIENT_ALERT} ${why[0]!.toUpperCase()}${why.slice(1)}. Elegilo (🛏 Paciente) antes de guardarla: no la asigno por mi cuenta.`;
+  if (!who || !hasEpisodes) return null; // comportamiento anterior: tarea general o «5» sin fichas
+  return `${PATIENT_ALERT} ${why[0]!.toUpperCase()}${why.slice(1)}. Elegilo (🛏 Paciente) o guardala sin vincular.`;
+}
+
+export const PATIENT_ALERT = "¿De qué paciente es?";
+
+/**
+ * Vuelve a calcular el aviso de paciente de una propuesta después de editarla
+ * (otro paciente escrito, elegido de la lista o cambio de tipo).
+ * chosen: el usuario eligió explícitamente (un ingreso o «sin paciente»).
+ * Si ya no quedan avisos ni dudas, la propuesta deja de estar en ⚠️.
+ */
+export async function refreshPatientAlert(itemId: number, deps: Deps, chosen = false): Promise<void> {
+  const { repo } = deps;
+  const item = await repo.getItem(itemId);
+  if (!item || item.decision !== "pending") return;
+  const alerts = item.alerts.filter((a) => !a.startsWith(PATIENT_ALERT));
+  if (item.episode_id === null && !(chosen && item.kind === "encargo")) {
+    const at = (await repo.itemNoteTime(item.id)) ?? deps.now();
+    const candidates = item.patient ? (await repo.resolveLabel(item.chat_id, item.patient, at)).length : 0;
+    const has = (await repo.countEpisodes(item.chat_id, "activo")) + (await repo.countEpisodes(item.chat_id, "egresado")) > 0;
+    const alert = unresolvedAlert(item, candidates, has);
+    if (alert) alerts.push(alert);
+  }
+  await repo.setItemAlerts(item.id, alerts);
+  if (item.mark === "review" && !alerts.length && !item.doubt) await repo.setItemMark(item.id, "in");
 }
 
 async function failBatch(batchId: number, chatId: number, err: unknown, deps: Deps): Promise<void> {
@@ -227,25 +281,40 @@ export async function saveDraft(batchId: number, deps: Deps): Promise<{ saved: n
   const items = (await deps.repo.listItems(batchId)).filter((i) => i.decision === "pending");
   let saved = 0;
   let removed = 0;
+  let review = items.filter((i) => i.mark === "review").length;
   for (const item of items) {
-    if (item.mark === "in" && (await confirmItem(item, deps)) === "confirmed") saved++;
+    if (item.mark === "in") {
+      const r = await confirmItem(item, deps);
+      if (r === "confirmed") saved++;
+      if (r === "needs_patient") {
+        // Pieza sin ingreso: no se guarda a ciegas; vuelve a ⚠️ para que se elija el paciente.
+        await deps.repo.setItemMark(item.id, "review");
+        review++;
+      }
+    }
     if (item.mark === "out" && (await deps.repo.decideItem(item.id, "discarded", deps.now()))) removed++;
   }
   await maybeFinish(batchId, deps);
-  return { saved, removed, review: items.filter((i) => i.mark === "review").length };
+  return { saved, removed, review };
 }
 
 /**
  * Confirma una propuesta. Idempotente y autorreparable: si un intento anterior
- * marcó la decisión pero no llegó a crear la tarea, este la crea.
+ * marcó la decisión pero no llegó a crear la tarea o la pieza, este la crea.
+ * Encargo → tarea. Otra pieza → registro del ingreso; sin ingreso no se guarda ("needs_patient").
  */
-export async function confirmItem(item: DraftItem, deps: Deps): Promise<"confirmed" | "already" | "discarded"> {
+export async function confirmItem(item: DraftItem, deps: Deps): Promise<"confirmed" | "already" | "discarded" | "needs_patient"> {
   if (item.decision === "discarded") return "discarded";
+  if (item.kind !== "encargo" && item.decision === "pending" && item.episode_id === null) return "needs_patient";
   const changed = await deps.repo.decideItem(item.id, "confirmed", deps.now());
   const fresh = (await deps.repo.getItem(item.id))!;
   if (fresh.decision !== "confirmed") return "discarded";
-  const taskId = await deps.repo.createTaskFromItem(fresh, deps.now());
-  await syncReminders(taskId, deps); // idempotente: también repara un intento anterior a medias
+  if (fresh.kind === "encargo") {
+    const taskId = await deps.repo.createTaskFromItem(fresh, deps.now());
+    await syncReminders(taskId, deps); // idempotente: también repara un intento anterior a medias
+  } else {
+    await deps.repo.createEntryFromItem(fresh, deps.now());
+  }
   return changed ? "confirmed" : "already";
 }
 

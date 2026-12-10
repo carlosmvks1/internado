@@ -1,5 +1,6 @@
 /** Cómo se ven tareas, borradores y listas en Telegram (texto plano + botones). */
-import type { Batch, DraftItem, Task, TaskFields, TaskStatus } from "./db";
+import type { Batch, DraftItem, PieceKind, Task, TaskFields, TaskStatus } from "./db";
+import { CERTAINTY_LABEL, KIND_ICON, KIND_LABEL, SOURCE_LABEL, pieceText, type Certainty } from "./patients";
 import type { InlineButton, Keyboard } from "./telegram";
 import { dayLabel, localDate } from "./time";
 
@@ -96,19 +97,55 @@ export function itemKeyboard(item: DraftItem): Keyboard | undefined {
   return [[btn("✓ Confirmar", `i:c:${item.id}`), btn("✏️ Editar", `i:e:${item.id}`), btn("✗ Descartar", `i:x:${item.id}`)]];
 }
 
-/** Menú de edición de las propuestas del borrador (las tareas usan el de board.ts). */
-export function editKeyboard(kind: "i" | "t", id: number, f: TaskFields): Keyboard {
-  const mark = (on: boolean, text: string) => (on ? `• ${text}` : text);
-  const cb = (op: string, arg = "") => (arg ? `${kind}:${op}:${id}:${arg}` : `${kind}:${op}:${id}`);
+export function editText(f: TaskFields & { notes: string[] } & Partial<Pick<DraftItem, "kind" | "certainty" | "subject" | "quote" | "source" | "patient_label">>, ctx?: TimeCtx): string {
+  if (!f.kind || f.kind === "encargo") {
+    const who = f.patient_label ? `\n🛏 ${f.patient_label}` : "";
+    return `✏️ Editando\n${title(f)}\n${detailLine(f, ctx)}${who}\n${notesLine(f.notes)}\n\nTocá un campo para cambiarlo.`;
+  }
+  const piece = { kind: f.kind, certainty: f.certainty ?? null, subject: f.subject ?? null, action: f.action };
   return [
-    [btn("✏️ Acción", cb("f", "a")), btn("👤 Paciente", cb("f", "p")), btn("🕐 Plazo", cb("f", "d"))],
-    (["pendiente", "en_espera", "hecha"] as TaskStatus[]).map((s) => btn(mark(f.status === s, STATUS_LABEL[s]), cb("s", CODE_OF[s]))),
-    [btn("⬅ Listo", cb("b"))],
-  ];
+    "✏️ Editando pieza",
+    pieceLabel(piece),
+    `Tipo: ${KIND_LABEL[f.kind]}${f.kind === "impresion" ? ` · Certeza: ${CERTAINTY_LABEL[f.certainty ?? "sospecha"]}` : ""} · Fuente: ${SOURCE_LABEL[f.source ?? "pase"]}`,
+    `🛏 ${f.patient_label ?? (f.patient ? `${f.patient} → sin ingreso` : "sin paciente")}`,
+    f.quote ? `Frase: «${f.quote}»` : "",
+    notesLine(f.notes),
+    "",
+    "Tocá un campo para cambiarlo. La certeza solo cambia si la tocás vos.",
+  ]
+    .filter((l, idx, a) => l !== "" || (idx > 0 && a[idx - 1] !== ""))
+    .join("\n");
 }
 
-export function editText(f: TaskFields & { notes: string[] }, ctx?: TimeCtx): string {
-  return `✏️ Editando\n${title(f)}\n${detailLine(f, ctx)}\n${notesLine(f.notes)}\n\nTocá un campo para cambiarlo.`;
+export const KIND_CODE: Record<string, PieceKind> = { c: "clinico", i: "impresion", m: "motivo", n: "indicacion", r: "resultado", e: "encargo" };
+const KIND_BUTTON: Record<PieceKind, string> = {
+  clinico: "🩺 Clínico",
+  impresion: "💭 Impresión",
+  motivo: "🎯 Motivo",
+  indicacion: "💊 Indicación",
+  resultado: "🧪 Resultado",
+  encargo: "📋 Encargo",
+};
+export const CERTAINTY_CODE: Record<string, Certainty> = { s: "sospecha", p: "probable", c: "confirmada", d: "descartada" };
+
+/** Menú de edición de una propuesta de /procesar: texto, paciente, tipo y (según el tipo) certeza o estado. */
+export function itemEditKeyboard(item: DraftItem): Keyboard {
+  const mark = (on: boolean, text: string) => (on ? `• ${text}` : text);
+  const cb = (op: string, arg = "") => (arg ? `i:${op}:${item.id}:${arg}` : `i:${op}:${item.id}`);
+  const kinds = Object.entries(KIND_CODE).map(([code, k]) => btn(mark(item.kind === k, KIND_BUTTON[k]), cb("y", code)));
+  const rows: Keyboard = [
+    [btn("✏️ Texto", cb("f", "a")), btn("🛏 Paciente", cb("k")), ...(item.kind === "encargo" ? [btn("🕐 Plazo", cb("f", "d"))] : [])],
+    kinds.slice(0, 3),
+    kinds.slice(3),
+  ];
+  if (item.kind === "impresion") {
+    rows.push(Object.entries(CERTAINTY_CODE).map(([code, c]) => btn(mark((item.certainty ?? "sospecha") === c, CERTAINTY_LABEL[c].replace(" por el Dr", "")), cb("u", code))));
+  }
+  if (item.kind === "encargo") {
+    rows.push((["pendiente", "en_espera", "hecha"] as TaskStatus[]).map((s) => btn(mark(item.status === s, STATUS_LABEL[s]), cb("s", CODE_OF[s]))));
+  }
+  rows.push([btn("⬅ Listo", cb("b"))]);
+  return rows;
 }
 
 export function headerText(batch: Batch, items: DraftItem[]): string {
@@ -164,9 +201,18 @@ export function formatWhen(at: Date, now: Date, timeZone: string): string {
 const MARK_ICON: Record<DraftItem["mark"], string> = { in: "", out: "🚫", review: "⚠️" };
 
 /** Las alertas traen "Tarea 3 (A): ..." con el número interno de la IA; bajo su tarea sobra. */
-const stripTaskPrefix = (a: string) => a.replace(/^Tarea \d+(?: \([^)]*\))?: /, "");
+const stripTaskPrefix = (a: string) => a.replace(/^(?:Tarea|Pieza) \d+(?: \([^)]*\))?: /, "");
 
-function draftLine(item: DraftItem, i: number, ctx?: TimeCtx): string {
+/** Texto de una propuesta: los encargos como antes; las piezas con su ícono y certeza. */
+export function pieceLabel(item: Pick<DraftItem, "kind" | "certainty" | "subject" | "action">): string {
+  const kind = item.kind;
+  if (kind === "encargo") return item.action;
+  return `${KIND_ICON[kind]} ${pieceText({ kind, certainty: item.certainty, subject: item.subject, text: item.action })}`;
+}
+
+const isPiece = (i: Pick<DraftItem, "kind">) => i.kind !== "encargo";
+
+function draftLine(item: DraftItem, i: number, ctx?: TimeCtx, numberOf?: Map<number, number>): string {
   const due = ctx ? dueLabel(item, ctx.now, ctx.timeZone) : formatDue(item);
   const extra = [
     due && `🕐 ${due}`,
@@ -174,8 +220,16 @@ function draftLine(item: DraftItem, i: number, ctx?: TimeCtx): string {
     item.depends_on_n !== null && "⛓",
   ].filter(Boolean);
   const icon = item.decision === "pending" ? MARK_ICON[item.mark] : "";
-  const tail = item.decision === "pending" && item.mark === "out" ? " (no se agrega)" : "";
-  return ` ${icon ? `${icon} ` : ""}${i}. ${item.action}${extra.length ? ` — ${extra.join(" · ")}` : ""}${tail}`;
+  const tail = item.decision === "pending" && item.mark === "out" ? (isPiece(item) ? " (no se guarda)" : " (no se agrega)") : "";
+  const relText = item.related.length && numberOf ? relatedLabel(item, numberOf) : "";
+  const rel = relText ? ` ${relText}` : "";
+  return ` ${icon ? `${icon} ` : ""}${i}. ${pieceLabel(item)}${rel}${extra.length ? ` — ${extra.join(" · ")}` : ""}${tail}`;
+}
+
+/** «↔ 4»: números visibles de las piezas relacionadas. */
+function relatedLabel(item: DraftItem, numberOf: Map<number, number>): string {
+  const shown = item.related.map((n) => numberOf.get(n)).filter((x): x is number => x !== undefined).sort((a, b) => a - b);
+  return shown.length ? `↔ ${shown.join(", ")}` : "";
 }
 
 /**
@@ -183,8 +237,11 @@ function draftLine(item: DraftItem, i: number, ctx?: TimeCtx): string {
  * «5 → ABC · cama 5» si hay un único paciente posible a la hora de la nota; si no, queda sin vincular.
  */
 function groupHeader(item: DraftItem): string {
-  if (!item.patient) return "Sin paciente";
-  return item.patient_label ? `${item.patient} → ${item.patient_label}` : `${item.patient} → 🔗 sin vincular (después: /vincular)`;
+  if (item.patient_label) return `${item.patient ?? "(elegido)"} → ${item.patient_label}`;
+  if (!item.patient) return isPiece(item) ? "❓ Sin paciente (elegilo antes de guardar)" : "Sin paciente";
+  return isPiece(item)
+    ? `${item.patient} → ❓ sin ingreso (elegilo antes de guardar)`
+    : `${item.patient} → 🔗 sin vincular (después: /vincular)`;
 }
 
 /** Elementos en el orden en que se muestran, con su número visible (1..n). */
@@ -195,10 +252,12 @@ export function numbered(items: DraftItem[]): { item: DraftItem; i: number }[] {
 function groupedLines(list: { item: DraftItem; i: number }[], withDetails: boolean, ctx?: TimeCtx): string[] {
   const lines: string[] = [];
   let group: string | undefined;
+  const numberOf = new Map(list.map(({ item, i }) => [item.n, i]));
   for (const { item, i } of list) {
     const key = `${item.patient}|${item.episode_id}`;
     if (key !== group) lines.push(groupHeader(item)), (group = key);
-    lines.push(draftLine(item, i, ctx));
+    lines.push(draftLine(item, i, ctx, numberOf));
+    if (withDetails && item.decision === "pending" && item.quote) lines.push(`      «${item.quote}»`);
     if (withDetails && item.decision === "pending") {
       if (item.doubt) lines.push(`      ❓ ${item.doubt}`);
       for (const a of item.alerts) lines.push(`      ⚠️ ${stripTaskPrefix(a)}`);
@@ -220,24 +279,39 @@ export function draftView(
   const pending = list.filter(({ item }) => item.decision === "pending");
 
   // Borrador cerrado: el mismo mensaje queda como resumen.
+  const anyPiece = items.some(isPiece);
   if (!pending.length) {
     const added = list.filter(({ item }) => item.decision === "confirmed");
     const skipped = list.length - added.length;
-    const lines = added.length
-      ? [
-          `➕ Agregué ${added.length} tarea(s) a tus pendientes:`,
-          "",
-          ...groupedLines(added.map(({ item }, idx) => ({ item, i: idx + 1 })), false, ctx),
-        ]
-      : ["No se agregó ninguna tarea."];
-    if (skipped) lines.push("", `🚫 ${skipped} no agregada(s).`);
+    const renumber = (xs: typeof list) => xs.map(({ item }, idx) => ({ item, i: idx + 1 }));
+    const lines: string[] = [];
+    if (!anyPiece) {
+      lines.push(
+        ...(added.length
+          ? [`➕ Agregué ${added.length} tarea(s) a tus pendientes:`, "", ...groupedLines(renumber(added), false, ctx)]
+          : ["No se agregó ninguna tarea."]),
+      );
+    } else if (!added.length) {
+      lines.push("No se guardó nada de este borrador.");
+    } else {
+      const pieces = added.filter(({ item }) => isPiece(item));
+      const tasks = added.filter(({ item }) => !isPiece(item));
+      lines.push(`➕ Guardé ${pieces.length} pieza(s) en el registro y ${tasks.length} tarea(s) en tus pendientes:`, "");
+      lines.push(...groupedLines(renumber(added), false, ctx));
+    }
+    if (skipped) lines.push("", anyPiece ? `🚫 ${skipped} no guardada(s).` : `🚫 ${skipped} no agregada(s).`);
     if (footer.inbox) lines.push("", `📥 Tenés ${footer.inbox} nota(s) nueva(s) en /bandeja.`);
     return { text: lines.join("\n"), keyboard: added.length ? [[btn("📋 Ver pendientes", "l:p")]] : [] };
   }
 
+  const nPieces = items.filter(isPiece).length;
   const lines = [
-    `📋 Entendí ${list.length} tarea(s) de tus notas.`,
-    "¿Las agrego a tus pendientes?",
+    anyPiece
+      ? `📋 Entendí ${list.length} pieza(s) de tus notas: ${nPieces} para el registro del paciente y ${list.length - nPieces} encargo(s) para vos.`
+      : `📋 Entendí ${list.length} tarea(s) de tus notas.`,
+    anyPiece
+      ? "Las piezas se guardan tal como se dijeron (una sospecha sigue siendo sospecha). ¿Las guardo?"
+      : "¿Las agrego a tus pendientes?",
     "",
     ...groupedLines(list, true, ctx),
   ];
@@ -252,10 +326,12 @@ export function draftView(
   lines.push(
     "",
     mode === "edit"
-      ? "✏️ Tocá el número de la tarea que querés corregir."
+      ? `✏️ Tocá el número de la ${anyPiece ? "pieza" : "tarea"} que querés corregir.`
       : [
-          "Si alguna sobra o está mal, tocá su número y no se agrega (tocalo otra vez para volver a ponerla).",
-          review ? "Las ⚠️ tienen dudas: revisalas y tocalas para agregarlas." : "",
+          anyPiece
+            ? "Si alguna sobra o está mal, tocá su número y no se guarda (tocalo otra vez para volver a ponerla). Para cambiar texto, tipo o paciente: ✏️ Corregir."
+            : "Si alguna sobra o está mal, tocá su número y no se agrega (tocalo otra vez para volver a ponerla).",
+          review ? `Las ⚠️ tienen dudas: revisalas y tocalas para ${anyPiece ? "guardarlas" : "agregarlas"}.` : "",
         ]
           .filter(Boolean)
           .join("\n"),
@@ -268,11 +344,17 @@ export function draftView(
   );
   const keyboard: Keyboard = [];
   for (let k = 0; k < numberButtons.length; k += 5) keyboard.push(numberButtons.slice(k, k + 5));
-  const saveLabel = toAdd
-    ? `➕ Agregar ${toAdd} a pendientes`
-    : review
-      ? "➕ Agregar 0 (revisá las ⚠️)"
-      : "🗑 No agregar ninguna";
+  const saveLabel = anyPiece
+    ? toAdd
+      ? `➕ Guardar ${toAdd}`
+      : review
+        ? "➕ Guardar 0 (revisá las ⚠️)"
+        : "🗑 No guardar ninguna"
+    : toAdd
+      ? `➕ Agregar ${toAdd} a pendientes`
+      : review
+        ? "➕ Agregar 0 (revisá las ⚠️)"
+        : "🗑 No agregar ninguna";
   keyboard.push(
     mode === "edit"
       ? [btn("⬅ Volver", `d:m:${batch.id}`)]

@@ -64,20 +64,38 @@ CREATE TABLE record_events (
 );
 CREATE INDEX record_events_episode ON record_events (episode_id, at);
 
--- Piezas clínicas de un ingreso: contexto, resultados e indicaciones (los encargos son tareas).
--- Conservan fecha, fuente y la nota con el texto original.
+-- Piezas clínicas de un ingreso (docs/v0.5-expediente.md §5). Los encargos son tareas (tasks).
+-- Cada pieza conserva la frase original (quote), la fecha del dato, la fuente y sus notas (entry_notes).
 CREATE TABLE entries (
-  id          INTEGER PRIMARY KEY AUTOINCREMENT,
-  chat_id     INTEGER NOT NULL,
-  episode_id  INTEGER NOT NULL REFERENCES episodes (id),
-  kind        TEXT    NOT NULL CHECK (kind IN ('contexto', 'resultado', 'indicacion')),
-  source      TEXT    NOT NULL CHECK (source IN ('pase', 'expediente', 'resultado', 'propio')),
-  text        TEXT    NOT NULL,
-  observed_at TEXT    NOT NULL,  -- fecha y hora del dato (por defecto, la de la nota)
-  note_id     INTEGER REFERENCES notes (id),
-  created_at  TEXT    NOT NULL
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  chat_id        INTEGER NOT NULL,
+  episode_id     INTEGER NOT NULL REFERENCES episodes (id),
+  kind           TEXT    NOT NULL CHECK (kind IN ('clinico', 'impresion', 'motivo', 'indicacion', 'resultado')),
+  certainty      TEXT    CHECK (certainty IN ('sospecha', 'probable', 'confirmada', 'descartada')), -- solo impresión
+  source         TEXT    NOT NULL CHECK (source IN ('pase', 'expediente', 'resultado', 'propio')),
+  text           TEXT    NOT NULL, -- redacción breve (editable antes de confirmar)
+  quote          TEXT,             -- frase exacta de la nota
+  subject        TEXT,             -- estudio o indicación al que se refiere ("ecocardiograma")
+  observed_at    TEXT    NOT NULL, -- fecha y hora del dato (la de la nota)
+  source_item_id INTEGER UNIQUE REFERENCES draft_items (id), -- propuesta de /procesar que la originó
+  created_at     TEXT    NOT NULL
 );
 CREATE INDEX entries_episode ON entries (episode_id, observed_at);
+
+CREATE TABLE entry_notes (
+  entry_id INTEGER NOT NULL REFERENCES entries (id),
+  note_id  INTEGER NOT NULL REFERENCES notes (id),
+  PRIMARY KEY (entry_id, note_id)
+);
+
+-- Propuestas de /procesar: además de encargos, piezas de los otros tipos.
+ALTER TABLE draft_items ADD COLUMN kind      TEXT NOT NULL DEFAULT 'encargo'
+  CHECK (kind IN ('clinico', 'impresion', 'motivo', 'indicacion', 'resultado', 'encargo'));
+ALTER TABLE draft_items ADD COLUMN certainty TEXT CHECK (certainty IN ('sospecha', 'probable', 'confirmada', 'descartada'));
+ALTER TABLE draft_items ADD COLUMN quote     TEXT;
+ALTER TABLE draft_items ADD COLUMN subject   TEXT;
+ALTER TABLE draft_items ADD COLUMN source    TEXT NOT NULL DEFAULT 'pase';
+ALTER TABLE draft_items ADD COLUMN related   TEXT NOT NULL DEFAULT '[]'; -- n de piezas relacionadas (JSON)
 
 -- Vínculos al ingreso. NULL = sin vincular (p. ej. tareas guardadas antes de v0.5).
 ALTER TABLE notes       ADD COLUMN episode_id INTEGER REFERENCES episodes (id);

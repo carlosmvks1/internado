@@ -115,7 +115,7 @@ test("E1 · ABC 5 → 8, DEF en 5, egreso y nuevo ingreso de ABC: cada dato en s
   check("ficha de ABC");
 
   // Notas y pendientes de ABC desde la ficha.
-  await note(c, "5", "🗣 Dijo el Dr (pase)", "Glasgow 15/15, llenado capilar < 2 s");
+  await note(c, "5", "🩺 Dato clínico del pase", "Glasgow 15/15, llenado capilar < 2 s");
   await note(c, "5", "📁 Del expediente", "VMI 5 días en críticos");
   await note(c, "ABC", "📋 Pendiente para mí", "llevar IC a cardiología");
   assert.match(lastScreen(c).text, /^✓ Anotado en ABC: 📋 Pendiente para mí/);
@@ -137,7 +137,7 @@ test("E1 · ABC 5 → 8, DEF en 5, egreso y nuevo ingreso de ABC: cada dato en s
   c.clock.now = at("07:30");
   await send(c, "/nuevo DEF 5");
   assert.match(lastScreen(c).text, /^🆕 DEF ingresado en cama 5/);
-  assert.match(lastScreen(c).text, /📚 Registro: 0 contexto · 0 resultado\(s\) · 0 indicación\(es\)\n📋 0 pendiente\(s\) abierto\(s\)/);
+  assert.match(lastScreen(c).text, /📚 Registro: 0 clínico · 0 impresión · 0 motivo · 0 indicación · 0 resultado\n📋 0 pendiente\(s\) abierto\(s\)/);
   assert.match(lastScreen(c).text, /Sexo: — · Edad: —/);
   await note(c, "5", "🧪 Resultado", "Hb 9.1");
   c.clock.now = at("07:40");
@@ -202,13 +202,13 @@ test("E1 · ABC 5 → 8, DEF en 5, egreso y nuevo ingreso de ABC: cada dato en s
   assert.match(ficha, /Sexo: F · Edad: —/, "el sexo es del paciente; la edad, del ingreso");
   assert.match(ficha, /Diagnósticos:\n—/);
   assert.match(ficha, /Antecedentes: Prematuro 34 SDG/);
-  assert.match(ficha, /📚 Registro: 0 contexto · 0 resultado\(s\) · 0 indicación\(es\)\n📋 0 pendiente\(s\) abierto\(s\) · 0 hecho\(s\)/);
+  assert.match(ficha, /📚 Registro: 0 clínico · 0 impresión · 0 motivo · 0 indicación · 0 resultado\n📋 0 pendiente\(s\) abierto\(s\) · 0 hecho\(s\)/);
   check("nuevo ingreso");
 
   // Nada cruzado: cada ingreso conserva lo suyo.
   assert.deepEqual(entriesOf(c, abc1.id).map((e) => [e.kind, e.source, e.text]), [
-    ["contexto", "pase", "Glasgow 15/15, llenado capilar < 2 s"],
-    ["contexto", "expediente", "VMI 5 días en críticos"],
+    ["clinico", "pase", "Glasgow 15/15, llenado capilar < 2 s"],
+    ["clinico", "expediente", "VMI 5 días en críticos"],
   ]);
   assert.deepEqual(entriesOf(c, def.id).map((e) => [e.kind, e.text]), [["resultado", "Hb 9.1"]]);
   assert.deepEqual(entriesOf(c, abc2.id), []);
@@ -239,7 +239,7 @@ test("E1 · ABC 5 → 8, DEF en 5, egreso y nuevo ingreso de ABC: cada dato en s
   const record = lastScreen(c).text;
   for (const line of [
     /🏥 05\/12 07:00 ingreso · cama 5/,
-    /🗣 05\/12 07:00 \(pase\) Glasgow 15\/15/,
+    /🩺 05\/12 07:00 \(pase\) Glasgow 15\/15/,
     /📁 05\/12 07:00 \(expediente\) VMI 5 días/,
     /🛏 05\/12 07:20 cama 5 → 8/,
     /📋 05\/12 07:45 reclamar BH \(pendiente\)/,
@@ -408,8 +408,12 @@ test("V2 · en /procesar, «B» con dos pacientes B queda sin vincular y se resu
   await send(c, "B BH control");
   await send(c, "/procesar");
   await runBatch(c.queue.at(-1)!, c.deps);
-  assert.match(c.tg.sent.at(-1)!.text, /B → 🔗 sin vincular \(después: \/vincular\)\n +1\. BH control/);
-  await tap(c, cbOf(c, /^➕ Agregar/), c.tg.sent.at(-1)!.id);
+  // Ambiguo: no se asigna; queda ⚠️ y se pide elegir (o guardarla sin vincular).
+  const draft = c.tg.sent.at(-1)!;
+  assert.match(draft.text, /B → 🔗 sin vincular \(después: \/vincular\)\n ⚠️ 1\. BH control\n +⚠️ ¿De qué paciente es\? «B» coincide con 2 ingresos/);
+  cbOf(c, /^➕ Agregar 0 \(revisá las ⚠️\)/);
+  await tap(c, cbOf(c, "1 ⚠️"), draft.id); // el usuario decide guardarla sin vincular
+  await tap(c, cbOf(c, /^➕ Agregar 1/), draft.id);
   assert.equal(count(c, "tasks WHERE episode_id IS NULL"), 1);
   // Desde la tarea: ✏️ Editar → 🛏 Paciente.
   const id = (c.raw.prepare(`SELECT id FROM tasks`).get() as { id: number }).id;
@@ -430,7 +434,7 @@ test("L1 · se guarda lo que el usuario escribe (sin bloqueo de números) y no s
   assert.match(lastScreen(c).text, /Antecedentes: Historia 0000 2025 00001 · tel 9988-7766/);
   await tap(c, cbOf(c, "📝 Anotar"));
   const deletedBefore = c.tg.deleted.length;
-  await fill(c, "🗣 Dijo el Dr (pase)", "Dr: exp. 0801-1999-12345");
+  await fill(c, "🩺 Dato clínico del pase", "Dr: exp. 0801-1999-12345");
   const answerId = c.tg.sent.at(-1)!.id; // el pedido
   assert.ok(c.tg.deleted.length === deletedBefore + 1 && c.tg.deleted.at(-1) === answerId, "solo se quita el pedido, no tu mensaje");
   assert.equal(entriesOf(c, episodeOf(c, "ABC").id)[0]!.text, "Dr: exp. 0801-1999-12345");

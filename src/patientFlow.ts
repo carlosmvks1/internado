@@ -67,6 +67,7 @@ export async function showEpisode(chatId: number, messageId: number | undefined 
     index: all.findIndex((x) => x.id === e.id) + 1,
     total: all.length,
     counts: await deps.repo.episodeCounts(e.id),
+    impressions: (await deps.repo.listEntries(e.id)).filter((x) => x.kind === "impresion"),
     banner,
   };
   await show(chatId, messageId, { text: episodeText(screen, tz(deps)), keyboard: episodeKeyboard(screen) }, deps);
@@ -435,7 +436,7 @@ export async function applyPatientInput(msg: Message & { text: string }, prompt:
     if (k.kind === "pendiente") {
       await repo.createEpisodeTask(chatId, e.id, e.alias, text, noteId, deps.now());
     } else {
-      await repo.insertEntry({ chatId, episodeId: e.id, kind: k.kind, source: k.source, text, observedAt: at, noteId }, deps.now());
+      await repo.insertEntry({ chatId, episodeId: e.id, kind: k.kind, certainty: k.certainty ?? null, source: k.source, text, observedAt: at, noteId }, deps.now());
     }
     // Tu mensaje queda en el chat (es el texto original); solo se quita el pedido.
     await tg.react(chatId, msg.message_id, "👍").catch(() => undefined);

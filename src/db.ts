@@ -15,7 +15,8 @@ export interface Database {
 }
 
 import { FIELDS, cleanBed } from "./patients";
-import type { Entry, EntryKind, EntrySource, EpisodeScreen, EpisodeStatus, EpisodeView, Patient, TextField } from "./patients";
+import { ENTRY_KINDS } from "./patients";
+import type { Certainty, Entry, EntryKind, EntrySource, EpisodeScreen, EpisodeStatus, EpisodeView, Patient, TextField } from "./patients";
 
 export type TaskStatus = "pendiente" | "en_espera" | "hecha";
 export type Priority = "P0" | "P1" | "P2" | "P3" | "P4";
@@ -79,8 +80,21 @@ export interface Batch {
   header_message_id: number | null;
 }
 
+/** Tipo de pieza propuesta por /procesar: una pieza del registro o un encargo (tarea). */
+export type PieceKind = EntryKind | "encargo";
+
 export interface NewDraftItem extends TaskFields {
   n: number;
+  kind: PieceKind;
+  /** Solo impresiones: certeza tal como la dijo el Dr. */
+  certainty: Certainty | null;
+  /** Frase exacta de la nota. */
+  quote: string | null;
+  /** Estudio o indicación al que se refiere. */
+  subject: string | null;
+  source: EntrySource;
+  /** n de otras piezas del mismo borrador con las que se relaciona. */
+  related: number[];
   /** Ingreso resuelto sin ambigüedad para «patient» a la hora de la nota; null si no se pudo. */
   episode_id: number | null;
   depends_on_n: number | null;
@@ -334,8 +348,8 @@ export class Repo {
         .prepare(
           `INSERT OR IGNORE INTO draft_items
              (batch_id, n, patient, category, action, status, priority, due_time, due_kind, due_text,
-              depends_on_n, doubt, alerts, mark, due_at, episode_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              depends_on_n, doubt, alerts, mark, due_at, episode_id, kind, certainty, quote, subject, source, related)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           batchId, it.n, it.patient, it.category, it.action, it.status, it.priority,
@@ -343,6 +357,7 @@ export class Repo {
           it.doubt || it.alerts.length ? "review" : "in",
           it.due_at,
           it.episode_id,
+          it.kind, it.certainty, it.quote, it.subject, it.source, JSON.stringify(it.related),
         )
         .run();
       if (!r.meta.changes) continue;
@@ -401,6 +416,7 @@ export class Repo {
       return {
         ...r,
         alerts: JSON.parse(r.alerts) as string[],
+        related: JSON.parse(r.related) as number[],
         noteIds: mine.map((l) => l.note_id),
         notes: mine.map((l) => l.text),
       };
@@ -412,7 +428,10 @@ export class Repo {
   }
 
   /** Edita una tarea propuesta mientras siga sin decidir. */
-  async updateItem(id: number, fields: Partial<TaskFields>): Promise<boolean> {
+  async updateItem(
+    id: number,
+    fields: Partial<TaskFields & Pick<NewDraftItem, "kind" | "certainty" | "doubt">>,
+  ): Promise<boolean> {
     const entries = Object.entries(fields);
     if (!entries.length) return false;
     const r = await this.db
@@ -1040,27 +1059,140 @@ export class Repo {
     return row!.id;
   }
 
+  /**
+   * Pieza anotada a mano desde la ficha. Idempotente por nota: un reintento de Telegram no la duplica.
+   */
   async insertEntry(
-    x: { chatId: number; episodeId: number; kind: EntryKind; source: EntrySource; text: string; observedAt: Date; noteId: number | null },
+    x: {
+      chatId: number;
+      episodeId: number;
+      kind: EntryKind;
+      certainty?: Certainty | null;
+      source: EntrySource;
+      text: string;
+      observedAt: Date;
+      noteId: number | null;
+    },
     at: Date,
   ): Promise<number> {
-    // Idempotente por nota: un reintento de Telegram no duplica la pieza.
     if (x.noteId !== null) {
-      const dup = await this.db.prepare(`SELECT id FROM entries WHERE note_id = ? AND kind = ?`).bind(x.noteId, x.kind).first<{ id: number }>();
+      const dup = await this.db
+        .prepare(`SELECT e.id FROM entries e JOIN entry_notes l ON l.entry_id = e.id WHERE l.note_id = ? AND e.kind = ?`)
+        .bind(x.noteId, x.kind)
+        .first<{ id: number }>();
       if (dup) return dup.id;
     }
     const r = await this.db
       .prepare(
-        `INSERT INTO entries (chat_id, episode_id, kind, source, text, observed_at, note_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO entries (chat_id, episode_id, kind, certainty, source, text, quote, observed_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(x.chatId, x.episodeId, x.kind, x.source, x.text, x.observedAt.toISOString(), x.noteId, at.toISOString())
+      .bind(
+        x.chatId, x.episodeId, x.kind, x.kind === "impresion" ? (x.certainty ?? "sospecha") : null, x.source,
+        x.text, x.text, x.observedAt.toISOString(), at.toISOString(),
+      )
       .run();
-    return r.meta.last_row_id;
+    const id = r.meta.last_row_id;
+    if (x.noteId !== null) {
+      await this.db.prepare(`INSERT OR IGNORE INTO entry_notes (entry_id, note_id) VALUES (?, ?)`).bind(id, x.noteId).run();
+    }
+    return id;
+  }
+
+  /**
+   * Guarda en el registro una pieza confirmada de /procesar. Idempotente por source_item_id.
+   * La fecha del dato es la de la nota más temprana que la originó. null si no tiene ingreso.
+   */
+  async createEntryFromItem(item: DraftItem, at: Date): Promise<number | null> {
+    if (item.kind === "encargo" || item.episode_id === null) return null;
+    const first = await this.db
+      .prepare(
+        `SELECT MIN(n.sent_at) AS t FROM draft_item_notes l JOIN notes n ON n.id = l.note_id WHERE l.item_id = ?`,
+      )
+      .bind(item.id)
+      .first<{ t: string | null }>();
+    await this.db
+      .prepare(
+        `INSERT OR IGNORE INTO entries
+           (chat_id, episode_id, kind, certainty, source, text, quote, subject, observed_at, source_item_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        item.chat_id, item.episode_id, item.kind, item.kind === "impresion" ? (item.certainty ?? "sospecha") : null,
+        item.source, item.action, item.quote, item.subject, first?.t ?? at.toISOString(), item.id, at.toISOString(),
+      )
+      .run();
+    const row = await this.db.prepare(`SELECT id FROM entries WHERE source_item_id = ?`).bind(item.id).first<{ id: number }>();
+    await this.db
+      .prepare(`INSERT OR IGNORE INTO entry_notes (entry_id, note_id) SELECT ?, note_id FROM draft_item_notes WHERE item_id = ?`)
+      .bind(row!.id, item.id)
+      .run();
+    return row!.id;
   }
 
   async listEntries(episodeId: number): Promise<Entry[]> {
-    const r = await this.db.prepare(`SELECT * FROM entries WHERE episode_id = ? ORDER BY observed_at, id`).bind(episodeId).all<Entry>();
-    return r.results;
+    const r = await this.db
+      .prepare(`SELECT * FROM entries WHERE episode_id = ? ORDER BY observed_at, id`)
+      .bind(episodeId)
+      .all<Omit<Entry, "notes">>();
+    if (!r.results.length) return [];
+    const ids = r.results.map((x) => x.id);
+    const links = await this.db
+      .prepare(
+        `SELECT l.entry_id, n.text FROM entry_notes l JOIN notes n ON n.id = l.note_id
+         WHERE l.entry_id IN (${ids.map(() => "?").join(",")}) ORDER BY n.sent_at, n.message_id`,
+      )
+      .bind(...ids)
+      .all<{ entry_id: number; text: string }>();
+    return r.results.map((x) => ({ ...x, notes: links.results.filter((l) => l.entry_id === x.id).map((l) => l.text) }));
+  }
+
+  /** Notas de origen de las tareas de un ingreso y la propuesta de /procesar de cada una. */
+  async taskLinks(episodeId: number): Promise<{ task_id: number; source_item_id: number | null; noteIds: number[] }[]> {
+    const t = await this.db
+      .prepare(`SELECT id, source_item_id FROM tasks WHERE episode_id = ?`)
+      .bind(episodeId)
+      .all<{ id: number; source_item_id: number | null }>();
+    const l = await this.db
+      .prepare(`SELECT l.task_id, l.note_id FROM task_notes l JOIN tasks t ON t.id = l.task_id WHERE t.episode_id = ?`)
+      .bind(episodeId)
+      .all<{ task_id: number; note_id: number }>();
+    return t.results.map((x) => ({
+      task_id: x.id,
+      source_item_id: x.source_item_id,
+      noteIds: l.results.filter((y) => y.task_id === x.id).map((y) => y.note_id),
+    }));
+  }
+
+  /** Notas de origen de las piezas del registro de un ingreso. */
+  async entryNoteIds(episodeId: number): Promise<Map<number, number[]>> {
+    const r = await this.db
+      .prepare(`SELECT l.entry_id, l.note_id FROM entry_notes l JOIN entries e ON e.id = l.entry_id WHERE e.episode_id = ?`)
+      .bind(episodeId)
+      .all<{ entry_id: number; note_id: number }>();
+    const m = new Map<number, number[]>();
+    for (const x of r.results) m.set(x.entry_id, [...(m.get(x.entry_id) ?? []), x.note_id]);
+    return m;
+  }
+
+  /** Piezas y encargos confirmados de un mismo borrador (para relacionarlas al redactar). */
+  async batchLinks(itemIds: number[]): Promise<{ id: number; batch_id: number; n: number; related: number[]; noteIds: number[] }[]> {
+    if (!itemIds.length) return [];
+    const r = await this.db
+      .prepare(`SELECT id, batch_id, n, related FROM draft_items WHERE id IN (${itemIds.map(() => "?").join(",")})`)
+      .bind(...itemIds)
+      .all<{ id: number; batch_id: number; n: number; related: string }>();
+    const links = await this.db
+      .prepare(`SELECT item_id, note_id FROM draft_item_notes WHERE item_id IN (${itemIds.map(() => "?").join(",")})`)
+      .bind(...itemIds)
+      .all<{ item_id: number; note_id: number }>();
+    return r.results.map((x) => ({
+      id: x.id,
+      batch_id: x.batch_id,
+      n: x.n,
+      related: JSON.parse(x.related) as number[],
+      noteIds: links.results.filter((l) => l.item_id === x.id).map((l) => l.note_id),
+    }));
   }
 
   async recordEvents(episodeId: number): Promise<{ at: string; field: string; old_value: string | null; new_value: string | null }[]> {
@@ -1131,6 +1263,13 @@ export class Repo {
     return r?.at ? new Date(r.at) : null;
   }
 
+  async setItemAlerts(itemId: number, alerts: string[]): Promise<void> {
+    await this.db
+      .prepare(`UPDATE draft_items SET alerts = ? WHERE id = ? AND decision = 'pending'`)
+      .bind(JSON.stringify(alerts), itemId)
+      .run();
+  }
+
   async setItemEpisode(itemId: number, episodeId: number | null): Promise<void> {
     await this.db.prepare(`UPDATE draft_items SET episode_id = ? WHERE id = ? AND decision = 'pending'`).bind(episodeId, itemId).run();
   }
@@ -1179,9 +1318,7 @@ export class Repo {
       .all<{ done: number; n: number }>();
     const of = (k: EntryKind) => e.results.find((x) => x.kind === k)?.n ?? 0;
     return {
-      contexto: of("contexto"),
-      resultado: of("resultado"),
-      indicacion: of("indicacion"),
+      ...(Object.fromEntries(ENTRY_KINDS.map((k) => [k, of(k)])) as Record<EntryKind, number>),
       openTasks: t.results.find((x) => !x.done)?.n ?? 0,
       doneTasks: t.results.find((x) => x.done)?.n ?? 0,
     };
@@ -1236,7 +1373,7 @@ export interface PatientPrompt {
 }
 
 type RawBatch = Omit<Batch, "alerts" | "no_action"> & { alerts: string; no_action: string };
-type RawItem = Omit<DraftItem, "alerts" | "noteIds" | "notes"> & { alerts: string };
+type RawItem = Omit<DraftItem, "alerts" | "noteIds" | "notes" | "related"> & { alerts: string; related: string };
 
 function parseBatch(r: RawBatch): Batch {
   return { ...r, alerts: JSON.parse(r.alerts), no_action: JSON.parse(r.no_action) };

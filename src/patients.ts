@@ -47,19 +47,55 @@ export interface EpisodeView extends Episode {
   background: string | null;
 }
 
-export type EntryKind = "contexto" | "resultado" | "indicacion";
+/**
+ * Piezas del registro de un ingreso (docs/v0.5-expediente.md §5):
+ * clinico = dato o cambio clínico; impresion = lo que el Dr piensa (con su certeza);
+ * motivo = por qué se indica un estudio o tratamiento; indicacion = lo que el Dr indica;
+ * resultado = un resultado de laboratorio o estudio.
+ * Los encargos para el interno no son piezas del registro: son tareas.
+ */
+export type EntryKind = "clinico" | "impresion" | "motivo" | "indicacion" | "resultado";
 export type EntrySource = "pase" | "expediente" | "resultado" | "propio";
+/** Certeza de una impresión, tal como la expresó el Dr. Nunca se sube sola. */
+export type Certainty = "sospecha" | "probable" | "confirmada" | "descartada";
+
+export const ENTRY_KINDS: EntryKind[] = ["clinico", "impresion", "motivo", "indicacion", "resultado"];
 
 export interface Entry {
   id: number;
+  chat_id: number;
   episode_id: number;
   kind: EntryKind;
+  certainty: Certainty | null;
   source: EntrySource;
   text: string;
+  /** Frase exacta de la nota de la que salió. */
+  quote: string | null;
+  /** Estudio o indicación al que se refiere («ecocardiograma»). */
+  subject: string | null;
   observed_at: string;
-  note_id: number | null;
+  /** Propuesta de /procesar que la originó (null si se anotó desde la ficha). */
+  source_item_id: number | null;
   created_at: string;
+  /** Texto original de las notas de las que salió. */
+  notes: string[];
 }
+
+export const KIND_LABEL: Record<EntryKind, string> = {
+  clinico: "Dato clínico",
+  impresion: "Impresión del Dr",
+  motivo: "Motivo",
+  indicacion: "Indicación del Dr",
+  resultado: "Resultado",
+};
+export const KIND_ICON: Record<EntryKind, string> = { clinico: "🩺", impresion: "💭", motivo: "🎯", indicacion: "💊", resultado: "🧪" };
+export const CERTAINTY_LABEL: Record<Certainty, string> = {
+  sospecha: "Sospecha",
+  probable: "Probable",
+  confirmada: "Confirmada por el Dr",
+  descartada: "Descartada",
+};
+export const SOURCE_LABEL: Record<EntrySource, string> = { pase: "pase", expediente: "expediente", resultado: "resultado", propio: "propio" };
 
 /** Campos de texto que se editan respondiendo a un mensaje. scope: dónde viven. */
 export type PatientField = "alias" | "background";
@@ -99,9 +135,10 @@ export const FIELD_BY_CODE: Record<string, TextField> = Object.fromEntries(
 );
 
 /** Lo que se anota desde la ficha: código → tipo y fuente (o un pendiente). */
-export const NOTE_KINDS: Record<string, { label: string; kind: EntryKind | "pendiente"; source: EntrySource }> = {
-  c: { label: "🗣 Dijo el Dr (pase)", kind: "contexto", source: "pase" },
-  e: { label: "📁 Del expediente", kind: "contexto", source: "expediente" },
+export const NOTE_KINDS: Record<string, { label: string; kind: EntryKind | "pendiente"; source: EntrySource; certainty?: Certainty }> = {
+  c: { label: "🩺 Dato clínico del pase", kind: "clinico", source: "pase" },
+  e: { label: "📁 Del expediente", kind: "clinico", source: "expediente" },
+  p: { label: "💭 Lo que sospecha el Dr", kind: "impresion", source: "pase", certainty: "sospecha" },
   r: { label: "🧪 Resultado", kind: "resultado", source: "resultado" },
   i: { label: "💊 Indicación del Dr", kind: "indicacion", source: "pase" },
   t: { label: "📋 Pendiente para mí", kind: "pendiente", source: "pase" },
@@ -226,7 +263,9 @@ export interface EpisodeScreen {
   /** Número de este ingreso y total de ingresos del paciente. */
   index: number;
   total: number;
-  counts: { contexto: number; resultado: number; indicacion: number; openTasks: number; doneTasks: number };
+  counts: Record<EntryKind, number> & { openTasks: number; doneTasks: number };
+  /** Impresiones del Dr registradas en este ingreso (las más recientes al final). */
+  impressions?: Pick<Entry, "text" | "certainty" | "observed_at">[];
   banner?: string;
 }
 
@@ -252,10 +291,22 @@ export function episodeText(d: EpisodeScreen, timeZone: string): string {
     "",
     `Antecedentes: ${v(e.background)}`,
     "",
-    `📚 Registro: ${c.contexto} contexto · ${c.resultado} resultado(s) · ${c.indicacion} indicación(es)`,
+    ...impressionLines(d.impressions ?? [], timeZone),
+    `📚 Registro: ${c.clinico} clínico · ${c.impresion} impresión · ${c.motivo} motivo · ${c.indicacion} indicación · ${c.resultado} resultado`,
     `📋 ${c.openTasks} pendiente(s) abierto(s) · ${c.doneTasks} hecho(s)`,
   ];
   return lines.filter((l): l is string => l !== null).join("\n");
+}
+
+/** Lo que piensa el Dr, con la certeza con que lo dijo (no son diagnósticos de la ficha). */
+function impressionLines(list: Pick<Entry, "text" | "certainty" | "observed_at">[], timeZone: string): string[] {
+  if (!list.length) return [];
+  const shown = list.slice(-5);
+  return [
+    "💭 Impresiones del Dr (no son diagnósticos confirmados salvo que diga «Confirmada»):",
+    ...shown.map((x) => ` • ${CERTAINTY_LABEL[x.certainty ?? "sospecha"]}: ${x.text} (${shortDate(x.observed_at, timeZone)})`),
+    "",
+  ];
 }
 
 export function episodeKeyboard(d: EpisodeScreen): Keyboard {
@@ -343,12 +394,17 @@ export interface RecordLine {
   text: string;
 }
 
-const KIND_ICON: Record<EntryKind, string> = { contexto: "🗣", resultado: "🧪", indicacion: "💊" };
-const SOURCE_LABEL: Record<EntrySource, string> = { pase: "pase", expediente: "expediente", resultado: "resultado", propio: "propio" };
+/** «Sospecha (Dr): insuficiencia mitral», «Motivo (ecocardiograma): aclarar el cuadro». */
+export function pieceText(x: Pick<Entry, "kind" | "certainty" | "subject" | "text">): string {
+  if (x.kind === "impresion") return `${CERTAINTY_LABEL[x.certainty ?? "sospecha"]} (Dr): ${x.text}`;
+  if (x.kind === "motivo") return `Motivo${x.subject ? ` (${x.subject})` : ""}: ${x.text}`;
+  return x.text;
+}
 
 export function entryLine(x: Entry, timeZone: string): RecordLine {
-  const icon = x.kind === "contexto" && x.source === "expediente" ? "📁" : KIND_ICON[x.kind];
-  return { at: x.observed_at, text: `${icon} ${dateTime(x.observed_at, timeZone)} (${SOURCE_LABEL[x.source]}) ${x.text}` };
+  const icon = x.kind === "clinico" && x.source === "expediente" ? "📁" : KIND_ICON[x.kind];
+  const quote = x.quote && x.quote !== x.text ? `\n   «${x.quote}»` : "";
+  return { at: x.observed_at, text: `${icon} ${dateTime(x.observed_at, timeZone)} (${SOURCE_LABEL[x.source]}) ${pieceText(x)}${quote}` };
 }
 
 /** Registro del ingreso: piezas, pendientes y movimientos, en orden cronológico. */
