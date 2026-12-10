@@ -21,6 +21,7 @@ const CATEGORY_LABEL: Record<string, string> = {
   documentacion: "Documentación",
   egreso: "Egreso",
   academico: "Académico",
+  encargo: "Encargo",
   logistica: "Logística",
 };
 
@@ -132,9 +133,10 @@ export function headerKeyboard(batch: Batch, items: DraftItem[]): Keyboard | und
 }
 
 /** Orden de presentación: por paciente (sin paciente al final) y luego como los propuso la IA. */
-export function sortItems<T extends { patient: string | null; n: number }>(items: T[]): T[] {
+export function sortItems<T extends { patient: string | null; n: number; episode_id?: number | null }>(items: T[]): T[] {
   return [...items].sort((a, b) => {
-    if (a.patient === b.patient) return a.n - b.n;
+    // Mismo texto («5») pero distinto paciente vinculado: grupos separados.
+    if (a.patient === b.patient) return (a.episode_id ?? Infinity) - (b.episode_id ?? Infinity) || a.n - b.n;
     if (a.patient === null) return 1;
     if (b.patient === null) return -1;
     return a.patient.localeCompare(b.patient, "es", { numeric: true }) || a.n - b.n;
@@ -176,6 +178,15 @@ function draftLine(item: DraftItem, i: number, ctx?: TimeCtx): string {
   return ` ${icon ? `${icon} ` : ""}${i}. ${item.action}${extra.length ? ` — ${extra.join(" · ")}` : ""}${tail}`;
 }
 
+/**
+ * Encabezado de un paciente en el borrador: lo escrito y a quién se vinculará.
+ * «5 → ABC · cama 5» si hay un único paciente posible a la hora de la nota; si no, queda sin vincular.
+ */
+function groupHeader(item: DraftItem): string {
+  if (!item.patient) return "Sin paciente";
+  return item.patient_label ? `${item.patient} → ${item.patient_label}` : `${item.patient} → 🔗 sin vincular (después: /vincular)`;
+}
+
 /** Elementos en el orden en que se muestran, con su número visible (1..n). */
 export function numbered(items: DraftItem[]): { item: DraftItem; i: number }[] {
   return sortItems(items).map((item, idx) => ({ item, i: idx + 1 }));
@@ -183,9 +194,10 @@ export function numbered(items: DraftItem[]): { item: DraftItem; i: number }[] {
 
 function groupedLines(list: { item: DraftItem; i: number }[], withDetails: boolean, ctx?: TimeCtx): string[] {
   const lines: string[] = [];
-  let group: string | null | undefined;
+  let group: string | undefined;
   for (const { item, i } of list) {
-    if (item.patient !== group) lines.push(item.patient ?? "Sin paciente"), (group = item.patient);
+    const key = `${item.patient}|${item.episode_id}`;
+    if (key !== group) lines.push(groupHeader(item)), (group = key);
     lines.push(draftLine(item, i, ctx));
     if (withDetails && item.decision === "pending") {
       if (item.doubt) lines.push(`      ❓ ${item.doubt}`);

@@ -129,8 +129,23 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
         due_at,
         alerts,
         noteIds: t.source_notes.map(noteId).filter((id): id is number => id !== undefined),
+        episode_id: null as number | null,
       };
     });
+
+    // ¿A qué ingreso se refiere «5» o «ABC»? Se resuelve con quién ocupaba esa cama (o tenía
+    // esas siglas) a la hora de la nota. Solo se vincula si hay exactamente un candidato; si no,
+    // queda sin vincular y el usuario lo resuelve con /vincular.
+    for (const it of items) {
+      if (!it.patient) continue;
+      const times = it.noteIds
+        .map((id) => notes.find((n) => n.id === id)?.sent_at)
+        .filter((x): x is string => !!x)
+        .sort();
+      const at = new Date(times[0] ?? deps.now().toISOString());
+      const ids = await repo.resolveLabel(batch.chat_id, it.patient, at);
+      if (ids.length === 1) it.episode_id = ids[0]!;
+    }
 
     const uncovered = result.uncoveredNotes.map((n) => notes[n - 1]!).filter(Boolean);
     const general = result.issues

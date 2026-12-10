@@ -18,8 +18,10 @@ Durante el pase escribí tus pendientes como mensajes normales. Cada nota guarda
 /bandeja — ver las notas guardadas sin procesar
 /procesar — convertir las notas en un borrador de tareas (IA)
 /pendientes — tablero con todas tus tareas
-/pacientes — fichas de tus pacientes
-/paciente 5 — abrir o crear la ficha de la cama 5
+/nuevo ABC 5 — ingresar un paciente (siglas y cama)
+/paciente 5 — abrir a quien ocupa la cama 5 (o /paciente ABC)
+/pacientes — pacientes ingresados
+/vincular — asignar a un paciente las tareas anotadas solo con cama o letra
 /espera — tareas en espera
 /cerrar — cerrar la jornada (las notas no se borran)
 /ayuda — esta ayuda
@@ -31,8 +33,8 @@ Cómo funciona:
 
 Avisos: si escribís una hora ("Rx antes 11"), te aviso 15 min antes y otra vez si vence (🔴). Desde el aviso podés marcarla ✓ Hecha, posponer el aviso (el plazo no cambia) o cambiar el plazo. Sin hora escrita no hay aviso.
 Tareas en espera: al pasarla a ⏸ En espera elegí 🔔 1 h / 2 h / 4 h / próximas 7:00 y te pregunto si ya salió. Si Telegram falla, reintento varias horas; si un aviso no llega, te lo cuento cuando vuelva la conexión.
-Fichas: /paciente 5 crea la ficha de la cama 5 (o usá una letra). Ahí guardás sexo, edad, peso, servicio, sala, diagnósticos y antecedentes. Nunca el nombre ni el número de historia: esos van a mano en la hoja; si escribís un número de historia o identidad, no lo guardo.
-Próximamente: contexto clínico del pase y del expediente, borradores de evolución y de interconsulta.`;
+Pacientes: cada paciente tiene su ficha y sus ingresos. La cama es un dato que cambia: 🛏 Cambiar cama mueve al paciente con todo su registro. 🏁 Egresar cierra el ingreso y libera la cama, sin borrar nada; ↩ Corregir egreso lo reabre si fue un error; 🏥 Nuevo ingreso abre otro ingreso aparte. 📝 Anotar guarda contexto, resultados, indicaciones o pendientes con fecha y fuente.
+Próximamente: /procesar separará cada nota en ficha, contexto, resultados, indicaciones y encargos; borradores de evolución y de interconsulta.`;
 
 export const SAVED_EMOJI = "👍";
 
@@ -61,7 +63,9 @@ export const BOT_COMMANDS = [
   { command: "procesar", description: "Convertir notas en tareas (IA)" },
   { command: "pendientes", description: "Lista de trabajo" },
   { command: "espera", description: "Tareas en espera" },
-  { command: "pacientes", description: "Fichas de pacientes" },
+  { command: "pacientes", description: "Pacientes ingresados" },
+  { command: "nuevo", description: "Ingresar paciente: /nuevo ABC 5" },
+  { command: "vincular", description: "Asignar tareas sin paciente" },
   { command: "cerrar", description: "Cerrar jornada (no borra notas)" },
   { command: "ayuda", description: "Cómo usar Ronda MD" },
 ];

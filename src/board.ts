@@ -39,8 +39,14 @@ const btn = (text: string, data: string): InlineButton => ({ text, callback_data
 export const taskCb = (op: string, id: number, ref: BoardRef, arg = "") => `t:${op}:${id}:${arg}:${refCode(ref)}`;
 const boardCb = (view: BoardView, page: number) => `v:${view}:${page}`;
 
-function title(t: Pick<Task, "patient" | "action">): string {
-  return t.patient ? `${t.patient} · ${t.action}` : t.action;
+/** Quién: la etiqueta actual del paciente vinculado ("ABC · cama 8") o lo escrito («5»). */
+function who(t: Pick<Task, "patient"> & { patient_label?: string | null }): string | null {
+  return t.patient_label ?? t.patient;
+}
+
+function title(t: Pick<Task, "patient" | "action"> & { patient_label?: string | null }): string {
+  const w = who(t);
+  return w ? `${w} · ${t.action}` : t.action;
 }
 
 /** Nombre corto para el botón: las primeras letras de la acción. */
@@ -211,7 +217,7 @@ export function fichaText(d: FichaData, ctx: TimeCtx): string {
   const dueText = !due ? "" : isOverdue(t, ctx.now) ? `🔴 Vencida · era ${due}` : `Plazo: ${due}${t.due_at && t.status !== "hecha" && untilLabel(t.due_at, ctx.now) ? ` (${untilLabel(t.due_at, ctx.now)})` : ""}`;
   const lines = [
     d.banner ? `${d.banner}\n` : "",
-    t.patient ? `🛏 ${t.patient}` : "",
+    who(t) ? `🛏 ${who(t)}` : "",
     t.action,
     "",
     `Estado: ${status}`,
@@ -222,6 +228,7 @@ export function fichaText(d: FichaData, ctx: TimeCtx): string {
         : "🔔 Sin seguimiento"
       : "",
     d.dependsOn ? `⛓ Después de: ${title(d.dependsOn)}${d.dependsOn.status === "hecha" ? " (hecha)" : ""}` : "",
+    t.patient && !t.patient_label ? "🔗 Sin vincular a un paciente (✏️ Editar → 🛏 Paciente o /vincular)" : "",
   ];
   return lines.filter((l, i) => l !== "" || i === 3).join("\n");
 }
@@ -290,7 +297,7 @@ export function taskEditView(t: Task, ref: BoardRef): { text: string; keyboard: 
   return {
     text: [`✏️ Editar · ${title(t)}`, "", "Tocá lo que querés cambiar."].join("\n"),
     keyboard: [
-      [btn("✏️ Acción", taskCb("f", t.id, ref, "a")), btn("🛏 Cama", taskCb("f", t.id, ref, "p"))],
+      [btn("✏️ Acción", taskCb("f", t.id, ref, "a")), btn("🛏 Paciente", `k:t:${t.id}:${refCode(ref)}`)],
       [btn("⬅ Listo", taskCb("b", t.id, ref))],
     ],
   };

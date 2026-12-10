@@ -333,13 +333,13 @@ test("U10c · deshacer «Hecha» de una tarea en espera la devuelve a espera y v
   assert.deepEqual(lastScreen(c).keyboard!.slice(0, 2).flat().map((x) => x.text), ["🔔 1 h", "🔔 2 h", "🔔 4 h", "🔔 Próximas 7:00"]);
 });
 
-test("U12 · Editar: solo acción y cama; un botón de prioridad viejo no cambia nada", async () => {
+test("U12 · Editar: solo acción y paciente; un botón de prioridad viejo no cambia nada", async () => {
   const c = makeDeps(new FakeAi({}), T0);
   const [a] = seed(c, [{ action: "BH", priority: "P2", due_time: "11:00", due_at: "2026-12-05T17:00:00.000Z" }]);
   await tap(c, `t:e:${a}::t1`);
   const edit = lastScreen(c);
   assert.match(edit.text, /^✏️ Editar · Cama 1 · BH\n\nTocá lo que querés cambiar\.$/);
-  assert.deepEqual(edit.keyboard!.map((r) => r.map((b) => b.text)), [["✏️ Acción", "🛏 Cama"], ["⬅ Listo"]]);
+  assert.deepEqual(edit.keyboard!.map((r) => r.map((b) => b.text)), [["✏️ Acción", "🛏 Paciente"], ["⬅ Listo"]]);
   await tap(c, `t:p:${a}:P1:t1`);
   assert.equal((await c.deps.repo.getTask(a!))!.priority, "P2");
   assert.match(c.tg.answers.at(-1)!, /prioridades se quitaron/);

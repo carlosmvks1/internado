@@ -14,7 +14,8 @@ export interface Database {
   prepare(sql: string): Statement;
 }
 
-import type { Patient, PatientField, Sex } from "./patients";
+import { FIELDS, cleanBed } from "./patients";
+import type { Entry, EntryKind, EntrySource, EpisodeScreen, EpisodeStatus, EpisodeView, Patient, TextField } from "./patients";
 
 export type TaskStatus = "pendiente" | "en_espera" | "hecha";
 export type Priority = "P0" | "P1" | "P2" | "P3" | "P4";
@@ -80,6 +81,8 @@ export interface Batch {
 
 export interface NewDraftItem extends TaskFields {
   n: number;
+  /** Ingreso resuelto sin ambigüedad para «patient» a la hora de la nota; null si no se pudo. */
+  episode_id: number | null;
   depends_on_n: number | null;
   doubt: string | null;
   alerts: string[];
@@ -92,6 +95,7 @@ export type Mark = "in" | "out" | "review";
 
 export interface DraftItem extends NewDraftItem {
   id: number;
+  patient_label: string | null;
   batch_id: number;
   chat_id: number;
   decision: Decision;
@@ -103,6 +107,10 @@ export interface DraftItem extends NewDraftItem {
 
 export interface Task extends TaskFields {
   id: number;
+  /** Ingreso al que pertenece. null = anotada solo con cama o letra, sin vincular. */
+  episode_id: number | null;
+  /** Etiqueta actual del paciente vinculado ("ABC · cama 8"); null si no está vinculada. */
+  patient_label: string | null;
   chat_id: number;
   depends_on: number | null;
   created_at: string;
@@ -326,14 +334,15 @@ export class Repo {
         .prepare(
           `INSERT OR IGNORE INTO draft_items
              (batch_id, n, patient, category, action, status, priority, due_time, due_kind, due_text,
-              depends_on_n, doubt, alerts, mark, due_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              depends_on_n, doubt, alerts, mark, due_at, episode_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           batchId, it.n, it.patient, it.category, it.action, it.status, it.priority,
           it.due_time, it.due_kind, it.due_text, it.depends_on_n, it.doubt, JSON.stringify(it.alerts),
           it.doubt || it.alerts.length ? "review" : "in",
           it.due_at,
+          it.episode_id,
         )
         .run();
       if (!r.meta.changes) continue;
@@ -348,7 +357,12 @@ export class Repo {
 
   async getItem(id: number): Promise<DraftItem | null> {
     const row = await this.db
-      .prepare(`SELECT i.*, b.chat_id FROM draft_items i JOIN batches b ON b.id = i.batch_id WHERE i.id = ?`)
+      .prepare(`SELECT i.*, b.chat_id, CASE WHEN e.id IS NULL THEN NULL
+             WHEN e.status = 'egresado' THEN p.alias || ' · egresado'
+             WHEN e.bed IS NULL THEN p.alias || ' · sin cama'
+             ELSE p.alias || ' · cama ' || e.bed END AS patient_label
+           FROM draft_items i JOIN batches b ON b.id = i.batch_id
+           LEFT JOIN episodes e ON e.id = i.episode_id LEFT JOIN patients p ON p.id = e.patient_id WHERE i.id = ?`)
       .bind(id)
       .first<RawItem>();
     if (!row) return null;
@@ -359,7 +373,12 @@ export class Repo {
   async listItems(batchId: number): Promise<DraftItem[]> {
     const r = await this.db
       .prepare(
-        `SELECT i.*, b.chat_id FROM draft_items i JOIN batches b ON b.id = i.batch_id
+        `SELECT i.*, b.chat_id, CASE WHEN e.id IS NULL THEN NULL
+             WHEN e.status = 'egresado' THEN p.alias || ' · egresado'
+             WHEN e.bed IS NULL THEN p.alias || ' · sin cama'
+             ELSE p.alias || ' · cama ' || e.bed END AS patient_label
+           FROM draft_items i JOIN batches b ON b.id = i.batch_id
+           LEFT JOIN episodes e ON e.id = i.episode_id LEFT JOIN patients p ON p.id = e.patient_id
          WHERE i.batch_id = ? ORDER BY i.n`,
       )
       .bind(batchId)
@@ -441,13 +460,14 @@ export class Repo {
       .prepare(
         `INSERT OR IGNORE INTO tasks
            (chat_id, source_item_id, patient, category, action, status, priority,
-            due_time, due_kind, due_text, due_at, created_at, updated_at, completed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            due_time, due_kind, due_text, due_at, created_at, updated_at, completed_at, episode_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         item.chat_id, item.id, item.patient, item.category, item.action, item.status, item.priority,
         item.due_time, item.due_kind, item.due_text, item.due_at ?? null, now, now,
         item.status === "hecha" ? now : null,
+        item.episode_id ?? null,
       )
       .run();
     const task = await this.db
@@ -483,7 +503,7 @@ export class Repo {
   }
 
   async getTask(id: number): Promise<Task | null> {
-    const row = await this.db.prepare(`SELECT * FROM tasks WHERE id = ?`).bind(id).first<Task>();
+    const row = await this.db.prepare(`${TASK_SELECT} WHERE t.id = ?`).bind(id).first<Task>();
     if (!row) return null;
     const [task] = await this.attachTaskNotes([row]);
     return task!;
@@ -492,11 +512,11 @@ export class Repo {
   async listTasks(chatId: number, statuses: TaskStatus[], limit = 100): Promise<Task[]> {
     const order =
       statuses.length === 1 && statuses[0] === "hecha"
-        ? "completed_at DESC"
-        : "due_at IS NULL, due_at, due_time IS NULL, due_time, created_at, id";
+        ? "t.completed_at DESC"
+        : "t.due_at IS NULL, t.due_at, t.due_time IS NULL, t.due_time, t.created_at, t.id";
     const r = await this.db
       .prepare(
-        `SELECT * FROM tasks WHERE chat_id = ? AND status IN (${statuses.map(() => "?").join(",")})
+        `${TASK_SELECT} WHERE t.chat_id = ? AND t.status IN (${statuses.map(() => "?").join(",")})
          ORDER BY ${order} LIMIT ?`,
       )
       .bind(chatId, ...statuses, limit)
@@ -750,122 +770,469 @@ export class Repo {
       .run();
   }
 
-  // ───────────── Pacientes (v0.5) ─────────────
+  // ───────────── Pacientes, ingresos y camas (v0.5) ─────────────
+  // El paciente es la identidad (id estable); el ingreso agrupa lo clínico; la cama es un dato del
+  // ingreso con historial (bed_assignments). Nada de esta sección borra filas.
 
-  async findActivePatient(chatId: number, alias: string): Promise<Patient | null> {
-    return this.db
-      .prepare(`SELECT * FROM patients WHERE chat_id = ? AND alias = ? COLLATE NOCASE AND status = 'activo'`)
-      .bind(chatId, alias)
-      .first<Patient>();
-  }
-
-  /** Crea la ficha. Si ya existe un activo con ese alias (doble toque, reintento), devuelve ese. */
-  async createPatient(chatId: number, alias: string, at: Date): Promise<{ patient: Patient; created: boolean }> {
-    const r = await this.db
-      .prepare(
-        `INSERT OR IGNORE INTO patients (chat_id, alias, bed, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
-      )
-      .bind(chatId, alias, /^\d{1,3}[a-z]?$/i.test(alias) ? alias : null, at.toISOString(), at.toISOString())
+  private async event(patientId: number, episodeId: number | null, field: string, oldV: unknown, newV: unknown, at: Date) {
+    await this.db
+      .prepare(`INSERT INTO record_events (patient_id, episode_id, at, field, old_value, new_value) VALUES (?, ?, ?, ?, ?, ?)`)
+      .bind(patientId, episodeId, at.toISOString(), field, oldV ?? null, newV ?? null)
       .run();
-    const patient = (await this.findActivePatient(chatId, alias))!;
-    return { patient, created: r.meta.changes > 0 };
   }
 
-  async getPatient(id: number): Promise<Patient | null> {
-    return this.db.prepare(`SELECT * FROM patients WHERE id = ?`).bind(id).first<Patient>();
+  async getEpisode(id: number): Promise<EpisodeView | null> {
+    return this.db.prepare(`${EP_SELECT} WHERE e.id = ?`).bind(id).first<EpisodeView>();
   }
 
-  async listPatients(chatId: number, status: Patient["status"]): Promise<Patient[]> {
-    const order = status === "activo" ? "alias COLLATE NOCASE, id" : "discharged_at DESC, id DESC";
+  async listEpisodes(chatId: number, status: EpisodeStatus, limit = 60): Promise<EpisodeView[]> {
+    const order = status === "activo" ? "e.id" : "e.discharged_at DESC, e.id DESC";
     const r = await this.db
-      .prepare(`SELECT * FROM patients WHERE chat_id = ? AND status = ? ORDER BY ${order} LIMIT 60`)
-      .bind(chatId, status)
-      .all<Patient>();
-    // Orden natural del alias: "2" antes que "10".
-    return status === "activo"
-      ? r.results.sort((a, b) => a.alias.localeCompare(b.alias, "es", { numeric: true, sensitivity: "base" }))
-      : r.results;
+      .prepare(`${EP_SELECT} WHERE e.chat_id = ? AND e.status = ? ORDER BY ${order} LIMIT ?`)
+      .bind(chatId, status, limit)
+      .all<EpisodeView>();
+    if (status !== "activo") return r.results;
+    // Por cama en orden natural ("2" antes que "10"); sin cama al final.
+    return r.results.sort((a, b) =>
+      a.bed === null ? 1 : b.bed === null ? -1 : a.bed.localeCompare(b.bed, "es", { numeric: true, sensitivity: "base" }),
+    );
   }
 
-  async countPatients(chatId: number, status: Patient["status"]): Promise<number> {
+  async countEpisodes(chatId: number, status: EpisodeStatus): Promise<number> {
     const r = await this.db
-      .prepare(`SELECT COUNT(*) AS n FROM patients WHERE chat_id = ? AND status = ?`)
+      .prepare(`SELECT COUNT(*) AS n FROM episodes WHERE chat_id = ? AND status = ?`)
       .bind(chatId, status)
       .first<{ n: number }>();
     return r?.n ?? 0;
   }
 
-  /** Cambia un campo y lo registra en el historial. Devuelve false si no cambió nada. */
-  async setPatientField(id: number, field: PatientField | "sex", value: string | Sex | null, at: Date): Promise<boolean> {
-    const current = await this.getPatient(id);
-    if (!current || current.status !== "activo" || current[field] === value) return false;
-    await this.db
-      .prepare(`UPDATE patients SET ${field} = ?, updated_at = ? WHERE id = ? AND status = 'activo'`)
-      .bind(value, at.toISOString(), id)
-      .run();
-    await this.db
-      .prepare(`INSERT INTO patient_events (patient_id, at, field, old_value, new_value) VALUES (?, ?, ?, ?, ?)`)
-      .bind(id, at.toISOString(), field, current[field], value)
-      .run();
-    return true;
+  async episodesOfPatient(patientId: number): Promise<EpisodeView[]> {
+    const r = await this.db.prepare(`${EP_SELECT} WHERE e.patient_id = ? ORDER BY e.opened_at, e.id`).bind(patientId).all<EpisodeView>();
+    return r.results;
   }
 
-  async setPatientStatus(id: number, status: Patient["status"], at: Date): Promise<boolean> {
-    const from = status === "activo" ? "egresado" : "activo";
+  /** Quién ocupa ahora una cama. */
+  async occupant(chatId: number, bed: string): Promise<EpisodeView | null> {
+    return this.db
+      .prepare(`${EP_SELECT} WHERE e.chat_id = ? AND e.status = 'activo' AND e.bed = ? COLLATE NOCASE`)
+      .bind(chatId, bed)
+      .first<EpisodeView>();
+  }
+
+  /**
+   * /paciente <texto>: ingresos activos cuya cama actual o siglas coinciden y, para las siglas,
+   * también el último ingreso de pacientes sin ingreso activo (para poder reingresarlos).
+   */
+  async searchEpisodes(chatId: number, q: string): Promise<EpisodeView[]> {
+    const bed = cleanBed(q);
+    const active = await this.db
+      .prepare(
+        `${EP_SELECT} WHERE e.chat_id = ? AND e.status = 'activo' AND (e.bed = ? COLLATE NOCASE OR p.alias = ? COLLATE NOCASE)
+         ORDER BY e.id`,
+      )
+      .bind(chatId, bed, q.trim())
+      .all<EpisodeView>();
+    const past = await this.latestDischargedByAlias(chatId, q.trim());
+    return [...active.results, ...past];
+  }
+
+  /** Último ingreso de cada paciente con esas siglas que hoy no está ingresado. */
+  async latestDischargedByAlias(chatId: number, alias: string): Promise<EpisodeView[]> {
     const r = await this.db
       .prepare(
-        `UPDATE patients SET status = ?, discharged_at = ?, updated_at = ? WHERE id = ? AND status = ?`,
+        `${EP_SELECT} WHERE e.chat_id = ? AND p.alias = ? COLLATE NOCASE AND e.id = (
+           SELECT MAX(id) FROM episodes x WHERE x.patient_id = p.id)
+         AND e.status = 'egresado' ORDER BY e.discharged_at DESC LIMIT 6`,
       )
-      .bind(status, status === "egresado" ? at.toISOString() : null, at.toISOString(), id, from)
+      .bind(chatId, alias)
+      .all<EpisodeView>();
+    return r.results;
+  }
+
+  /** Ingresos activos con esas siglas. */
+  async activeByAlias(chatId: number, alias: string): Promise<EpisodeView[]> {
+    const r = await this.db
+      .prepare(`${EP_SELECT} WHERE e.chat_id = ? AND e.status = 'activo' AND p.alias = ? COLLATE NOCASE ORDER BY e.id`)
+      .bind(chatId, alias)
+      .all<EpisodeView>();
+    return r.results;
+  }
+
+  private async assignBed(chatId: number, episodeId: number, bed: string, at: Date): Promise<void> {
+    await this.db
+      .prepare(`INSERT INTO bed_assignments (chat_id, episode_id, bed, from_at) VALUES (?, ?, ?, ?)`)
+      .bind(chatId, episodeId, bed, at.toISOString())
+      .run();
+  }
+
+  private async releaseBed(episodeId: number, at: Date): Promise<void> {
+    await this.db
+      .prepare(`UPDATE bed_assignments SET to_at = ? WHERE episode_id = ? AND to_at IS NULL`)
+      .bind(at.toISOString(), episodeId)
+      .run();
+  }
+
+  /** Paciente nuevo (identidad nueva) con su primer ingreso. */
+  async createPatient(chatId: number, alias: string, bed: string | null, at: Date): Promise<BedResult> {
+    if (bed) {
+      const occ = await this.occupant(chatId, bed);
+      if (occ) return { ok: false, reason: "bed_taken", occupant: occ };
+    }
+    const now = at.toISOString();
+    const p = await this.db
+      .prepare(`INSERT INTO patients (chat_id, alias, created_at, updated_at) VALUES (?, ?, ?, ?)`)
+      .bind(chatId, alias, now, now)
+      .run();
+    const patientId = p.meta.last_row_id;
+    await this.event(patientId, null, "alta_en_ronda", null, alias, at);
+    return this.openEpisode(chatId, patientId, bed, at);
+  }
+
+  /** Nuevo ingreso de un paciente que ya existe (reingreso). */
+  async admit(patientId: number, bed: string | null, at: Date): Promise<BedResult> {
+    const patient = await this.db.prepare(`SELECT * FROM patients WHERE id = ?`).bind(patientId).first<Patient>();
+    if (!patient) return { ok: false, reason: "not_found" };
+    const active = await this.db
+      .prepare(`${EP_SELECT} WHERE e.patient_id = ? AND e.status = 'activo'`)
+      .bind(patientId)
+      .first<EpisodeView>();
+    if (active) return { ok: false, reason: "has_active", occupant: active };
+    if (bed) {
+      const occ = await this.occupant(patient.chat_id, bed);
+      if (occ) return { ok: false, reason: "bed_taken", occupant: occ };
+    }
+    return this.openEpisode(patient.chat_id, patientId, bed, at);
+  }
+
+  private async openEpisode(chatId: number, patientId: number, bed: string | null, at: Date): Promise<BedResult> {
+    const now = at.toISOString();
+    let id: number;
+    try {
+      const r = await this.db
+        .prepare(`INSERT INTO episodes (chat_id, patient_id, bed, opened_at, updated_at) VALUES (?, ?, ?, ?, ?)`)
+        .bind(chatId, patientId, bed, now, now)
+        .run();
+      id = r.meta.last_row_id;
+    } catch (err) {
+      // Carrera con otro toque: el índice único protege la cama y el ingreso activo.
+      if (!/UNIQUE/i.test(String(err))) throw err;
+      const occ = bed ? await this.occupant(chatId, bed) : null;
+      return occ ? { ok: false, reason: "bed_taken", occupant: occ } : { ok: false, reason: "has_active" };
+    }
+    if (bed) await this.assignBed(chatId, id, bed, at);
+    await this.event(patientId, id, "ingreso", null, bed ? `cama ${bed}` : "sin cama", at);
+    return { ok: true, episode: (await this.getEpisode(id))! };
+  }
+
+  /** Cambiar de cama (o dejar sin cama). Todo lo del ingreso sigue vinculado: solo cambia la cama. */
+  async moveBed(episodeId: number, bed: string | null, at: Date): Promise<BedResult> {
+    const e = await this.getEpisode(episodeId);
+    if (!e) return { ok: false, reason: "not_found" };
+    if (e.status !== "activo") return { ok: false, reason: "discharged" };
+    if ((e.bed ?? "").toLowerCase() === (bed ?? "").toLowerCase()) return { ok: false, reason: "same" };
+    if (bed) {
+      const occ = await this.occupant(e.chat_id, bed);
+      if (occ) return { ok: false, reason: "bed_taken", occupant: occ };
+    }
+    try {
+      await this.db
+        .prepare(`UPDATE episodes SET bed = ?, updated_at = ? WHERE id = ? AND status = 'activo'`)
+        .bind(bed, at.toISOString(), episodeId)
+        .run();
+    } catch (err) {
+      if (!/UNIQUE/i.test(String(err))) throw err;
+      return { ok: false, reason: "bed_taken", occupant: (await this.occupant(e.chat_id, bed!))! };
+    }
+    await this.releaseBed(episodeId, at);
+    if (bed) await this.assignBed(e.chat_id, episodeId, bed, at);
+    await this.event(e.patient_id, episodeId, "cama", e.bed, bed, at);
+    return { ok: true, episode: (await this.getEpisode(episodeId))! };
+  }
+
+  /** Egresar: cambia el estado del ingreso y libera la cama. No borra nada. */
+  async discharge(episodeId: number, at: Date): Promise<boolean> {
+    const e = await this.getEpisode(episodeId);
+    if (!e || e.status !== "activo") return false;
+    const r = await this.db
+      .prepare(`UPDATE episodes SET status = 'egresado', discharged_at = ?, updated_at = ? WHERE id = ? AND status = 'activo'`)
+      .bind(at.toISOString(), at.toISOString(), episodeId)
       .run();
     if (!r.meta.changes) return false;
-    await this.db
-      .prepare(`INSERT INTO patient_events (patient_id, at, field, old_value, new_value) VALUES (?, ?, 'status', ?, ?)`)
-      .bind(id, at.toISOString(), from, status)
-      .run();
+    await this.releaseBed(episodeId, at);
+    await this.event(e.patient_id, episodeId, "egreso", e.bed ? `cama ${e.bed}` : "sin cama", "egresado", at);
     return true;
   }
 
-  /** Pacientes de las tareas abiertas (para contar las de una ficha por alias). */
-  async openTaskPatients(chatId: number): Promise<string[]> {
+  /**
+   * Corregir un egreso hecho por error: el mismo ingreso vuelve a estar activo.
+   * - Si su última cama sigue libre y nadie la usó entretanto, se reabre la misma asignación (sin hueco).
+   * - Si sigue libre pero otro la usó entretanto, vuelve a esa cama desde ahora.
+   * - Si está ocupada, queda sin cama (bedLost) y hay que asignarle una.
+   */
+  async reopen(episodeId: number, at: Date): Promise<ReopenResult> {
+    const e = await this.getEpisode(episodeId);
+    if (!e) return { ok: false, reason: "not_found" };
+    if (e.status !== "egresado") return { ok: false, reason: "not_discharged" };
+    const latest = await this.db
+      .prepare(`SELECT MAX(id) AS id FROM episodes WHERE patient_id = ?`)
+      .bind(e.patient_id)
+      .first<{ id: number }>();
+    if (latest?.id !== e.id) return { ok: false, reason: "not_latest" };
+    const occ = e.bed ? await this.occupant(e.chat_id, e.bed) : null;
+    const bed = occ ? null : e.bed;
     const r = await this.db
-      .prepare(`SELECT patient FROM tasks WHERE chat_id = ? AND status IN ('pendiente', 'en_espera') AND patient IS NOT NULL`)
-      .bind(chatId)
-      .all<{ patient: string }>();
-    return r.results.map((x) => x.patient);
+      .prepare(`UPDATE episodes SET status = 'activo', discharged_at = NULL, bed = ?, updated_at = ? WHERE id = ? AND status = 'egresado'`)
+      .bind(bed, at.toISOString(), episodeId)
+      .run();
+    if (!r.meta.changes) return { ok: false, reason: "not_discharged" };
+    if (bed) {
+      const last = await this.db
+        .prepare(`SELECT id, to_at FROM bed_assignments WHERE episode_id = ? ORDER BY id DESC LIMIT 1`)
+        .bind(episodeId)
+        .first<{ id: number; to_at: string | null }>();
+      const usedSince = last?.to_at
+        ? await this.db
+            .prepare(`SELECT 1 AS x FROM bed_assignments WHERE chat_id = ? AND bed = ? COLLATE NOCASE AND from_at >= ? AND episode_id <> ?`)
+            .bind(e.chat_id, bed, last.to_at, episodeId)
+            .first()
+        : null;
+      if (last && !usedSince) {
+        await this.db.prepare(`UPDATE bed_assignments SET to_at = NULL WHERE id = ?`).bind(last.id).run();
+      } else {
+        await this.assignBed(e.chat_id, episodeId, bed, at);
+      }
+    }
+    await this.event(e.patient_id, episodeId, "egreso_corregido", "egresado", bed ? `activo · cama ${bed}` : "activo · sin cama", at);
+    return { ok: true, episode: (await this.getEpisode(episodeId))!, bedLost: occ ? { bed: e.bed!, occupant: occ } : undefined };
   }
 
-  async savePatientPrompt(
-    chatId: number,
-    messageId: number,
-    p: { patient_id: number; field: PatientField; view_id: number | null },
+  /** Cambia un dato de la ficha (del paciente o del ingreso) y lo registra. false si no cambió. */
+  async setRecordField(episodeId: number, field: TextField | "sex", value: string | null, at: Date): Promise<boolean> {
+    const e = await this.getEpisode(episodeId);
+    if (!e || e.status !== "activo") return false;
+    const current = (e as unknown as Record<string, string | null>)[field] ?? null;
+    if (current === value) return false;
+    const onPatient = field === "sex" || FIELDS[field as TextField]?.scope === "patient";
+    await this.db
+      .prepare(`UPDATE ${onPatient ? "patients" : "episodes"} SET ${field} = ?, updated_at = ? WHERE id = ?`)
+      .bind(value, at.toISOString(), onPatient ? e.patient_id : episodeId)
+      .run();
+    await this.event(e.patient_id, onPatient ? null : episodeId, field, current, value, at);
+    return true;
+  }
+
+  // ───────────── Piezas clínicas y notas del ingreso ─────────────
+
+  /** Guarda el texto original de lo anotado directamente en un ingreso (no pasa por /procesar). */
+  async insertLinkedNote(n: NewNote & { episodeId: number }): Promise<number> {
+    const r = await this.db
+      .prepare(
+        `INSERT OR IGNORE INTO notes (chat_id, message_id, text, sent_at, received_at, status, episode_id)
+         VALUES (?, ?, ?, ?, ?, 'processed', ?)`,
+      )
+      .bind(n.chatId, n.messageId, n.text, n.sentAt.toISOString(), n.receivedAt.toISOString(), n.episodeId)
+      .run();
+    if (r.meta.changes) return r.meta.last_row_id;
+    const row = await this.db
+      .prepare(`SELECT id FROM notes WHERE chat_id = ? AND message_id = ?`)
+      .bind(n.chatId, n.messageId)
+      .first<{ id: number }>();
+    return row!.id;
+  }
+
+  async insertEntry(
+    x: { chatId: number; episodeId: number; kind: EntryKind; source: EntrySource; text: string; observedAt: Date; noteId: number | null },
     at: Date,
-  ): Promise<void> {
+  ): Promise<number> {
+    // Idempotente por nota: un reintento de Telegram no duplica la pieza.
+    if (x.noteId !== null) {
+      const dup = await this.db.prepare(`SELECT id FROM entries WHERE note_id = ? AND kind = ?`).bind(x.noteId, x.kind).first<{ id: number }>();
+      if (dup) return dup.id;
+    }
+    const r = await this.db
+      .prepare(
+        `INSERT INTO entries (chat_id, episode_id, kind, source, text, observed_at, note_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(x.chatId, x.episodeId, x.kind, x.source, x.text, x.observedAt.toISOString(), x.noteId, at.toISOString())
+      .run();
+    return r.meta.last_row_id;
+  }
+
+  async listEntries(episodeId: number): Promise<Entry[]> {
+    const r = await this.db.prepare(`SELECT * FROM entries WHERE episode_id = ? ORDER BY observed_at, id`).bind(episodeId).all<Entry>();
+    return r.results;
+  }
+
+  async recordEvents(episodeId: number): Promise<{ at: string; field: string; old_value: string | null; new_value: string | null }[]> {
+    const r = await this.db
+      .prepare(`SELECT at, field, old_value, new_value FROM record_events WHERE episode_id = ? ORDER BY at, id`)
+      .bind(episodeId)
+      .all<{ at: string; field: string; old_value: string | null; new_value: string | null }>();
+    return r.results;
+  }
+
+  /** Pendiente anotado directamente en un ingreso (desde la ficha). Idempotente por nota. */
+  async createEpisodeTask(chatId: number, episodeId: number, label: string, action: string, noteId: number, at: Date): Promise<number> {
+    const dup = await this.db
+      .prepare(`SELECT task_id FROM task_notes l JOIN tasks t ON t.id = l.task_id WHERE l.note_id = ? AND t.episode_id = ?`)
+      .bind(noteId, episodeId)
+      .first<{ task_id: number }>();
+    if (dup) return dup.task_id;
+    const now = at.toISOString();
+    const r = await this.db
+      .prepare(
+        `INSERT INTO tasks (chat_id, patient, category, action, status, priority, created_at, updated_at, episode_id)
+         VALUES (?, ?, 'encargo', ?, 'pendiente', ?, ?, ?, ?)`,
+      )
+      .bind(chatId, label, action, NO_PRIORITY, now, now, episodeId)
+      .run();
+    const taskId = r.meta.last_row_id;
+    await this.db.prepare(`INSERT OR IGNORE INTO task_notes (task_id, note_id) VALUES (?, ?)`).bind(taskId, noteId).run();
+    return taskId;
+  }
+
+  async tasksOfEpisode(episodeId: number): Promise<Task[]> {
+    const r = await this.db.prepare(`${TASK_SELECT} WHERE t.episode_id = ? ORDER BY t.created_at, t.id`).bind(episodeId).all<Task>();
+    return this.attachTaskNotes(r.results);
+  }
+
+  // ───────────── A quién se refiere «5» ─────────────
+
+  /**
+   * Ingresos a los que puede referirse lo escrito en una nota a cierta hora:
+   * quien ocupaba esa cama a esa hora (historial de camas) y quien tenía esas siglas e
+   * ingreso abierto a esa hora. Solo si hay exactamente uno se vincula solo.
+   */
+  async resolveLabel(chatId: number, label: string, at: Date): Promise<number[]> {
+    const t = at.toISOString();
+    const byBed = await this.db
+      .prepare(
+        `SELECT episode_id AS id FROM bed_assignments WHERE chat_id = ? AND bed = ? COLLATE NOCASE
+         AND from_at <= ? AND (to_at IS NULL OR to_at > ?)`,
+      )
+      .bind(chatId, cleanBed(label), t, t)
+      .all<{ id: number }>();
+    const byAlias = await this.db
+      .prepare(
+        `SELECT e.id FROM episodes e JOIN patients p ON p.id = e.patient_id
+         WHERE e.chat_id = ? AND p.alias = ? COLLATE NOCASE AND e.opened_at <= ? AND (e.discharged_at IS NULL OR e.discharged_at > ?)`,
+      )
+      .bind(chatId, label.trim(), t, t)
+      .all<{ id: number }>();
+    return [...new Set([...byBed.results, ...byAlias.results].map((x) => x.id))];
+  }
+
+  /** Hora de la nota más temprana de una propuesta (referencia para resolver «5»). */
+  async itemNoteTime(itemId: number): Promise<Date | null> {
+    const r = await this.db
+      .prepare(`SELECT MIN(n.sent_at) AS at FROM draft_item_notes l JOIN notes n ON n.id = l.note_id WHERE l.item_id = ?`)
+      .bind(itemId)
+      .first<{ at: string | null }>();
+    return r?.at ? new Date(r.at) : null;
+  }
+
+  async setItemEpisode(itemId: number, episodeId: number | null): Promise<void> {
+    await this.db.prepare(`UPDATE draft_items SET episode_id = ? WHERE id = ? AND decision = 'pending'`).bind(episodeId, itemId).run();
+  }
+
+  /** Tareas anotadas con cama o letra que todavía no pertenecen a ningún ingreso. */
+  async unlinkedTasks(chatId: number): Promise<Task[]> {
+    const r = await this.db
+      .prepare(`${TASK_SELECT} WHERE t.chat_id = ? AND t.episode_id IS NULL AND t.patient IS NOT NULL ORDER BY t.created_at, t.id`)
+      .bind(chatId)
+      .all<Task>();
+    return r.results.map((t) => ({ ...t, notes: [] }));
+  }
+
+  async countUnlinked(chatId: number): Promise<number> {
+    const r = await this.db
+      .prepare(`SELECT COUNT(*) AS n FROM tasks WHERE chat_id = ? AND episode_id IS NULL AND patient IS NOT NULL`)
+      .bind(chatId)
+      .first<{ n: number }>();
+    return r?.n ?? 0;
+  }
+
+  /** Vincula (o desvincula, con null) tareas a un ingreso. Cada cambio queda en el historial de la tarea. */
+  async linkTasks(ids: number[], episodeId: number | null, at: Date): Promise<number> {
+    let n = 0;
+    for (const id of ids) {
+      const cur = await this.db.prepare(`SELECT episode_id FROM tasks WHERE id = ?`).bind(id).first<{ episode_id: number | null }>();
+      if (!cur || cur.episode_id === episodeId) continue;
+      await this.db.prepare(`UPDATE tasks SET episode_id = ?, updated_at = ? WHERE id = ?`).bind(episodeId, at.toISOString(), id).run();
+      await this.db
+        .prepare(`INSERT INTO task_events (task_id, at, field, old_value, new_value) VALUES (?, ?, 'episode_id', ?, ?)`)
+        .bind(id, at.toISOString(), cur.episode_id, episodeId)
+        .run();
+      n++;
+    }
+    return n;
+  }
+
+  async episodeCounts(episodeId: number): Promise<EpisodeScreen["counts"]> {
+    const e = await this.db
+      .prepare(`SELECT kind, COUNT(*) AS n FROM entries WHERE episode_id = ? GROUP BY kind`)
+      .bind(episodeId)
+      .all<{ kind: EntryKind; n: number }>();
+    const t = await this.db
+      .prepare(`SELECT status = 'hecha' AS done, COUNT(*) AS n FROM tasks WHERE episode_id = ? GROUP BY status = 'hecha'`)
+      .bind(episodeId)
+      .all<{ done: number; n: number }>();
+    const of = (k: EntryKind) => e.results.find((x) => x.kind === k)?.n ?? 0;
+    return {
+      contexto: of("contexto"),
+      resultado: of("resultado"),
+      indicacion: of("indicacion"),
+      openTasks: t.results.find((x) => !x.done)?.n ?? 0,
+      doneTasks: t.results.find((x) => x.done)?.n ?? 0,
+    };
+  }
+
+  async savePatientPrompt(chatId: number, messageId: number, p: PatientPrompt, at: Date): Promise<void> {
     await this.db
       .prepare(
-        `INSERT OR REPLACE INTO patient_prompts (chat_id, message_id, patient_id, field, view_id, created_at)
+        `INSERT OR REPLACE INTO patient_prompts (chat_id, message_id, episode_id, field, view_id, created_at)
          VALUES (?, ?, ?, ?, ?, ?)`,
       )
-      .bind(chatId, messageId, p.patient_id, p.field, p.view_id, at.toISOString())
+      .bind(chatId, messageId, p.episode_id, p.field, p.view_id, at.toISOString())
       .run();
   }
 
-  async getPatientPrompt(
-    chatId: number,
-    messageId: number,
-  ): Promise<{ patient_id: number; field: PatientField; view_id: number | null } | null> {
+  async getPatientPrompt(chatId: number, messageId: number): Promise<PatientPrompt | null> {
     return this.db
-      .prepare(`SELECT patient_id, field, view_id FROM patient_prompts WHERE chat_id = ? AND message_id = ?`)
+      .prepare(`SELECT episode_id, field, view_id FROM patient_prompts WHERE chat_id = ? AND message_id = ?`)
       .bind(chatId, messageId)
-      .first();
+      .first<PatientPrompt>();
   }
 
   async deletePatientPrompt(chatId: number, messageId: number): Promise<void> {
-    await this.db
-      .prepare(`DELETE FROM patient_prompts WHERE chat_id = ? AND message_id = ?`)
-      .bind(chatId, messageId)
-      .run();
+    await this.db.prepare(`DELETE FROM patient_prompts WHERE chat_id = ? AND message_id = ?`).bind(chatId, messageId).run();
   }
+}
+
+/** Ingreso con los datos de su paciente. */
+const EP_SELECT = `SELECT e.*, p.alias, p.sex, p.background FROM episodes e JOIN patients p ON p.id = e.patient_id`;
+
+/** Tareas con la etiqueta actual de su paciente ("ABC · cama 8") si están vinculadas. */
+const TASK_SELECT = `SELECT t.*, CASE WHEN e.id IS NULL THEN NULL
+    WHEN e.status = 'egresado' THEN p.alias || ' · egresado'
+    WHEN e.bed IS NULL THEN p.alias || ' · sin cama'
+    ELSE p.alias || ' · cama ' || e.bed END AS patient_label
+  FROM tasks t LEFT JOIN episodes e ON e.id = t.episode_id LEFT JOIN patients p ON p.id = e.patient_id`;
+
+export type BedResult =
+  | { ok: true; episode: EpisodeView }
+  | { ok: false; reason: "bed_taken" | "has_active"; occupant?: EpisodeView }
+  | { ok: false; reason: "not_found" | "discharged" | "same"; occupant?: undefined };
+
+export type ReopenResult =
+  | { ok: true; episode: EpisodeView; bedLost?: { bed: string; occupant: EpisodeView } }
+  | { ok: false; reason: "not_found" | "not_discharged" | "not_latest" };
+
+export interface PatientPrompt {
+  episode_id: number;
+  /** Campo de la ficha, "bed", "readmit", "note:<código>" o "task:<id>". */
+  field: string;
+  view_id: number | null;
 }
 
 type RawBatch = Omit<Batch, "alerts" | "no_action"> & { alerts: string; no_action: string };

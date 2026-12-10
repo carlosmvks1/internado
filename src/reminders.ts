@@ -352,8 +352,9 @@ export async function reportFailures(deps: Deps): Promise<number> {
 
 // ───────────── Mensajes y botones ─────────────
 
-function title(task: Pick<Task, "patient" | "action">): string {
-  return task.patient ? `${task.patient} · ${task.action}` : task.action;
+function title(task: Pick<Task, "patient" | "action"> & { patient_label?: string | null }): string {
+  const who = task.patient_label ?? task.patient;
+  return who ? `${who} · ${task.action}` : task.action;
 }
 
 /** Texto y botones de un aviso, según qué es y cómo está la tarea ahora. */

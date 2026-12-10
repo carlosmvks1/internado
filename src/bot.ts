@@ -28,20 +28,7 @@ import {
   comingSoon,
   formatTime,
 } from "./messages";
-import {
-  FIELDS,
-  FIELD_BY_CODE,
-  aliasKey,
-  askFieldText,
-  checkAlias,
-  dischargeConfirmView,
-  parseFieldInput,
-  patientKeyboard,
-  patientListView,
-  patientText,
-  type Patient,
-  type PatientField,
-} from "./patients";
+import { applyPatientInput, handleLinkButton, handlePatientButton, patientCommand } from "./patientFlow";
 import { parseDue } from "./priority";
 import { activeFollowup, changeTask, dueFields, reminderView, setFollowup, snooze } from "./reminders";
 import { confirmAll, confirmItem, maybeFinish, refreshHeader, saveDraft, startProcessing } from "./process";
@@ -206,24 +193,6 @@ async function handleCommand(command: string, msg: Message, deps: Deps): Promise
     case "procesar":
       return startProcessing(chatId, deps);
 
-    case "pacientes":
-      return showPatientList(chatId, undefined, "activos", deps);
-
-    case "paciente": {
-      const arg = (msg.text ?? "").trim().replace(/^\/\S+\s*/, "");
-      if (!arg) return showPatientList(chatId, undefined, "activos", deps);
-      const check = checkAlias(arg);
-      if (!check.ok) {
-        await tg.sendMessage(chatId, check.error);
-        return;
-      }
-      const existing = await repo.findActivePatient(chatId, check.alias);
-      const { patient, created } = existing
-        ? { patient: existing, created: false }
-        : await repo.createPatient(chatId, check.alias, deps.now());
-      return showPatient(chatId, undefined, patient, deps, created ? "🆕 Ficha nueva. Completala con los botones." : undefined);
-    }
-
     case "pendientes":
       return showBoard(chatId, undefined, DEFAULT_REF, deps);
 
@@ -246,6 +215,7 @@ async function handleCommand(command: string, msg: Message, deps: Deps): Promise
     }
 
     default: {
+      if (await patientCommand(command, msg, deps)) return;
       const version = COMING_SOON[command];
       await tg.sendMessage(chatId, version ? comingSoon(command, version) : `No conozco /${command}. Mirá /ayuda.`);
     }
@@ -376,6 +346,20 @@ async function handleCallback(cb: CallbackQuery, deps: Deps): Promise<void> {
   }
 
   if (kind === "p") return handlePatientButton(chatId, op!, id, arg, messageId, answer, deps);
+  if (kind === "k") {
+    const showTask = async (task: Task, banner: string | undefined, ref: string) => {
+      const data = {
+        task,
+        ref: parseRef(ref) ?? DEFAULT_REF,
+        dependsOn: task.depends_on ? await deps.repo.getTask(task.depends_on) : null,
+        followupAt: await activeFollowup(task.id, deps),
+        waitingSince: task.status === "en_espera" ? await deps.repo.waitingSince(task.id) : null,
+        banner,
+      };
+      await show(chatId, messageId, { text: fichaText(data, timeCtx(deps)), keyboard: fichaKeyboard(data) }, deps);
+    };
+    return handleLinkButton(chatId, op!, id, arg, messageId, answer, deps, showTask);
+  }
 
   if (kind === "t") {
     const task = await deps.repo.getTask(id);
@@ -704,6 +688,12 @@ async function applyInput(
     if (!(await repo.updateItem(item.id, fields))) {
       await tg.sendMessage(chatId, "Esa tarea ya fue confirmada o descartada; no se cambió.");
     } else {
+      if ("patient" in fields) {
+        // Otro paciente escrito: se vuelve a resolver con la hora de la nota; si es ambiguo, queda sin vincular.
+        const at = (await repo.itemNoteTime(item.id)) ?? deps.now();
+        const ids = fields.patient ? await repo.resolveLabel(chatId, fields.patient, at) : [];
+        await repo.setItemEpisode(item.id, ids.length === 1 ? ids[0]! : null);
+      }
       const fresh = (await repo.getItem(item.id))!;
       const batch = await repo.getBatch(fresh.batch_id);
       if (fresh.message_id) {
@@ -735,119 +725,4 @@ async function applyInput(
     await tg.sendMessage(chatId, fichaText(data, timeCtx(deps)), { keyboard: fichaKeyboard(data) });
   }
   await repo.deleteInputPrompt(chatId, msg.reply_to_message!.message_id);
-}
-
-// ───────────── Ficha del paciente (v0.5) ─────────────
-
-async function openTasksOf(p: Patient, deps: Deps): Promise<number> {
-  const key = aliasKey(p.alias);
-  return (await deps.repo.openTaskPatients(p.chat_id)).filter((x) => aliasKey(x) === key).length;
-}
-
-async function showPatient(chatId: number, messageId: number | undefined, p: Patient, deps: Deps, banner?: string) {
-  const view = { text: patientText(p, await openTasksOf(p, deps), banner), keyboard: patientKeyboard(p) };
-  await show(chatId, messageId, view, deps);
-}
-
-async function showPatientList(chatId: number, messageId: number | undefined, mode: "activos" | "egresados", deps: Deps) {
-  const list = await deps.repo.listPatients(chatId, mode === "activos" ? "activo" : "egresado");
-  const discharged = mode === "activos" ? await deps.repo.countPatients(chatId, "egresado") : 0;
-  await show(chatId, messageId, patientListView(list, discharged, mode), deps);
-}
-
-/** Botones de la ficha: p:<op>:<id>:<arg>. l/L = listas, v = ver, x = sexo, f = pedir campo, e/E = egreso, a = reactivar. */
-async function handlePatientButton(
-  chatId: number,
-  op: string,
-  id: number,
-  arg: string | undefined,
-  messageId: number | undefined,
-  answer: Answer,
-  deps: Deps,
-): Promise<void> {
-  const { repo } = deps;
-  if (op === "l" || op === "L") {
-    await showPatientList(chatId, messageId, op === "l" ? "activos" : "egresados", deps);
-    return answer();
-  }
-  const p = await repo.getPatient(id);
-  if (!p || p.chat_id !== chatId) return answer("No encontrado.");
-  const refresh = async (banner?: string) => showPatient(chatId, messageId, (await repo.getPatient(id))!, deps, banner);
-
-  if (p.status === "egresado" && op !== "v" && op !== "a") {
-    await refresh();
-    return answer("Este paciente está egresado. Reactivalo para editar.");
-  }
-  switch (op) {
-    case "v":
-      await refresh();
-      return answer();
-    case "x": {
-      const sex = arg === "M" || arg === "F" ? arg : arg === "-" ? null : undefined;
-      if (sex === undefined) return answer("Opción inválida.");
-      await repo.setPatientField(id, "sex", sex, deps.now());
-      await refresh();
-      return answer(sex ? `Sexo: ${sex}` : "Sexo borrado");
-    }
-    case "f": {
-      const field = FIELD_BY_CODE[arg ?? ""];
-      if (!field) return answer("Opción inválida.");
-      const promptId = await deps.tg.sendMessage(chatId, askFieldText(p, field), {
-        forceReply: { placeholder: FIELDS[field].example },
-      });
-      await repo.savePatientPrompt(chatId, promptId, { patient_id: id, field, view_id: messageId ?? null }, deps.now());
-      return answer();
-    }
-    case "e":
-      await show(chatId, messageId, dischargeConfirmView(p), deps);
-      return answer();
-    case "E": {
-      const changed = await repo.setPatientStatus(id, "egresado", deps.now());
-      await refresh(changed ? "🏁 Egresado. La ficha queda guardada." : undefined);
-      return answer(changed ? "🏁 Egresado" : "Ya estaba egresado");
-    }
-    case "a": {
-      if (p.status === "activo") {
-        await refresh();
-        return answer("Ya está activo.");
-      }
-      if (await repo.findActivePatient(chatId, p.alias)) {
-        return answer(`Ya hay otro paciente activo como ${p.alias}. Egresalo primero.`);
-      }
-      await repo.setPatientStatus(id, "activo", deps.now());
-      await refresh("↩ Reactivado");
-      return answer("↩ Reactivado");
-    }
-  }
-  return answer();
-}
-
-async function applyPatientInput(
-  msg: Message & { text: string },
-  prompt: { patient_id: number; field: PatientField; view_id: number | null },
-  deps: Deps,
-): Promise<void> {
-  const { repo, tg } = deps;
-  const chatId = msg.chat.id;
-  const p = await repo.getPatient(prompt.patient_id);
-  if (!p || p.chat_id !== chatId) return;
-  if (p.status !== "activo") {
-    await tg.sendMessage(chatId, "Ese paciente está egresado; no se cambió. Reactivalo desde /pacientes.");
-    return;
-  }
-  const result = parseFieldInput(prompt.field, msg.text, p[prompt.field]);
-  if (!result.ok) {
-    // El mensaje con el dato rechazado puede traer un identificador: se borra del chat.
-    if (result.error.startsWith("🔒")) await tg.deleteMessage(chatId, msg.message_id).catch(() => undefined);
-    await tg.sendMessage(chatId, `${result.error}\nProbá de nuevo respondiendo al mismo mensaje.`);
-    return;
-  }
-  const changed = await repo.setPatientField(p.id, prompt.field, result.value, deps.now());
-  const label = FIELDS[prompt.field].label;
-  const banner = changed ? `✓ ${label} ${result.value === null ? "borrado" : "actualizado"}` : `${label}: sin cambios`;
-  // La ficha se actualiza en su mensaje (o se manda de nuevo) y se limpia el chat.
-  await showPatient(chatId, prompt.view_id ?? undefined, (await repo.getPatient(p.id))!, deps, banner);
-  await repo.deletePatientPrompt(chatId, msg.reply_to_message!.message_id);
-  await tg.deleteMessage(chatId, msg.reply_to_message!.message_id).catch(() => undefined);
-  await tg.deleteMessage(chatId, msg.message_id).catch(() => undefined);
 }
