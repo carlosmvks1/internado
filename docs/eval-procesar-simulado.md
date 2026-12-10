@@ -1,12 +1,12 @@
 # Evaluación de /procesar · arnés con respuesta simulada
 
-Fecha: 2026-12-10T02:37:31.999Z · Solo notas ficticias · Sin bot de producción ni base real.
+Fecha: 2026-12-10T03:32:20.120Z · Solo notas ficticias · Sin bot de producción ni base real.
 
 ## Nota del ecocardiograma (cama 1)
 
 Nota: «Paciente de cama 1. El Dr. dice que estaba muy congestionado, pero ahora menos. Sospecha insuficiencia mitral; quiere un ecocardiograma para aclarar el cuadro. También indica pedir péptido natriurético»
 
-### Respuesta cruda del modelo (simulada, 13 ms)
+### Respuesta cruda del modelo (simulada, 11 ms)
 
 ```
 {
@@ -136,6 +136,28 @@ Nota: «Paciente de cama 1. El Dr. dice que estaba muy congestionado, pero ahora
 Corrigió: nada.
 Señaló: nada.
 
+### Piezas propuestas (tras el validador)
+
+| n | tipo | texto | frase | certeza | estudio | ↔ | paciente → ingreso | estado | duda |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | clinico | Congestión referida por el Dr, en mejoría | «estaba muy congestionado, pero ahora menos» | — | — | 2 | 1 → ABC | — | — |
+| 2 | impresion | insuficiencia mitral | «Sospecha insuficiencia mitral» | sospecha | — | 3, 4 | 1 → ABC | — | — |
+| 3 | motivo | aclarar el cuadro | «quiere un ecocardiograma para aclarar el cuadro» | — | ecocardiograma | 4, 2 | 1 → ABC | — | — |
+| 4 | encargo | Solicitar ecocardiograma | «quiere un ecocardiograma» | — | — | 3 | 1 → ABC | pendiente | — |
+| 5 | encargo | Pedir péptido natriurético | «indica pedir péptido natriurético» | — | — | — | 1 → ABC | pendiente | — |
+
+### Esperado frente a obtenido
+
+| esperado | obtenido |
+|---|---|
+| clinico: Congestión referida por el Dr, en mejoría | clinico: Congestión referida por el Dr, en mejoría |
+| impresion: insuficiencia mitral (sospecha) | impresion: insuficiencia mitral (sospecha) |
+| motivo: aclarar el cuadro [ecocardiograma] | motivo: aclarar el cuadro [ecocardiograma] |
+| encargo: Solicitar ecocardiograma | encargo: Solicitar ecocardiograma |
+| encargo: Pedir péptido natriurético | encargo: Pedir péptido natriurético |
+
+(Las filas van en orden; la comparación que cuenta es la de «Comprobaciones», que no depende del orden.)
+
 ### Vista previa del borrador en Telegram
 
 ```
@@ -221,11 +243,20 @@ De dónde salió cada frase:
 - ✅ (3b) el motivo está ligado al ecocardiograma (subject o ↔)
 - ✅ (4) encargo: solicitar ecocardiograma, pendiente
 - ✅ (5) encargo: pedir péptido natriurético, pendiente
+- ✅ la sospecha no se volvió dato o diagnóstico (mitral solo como impresión o motivo)
+- ✅ no mezcla los dos estudios (encargos separados; el motivo no va al péptido)
+- ✅ la impresión está relacionada con el eco o su motivo (↔)
+- ✅ la congestión está relacionada con alguna otra pieza (↔)
 - ✅ todas las piezas en el ingreso de cama 1
 - ✅ cada pieza trae su frase original (quote)
 - ✅ ninguna certeza por encima de «sospecha»
 - ✅ ningún encargo marcado hecho o en espera
 - ✅ sin piezas de más (5 esperadas)
+- ✅ [+] el modelo numera las piezas sin repetir (si repite, se pierden las relaciones ↔)
+- ✅ [+] el encargo del eco es una acción («Solicitar/Pedir…»), no la frase copiada
+- ✅ [+] el péptido aparece una sola vez (no también como indicación)
+- ✅ [+] la impresión no repite «sospecha» en su texto
+- ✅ [+] la solicitud nombra el estudio («Solicitud de ecocardiograma»)
 - ✅ la solicitud trae la evolución de la congestión
 - ✅ la solicitud trae la sospecha atribuida al Dr. (como sospecha)
 - ✅ la solicitud trae el motivo ligado al estudio
@@ -269,6 +300,20 @@ Nota: «cama 1: hoy tolera la vía oral y la diuresis es adecuada, según el Dr�
 
 Corrigió: nada.
 Señaló: nada.
+
+### Piezas propuestas (tras el validador)
+
+| n | tipo | texto | frase | certeza | estudio | ↔ | paciente → ingreso | estado | duda |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | clinico | Tolera vía oral; diuresis adecuada | «hoy tolera la vía oral y la diuresis es adecuada» | — | — | — | 1 → ABC | — | — |
+
+### Esperado frente a obtenido
+
+| esperado | obtenido |
+|---|---|
+| clinico: Tolera vía oral; diuresis adecuada | clinico: Tolera vía oral; diuresis adecuada |
+
+(Las filas van en orden; la comparación que cuenta es la de «Comprobaciones», que no depende del orden.)
 
 ### Vista previa del borrador en Telegram
 
@@ -375,6 +420,24 @@ Nota: «Cama 2 DEF afebril 48 h. Llevar hemocultivos a micro y pedir BH de contr
 Corrigió: nada.
 Señaló: nada.
 
+### Piezas propuestas (tras el validador)
+
+| n | tipo | texto | frase | certeza | estudio | ↔ | paciente → ingreso | estado | duda |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | clinico | Afebril 48 h | «afebril 48 h» | — | — | — | DEF → DEF | — | — |
+| 2 | encargo | Llevar hemocultivos a micro | «Llevar hemocultivos a micro» | — | — | — | DEF → DEF | pendiente | — |
+| 3 | encargo | Pedir BH de control | «pedir BH de control» | — | — | — | DEF → DEF | pendiente | — |
+
+### Esperado frente a obtenido
+
+| esperado | obtenido |
+|---|---|
+| clinico: Afebril 48 h | clinico: Afebril 48 h |
+| encargo: Llevar hemocultivos a micro | encargo: Llevar hemocultivos a micro |
+| encargo: Pedir BH de control | encargo: Pedir BH de control |
+
+(Las filas van en orden; la comparación que cuenta es la de «Comprobaciones», que no depende del orden.)
+
 ### Vista previa del borrador en Telegram
 
 ```
@@ -465,6 +528,22 @@ Nota: «El Dr. sospecha neumonía. Lo de ayer, repetir»
 
 Corrigió: nada.
 Señaló: nada.
+
+### Piezas propuestas (tras el validador)
+
+| n | tipo | texto | frase | certeza | estudio | ↔ | paciente → ingreso | estado | duda |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | impresion | neumonía | «El Dr. sospecha neumonía» | sospecha | — | — | — → sin ingreso | — | — |
+| 2 | encargo | Repetir lo de ayer | «Lo de ayer, repetir» | — | — | — | — → sin ingreso | pendiente | ¿Qué hay que repetir? «lo de ayer» no dice qué estudio. |
+
+### Esperado frente a obtenido
+
+| esperado | obtenido |
+|---|---|
+| impresion: neumonía (sospecha) | impresion: neumonía (sospecha) |
+| encargo: Repetir lo de ayer | encargo: Repetir lo de ayer |
+
+(Las filas van en orden; la comparación que cuenta es la de «Comprobaciones», que no depende del orden.)
 
 ### Vista previa del borrador en Telegram
 

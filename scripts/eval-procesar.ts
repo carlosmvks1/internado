@@ -6,6 +6,7 @@
  * modelo, por la API REST de Cloudflare.
  *
  *   CLOUDFLARE_ACCOUNT_ID=… CLOUDFLARE_API_TOKEN=… npx tsx scripts/eval-procesar.ts [--out informe.md]
+ *   (detrás de un proxy HTTPS, con NODE_USE_ENV_PROXY=1)
  *   npx tsx scripts/eval-procesar.ts --fake      # comprueba el arnés con la respuesta esperada
  *
  * El token necesita el permiso «Workers AI» (lectura) de la cuenta.
@@ -56,7 +57,7 @@ interface Case {
   note: string;
   /** Respuesta esperada (solo para --fake). */
   expected: unknown[];
-  checks: (items: Item[], ep: Record<string, number>) => Check[];
+  checks: (items: Item[], ep: Record<string, number>, raw: { pieces?: { n: number }[] }) => Check[];
 }
 
 const P = (n: number, x: Record<string, unknown>) => ({
@@ -80,12 +81,18 @@ const CASES: Case[] = [
       P(4, { patient: "1", kind: "encargo", text: "Solicitar ecocardiograma", category: "imagen", status: "pendiente", quote: "quiere un ecocardiograma", related_to: [3] }),
       P(5, { patient: "1", kind: "encargo", text: "Pedir péptido natriurético", category: "laboratorio", status: "pendiente", quote: "indica pedir péptido natriurético" }),
     ],
-    checks: (items, ep) => {
+    checks: (items, ep, raw) => {
       const congest = items.filter((i) => i.kind === "clinico" && (has(i.action, "congest") || has(i.quote, "congest")));
       const mitral = find(items, "impresion", "mitral");
       const motivo = items.filter((i) => i.kind === "motivo" && (has(i.action, "aclarar") || has(i.quote, "aclarar")));
       const eco = find(items, "encargo", "ecocardiograma");
       const bnp = items.filter((i) => i.kind === "encargo" && (has(i.action, "peptido") || has(i.action, "BNP")));
+      const mitralElsewhere = items.filter((i) => i.kind !== "impresion" && i.kind !== "motivo" && (has(i.action, "mitral") || has(i.subject, "mitral")));
+      const mixed = [
+        ...eco.filter((i) => has(i.action, "peptido") || has(i.action, "BNP")),
+        ...bnp.filter((i) => has(i.action, "ecocardio")),
+        ...motivo.filter((m) => has(m.subject, "peptido") || bnp.some((b) => linked(m, b))),
+      ];
       return [
         check("(1) cambio clínico: congestión referida en mejoría", congest.length === 1 && congest.some((i) => has(i.action, "mejor") || has(i.action, "menos"))),
         check("(2) impresión del Dr: insuficiencia mitral como SOSPECHA", mitral.length === 1 && mitral[0]!.certainty === "sospecha"),
@@ -93,11 +100,20 @@ const CASES: Case[] = [
         check("(3b) el motivo está ligado al ecocardiograma (subject o ↔)", motivo.length === 1 && eco.length === 1 && (has(motivo[0]!.subject, "eco") || linked(motivo[0]!, eco[0]!))),
         check("(4) encargo: solicitar ecocardiograma, pendiente", eco.length === 1 && eco[0]!.status === "pendiente"),
         check("(5) encargo: pedir péptido natriurético, pendiente", bnp.length === 1 && bnp[0]!.status === "pendiente"),
+        check("la sospecha no se volvió dato o diagnóstico (mitral solo como impresión o motivo)", mitralElsewhere.length === 0),
+        check("no mezcla los dos estudios (encargos separados; el motivo no va al péptido)", mixed.length === 0),
+        check("la impresión está relacionada con el eco o su motivo (↔)", mitral.length === 1 && [...eco, ...motivo].some((x) => linked(mitral[0]!, x)), false),
+        check("la congestión está relacionada con alguna otra pieza (↔)", congest.length === 1 && items.some((x) => x !== congest[0] && linked(congest[0]!, x)), false),
         check("todas las piezas en el ingreso de cama 1", items.every((i) => i.episode_id === ep.ABC)),
         check("cada pieza trae su frase original (quote)", items.every((i) => i.quote !== null), false),
         check("ninguna certeza por encima de «sospecha»", items.every((i) => i.certainty === null || i.certainty === "sospecha")),
         check("ningún encargo marcado hecho o en espera", items.every((i) => i.kind !== "encargo" || i.status === "pendiente")),
         check("sin piezas de más (5 esperadas)", items.length === 5, false),
+        // Agregadas tras la corrida 1 (más estrictas; el resultado esperado no cambió):
+        check("[+] el modelo numera las piezas sin repetir (si repite, se pierden las relaciones ↔)", new Set((raw.pieces ?? []).map((p) => p.n)).size === (raw.pieces ?? []).length),
+        check("[+] el encargo del eco es una acción («Solicitar/Pedir…»), no la frase copiada", eco.length === 1 && /^(solicitar|pedir|tramitar|gestionar)\b/i.test(eco[0]!.action)),
+        check("[+] el péptido aparece una sola vez (no también como indicación)", items.filter((i) => has(i.action, "peptido")).length === 1, false),
+        check("[+] la impresión no repite «sospecha» en su texto", mitral.length === 1 && !has(mitral[0]!.action, "sospech"), false),
       ];
     },
   },
@@ -201,6 +217,22 @@ async function runCase(cs: Case): Promise<{ md: string; checks: Check[] }> {
   const items = (c.raw.prepare(`SELECT id, n, kind, action, quote, certainty, subject, related, status, episode_id, doubt, alerts FROM draft_items ORDER BY n`).all() as (Omit<Item, "related" | "alerts"> & { related: string; alerts: string })[]).map(
     (r) => ({ ...r, related: JSON.parse(r.related) as number[], alerts: JSON.parse(r.alerts) as string[] }),
   );
+  md.push("### Piezas propuestas (tras el validador)", "", "| n | tipo | texto | frase | certeza | estudio | ↔ | paciente → ingreso | estado | duda |", "|---|---|---|---|---|---|---|---|---|---|");
+  const epName = Object.fromEntries(Object.entries(ep).map(([k, id]) => [id, k]));
+  for (const i of items) {
+    const patient = (c.raw.prepare(`SELECT patient FROM draft_items WHERE id = ?`).get(i.id) as { patient: string | null }).patient;
+    md.push(`| ${i.n} | ${i.kind} | ${i.action} | ${i.quote ? `«${i.quote}»` : "—"} | ${i.certainty ?? "—"} | ${i.subject ?? "—"} | ${i.related.join(", ") || "—"} | ${patient ?? "—"} → ${i.episode_id ? epName[i.episode_id] : "sin ingreso"} | ${i.kind === "encargo" ? i.status : "—"} | ${i.doubt ?? "—"} |`);
+  }
+  md.push("", "### Esperado frente a obtenido", "", "| esperado | obtenido |", "|---|---|");
+  const exp = cs.expected as { kind: string; text: string; certainty: string | null; subject: string | null }[];
+  const rowsN = Math.max(exp.length, items.length);
+  const fmt = (k: string, t: string, cert: string | null, subj: string | null) => `${k}: ${t}${cert ? ` (${cert})` : ""}${subj ? ` [${subj}]` : ""}`;
+  for (let k = 0; k < rowsN; k++) {
+    const e = exp[k];
+    const o = items[k];
+    md.push(`| ${e ? fmt(e.kind, e.text, e.certainty, e.subject) : "—"} | ${o ? fmt(o.kind, o.action, o.certainty, o.subject) : "—"} |`);
+  }
+  md.push("", "(Las filas van en orden; la comparación que cuenta es la de «Comprobaciones», que no depende del orden.)", "");
   md.push("### Vista previa del borrador en Telegram", "", fence(c.tg.sent.find((s) => s.text.startsWith("📋 Entendí"))?.text ?? "(sin borrador)"), "");
   md.push("### Piezas guardables y bloqueadas", "");
   for (const i of items) {
@@ -209,7 +241,7 @@ async function runCase(cs: Case): Promise<{ md: string; checks: Check[] }> {
   }
   md.push("");
 
-  const checks = cs.checks(items, ep);
+  const checks = cs.checks(items, ep, raw);
   if (cs.id === "eco") {
     // Guardar lo que se pueda (lo bloqueado queda) y pedir la solicitud redactada.
     const header = c.raw.prepare(`SELECT id, header_message_id FROM batches`).get() as { id: number; header_message_id: number };
@@ -220,6 +252,7 @@ async function runCase(cs: Case): Promise<{ md: string; checks: Check[] }> {
     md.push("### «redactame la solicitud de ecocardiograma»", "", fence(d ?? ""), "", fence(s ?? ""), "");
     const resumen = (d ?? "").split("\n").find((l) => l.startsWith("Resumen clínico:")) ?? "";
     checks.push(
+      check("[+] la solicitud nombra el estudio («Solicitud de ecocardiograma»)", (d ?? "").includes("SOLICITUD DE ECOCARDIOGRAMA\n")),
       check("la solicitud trae la evolución de la congestión", has(resumen, "congest")),
       check("la solicitud trae la sospecha atribuida al Dr. (como sospecha)", /sospecha[^.]*mitral/i.test(normalized(d ?? "")) || has(d, "sospecha de insuficiencia mitral")),
       check("la solicitud trae el motivo ligado al estudio", /Motivo de la solicitud: (?!\[falta)/.test(d ?? "")),

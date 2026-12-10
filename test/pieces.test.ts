@@ -461,3 +461,40 @@ test("P8 · frases de pedido y nombres de estudio", () => {
   assert.ok(taskMatches({ action: "Solicitar Ecocardiograma" }, "ecocardiograma"));
   assert.ok(!taskMatches({ action: "Pedir BH" }, "ecocardiograma"));
 });
+
+test("P9 · chat sin fichas: nada se guarda solo; pide crear o elegir paciente, y «Tarea general» solo si la marco yo", async () => {
+  const c = make();
+  c.clock.now = at("07:10");
+  await send(c, "A Rx de tórax. Preparar la exposición de las 2");
+  const draft = await processWith(c, [
+    piece(1, { patient: "A", kind: "encargo", text: "Rx de tórax", category: "imagen", status: "pendiente" }),
+    piece(2, { kind: "encargo", text: "Preparar la exposición de las 2", category: "academico", status: "pendiente" }),
+  ]);
+  assert.match(draft.text, /⚠️ ¿De qué paciente es\? «A» todavía no tiene ficha: creala con \/nuevo \(siglas y cama\)\. Elegilo \(🛏 Paciente\) o, si no es de un paciente, «📋 Tarea general»\./);
+  assert.match(draft.text, /⚠️ ¿De qué paciente es\? La nota no dice de qué paciente es\./);
+  const ids = rows<{ id: number }>(c, `SELECT id FROM draft_items ORDER BY n`).map((r) => r.id);
+  const batchId = (c.raw.prepare(`SELECT id FROM batches`).get() as { id: number }).id;
+  for (const id of ids) await tap(c, `d:t:${id}`, draft.id);
+  await tap(c, `d:s:${batchId}`, draft.id);
+  await tap(c, `b:a:${batchId}`, draft.id);
+  for (const id of ids) await tap(c, `i:c:${id}`, draft.id);
+  assert.equal(count(c, "tasks"), 0, "sin ficha ni marca explícita no se guarda nada");
+
+  // La exposición: la marco yo como tarea general.
+  await tap(c, `i:e:${ids[1]}`, draft.id);
+  await tap(c, cbOf(c, "🛏 Paciente"), draft.id);
+  assert.match(lastScreen(c).text, /No hay pacientes activos\. Creá uno con \/nuevo ABC 5\./);
+  await tap(c, cbOf(c, "📋 Tarea general (sin paciente)"), draft.id);
+  await tap(c, cbOf(c, "⬅ Listo"), draft.id);
+  // «A»: creo la ficha y la elijo.
+  await send(c, "/nuevo A 5");
+  await tap(c, `i:e:${ids[0]}`, draft.id);
+  await tap(c, cbOf(c, "🛏 Paciente"), draft.id);
+  await tap(c, cbOf(c, "A · cama 5"), draft.id);
+  await tap(c, cbOf(c, "⬅ Listo"), draft.id);
+  await tap(c, cbOf(c, "➕ Agregar 2 a pendientes"), draft.id);
+  assert.deepEqual(rows(c, `SELECT action, episode_id IS NOT NULL AS linked FROM tasks ORDER BY id`), [
+    { action: "Rx de tórax", linked: 1 },
+    { action: "Preparar la exposición de las 2", linked: 0 },
+  ]);
+});

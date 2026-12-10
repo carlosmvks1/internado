@@ -10,7 +10,7 @@ import { runScheduled } from "../src/index";
 import { runBatch } from "../src/process";
 import { dispatchReminders, reportFailures, syncReminders } from "../src/reminders";
 import { TelegramApiError } from "../src/telegram";
-import { CHAT, FakeAi, callback, makeDeps, task, textUpdate } from "./helpers";
+import { CHAT, FakeAi, callback, makeDeps, makeDepsWithFichas, task, textUpdate } from "./helpers";
 
 const T0 = new Date("2026-12-05T13:00:00Z"); // 07:00 en Tegucigalpa (UTC−6)
 type Ctx = ReturnType<typeof makeDeps>;
@@ -26,7 +26,7 @@ async function tick(c: Ctx, iso: string) {
 
 /** Nota → /procesar → Agregar. Devuelve la tarea y el ítem del borrador. */
 async function withTask(aiTask: Record<string, unknown>, noteText: string, noteAt = T0) {
-  const c = makeDeps(new FakeAi({ tasks: [task(1, aiTask)], no_action: [] }), noteAt);
+  const c = makeDepsWithFichas(new FakeAi({ tasks: [task(1, aiTask)], no_action: [] }), noteAt);
   await handleUpdate(textUpdate(noteText, noteAt), c.deps);
   await handleUpdate(textUpdate("/procesar"), c.deps);
   const b = c.queue.at(-1)!;
@@ -97,7 +97,7 @@ test("E1c · posponer a propósito después del vencimiento se respeta", async (
   assert.equal((await tick(c, "2026-12-05T18:00:00Z")).sent, 1);
   assert.deepEqual(
     msgs(c).map((m) => m.text.split("\n")[0]),
-    ["⏰ En 15 min · A · Rx", "🔴 Vencida · A · Rx", "🔴 Vencida · A · Rx", "🔴 Vencida · A · Rx"],
+    ["⏰ En 15 min · A · cama 90 · Rx", "🔴 Vencida · A · cama 90 · Rx", "🔴 Vencida · A · cama 90 · Rx", "🔴 Vencida · A · cama 90 · Rx"],
   );
   assert.match(msgs(c).at(-1)!.text, /\(aviso pospuesto\)/);
 });
@@ -280,7 +280,7 @@ test("E4e · fallidos de tareas ya hechas no se informan; el informe se reintent
 });
 
 test("E4f · caída de 3 h con varias tareas: al volver, vencidas y seguimiento, sin previos inútiles", async () => {
-  const c = makeDeps(
+  const c = makeDepsWithFichas(
     new FakeAi({
       tasks: [
         task(1, rx),
@@ -303,7 +303,7 @@ test("E4f · caída de 3 h con varias tareas: al volver, vencidas y seguimiento,
 });
 
 test("E4g · más de 50 avisos vencidos: se reparten entre minutos sin perder ninguno", async () => {
-  const c = makeDeps(new FakeAi({}), T0);
+  const c = makeDepsWithFichas(new FakeAi({}), T0);
   for (let i = 0; i < 60; i++) {
     c.raw
       .prepare(
@@ -344,7 +344,7 @@ test("E5c · plazo 00:10 anotado a las 23:00 → aviso previo 23:55 del día ant
     "overdue@2026-12-06T06:10:00.000Z",
   ]);
   await tick(c, "2026-12-06T05:55:00Z");
-  assert.match(msgs(c)[0]!.text, /^⏰ En 15 min · A · SV\nantes de las 00:10 · mañana$/);
+  assert.match(msgs(c)[0]!.text, /^⏰ En 15 min · A · cama 90 · SV\nantes de las 00:10 · mañana$/);
 });
 
 test("E5d · 'Próximas 7:00' a las 00:30 → hoy 07:00 (no pasado mañana), con fecha en la confirmación", async () => {
@@ -354,7 +354,7 @@ test("E5d · 'Próximas 7:00' a las 00:30 → hoy 07:00 (no pasado mañana), con
   assert.equal(rows(c, t.id).find((r) => r.kind === "followup")!.fire_at, "2026-12-06T13:00:00.000Z");
   assert.equal(c.tg.answers.at(-1), "🔔 Te aviso el 06/12 07:00 (hoy)");
   // v0.4.2 (UX 2.0): vuelve al tablero; la fecha se ve en la franja y en la línea de la tarea.
-  assert.match(c.tg.edits.at(-1)!.text, /^🔔 Te aviso el 06\/12 07:00 \(hoy\): A · hemocultivo\n[\s\S]*⏸ En espera · 🔔 06\/12 07:00 \(hoy\)/);
+  assert.match(c.tg.edits.at(-1)!.text, /^🔔 Te aviso el 06\/12 07:00 \(hoy\): A · cama 90 · hemocultivo\n[\s\S]*⏸ En espera · 🔔 06\/12 07:00 \(hoy\)/);
   // A las 08:00 ya pasaron: las próximas son mañana.
   c.clock.now = new Date("2026-12-06T14:00:00Z");
   await handleUpdate(callback(`t:n:${t.id}:m`), c.deps);
@@ -364,7 +364,7 @@ test("E5d · 'Próximas 7:00' a las 00:30 → hoy 07:00 (no pasado mañana), con
 // ───────────── 6. Tareas antiguas y reapertura ─────────────
 
 test("E6a · tarea anterior a la v0.4 (hora sin fecha): editarla no inventa avisos", async () => {
-  const c = makeDeps(new FakeAi({}), new Date("2026-12-07T20:00:00Z"));
+  const c = makeDepsWithFichas(new FakeAi({}), new Date("2026-12-07T20:00:00Z"));
   c.raw
     .prepare(
       `INSERT INTO tasks (chat_id, category, action, status, priority, due_time, due_kind, created_at, updated_at)
@@ -386,7 +386,7 @@ test("E6b · reabrir después del plazo: una vencida sin el confuso 'atrasado'",
   await handleUpdate(callback(`t:r:${t.id}`), c.deps);
   await tick(c, "2026-12-06T15:01:00Z");
   assert.equal(msgs(c).length, 1);
-  assert.equal(msgs(c)[0]!.text, "🔴 Vencida · A · Rx\nera antes de las 11:00 · ayer");
+  assert.equal(msgs(c)[0]!.text, "🔴 Vencida · A · cama 90 · Rx\nera antes de las 11:00 · ayer");
 });
 
 test("E6c · vencida fallida: no se reenvía al editar, sí al reabrir (una vez)", async () => {

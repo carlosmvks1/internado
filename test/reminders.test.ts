@@ -7,7 +7,7 @@ import { runScheduled } from "../src/index";
 import { runBatch } from "../src/process";
 import { dispatchReminders, syncReminders } from "../src/reminders";
 import { TelegramApiError } from "../src/telegram";
-import { CHAT, FakeAi, callback, makeDeps, task, textUpdate } from "./helpers";
+import { CHAT, FakeAi, callback, makeDeps, makeDepsWithFichas, task, textUpdate } from "./helpers";
 
 // Reloj base de makeDeps: 2026-12-05T13:00Z = 07:00 en Tegucigalpa (UTC−6).
 const T0 = new Date("2026-12-05T13:00:00Z");
@@ -32,7 +32,7 @@ async function confirmTasks(ctx: Ctx, notes: string[], aiTasks: unknown[], noteA
 const rxAntes11 = task(1, { patient: "A", action: "Rx tórax", category: "imagen", due_time: "11:00", due_kind: "antes_de" });
 
 async function setup(clock = T0) {
-  const ctx = makeDeps(new FakeAi({}), clock);
+  const ctx = makeDepsWithFichas(new FakeAi({}), clock);
   const [t] = await confirmTasks(ctx, ["A Rx tórax antes 11"], [rxAntes11]);
   return { ...ctx, t: t! };
 }
@@ -58,7 +58,7 @@ test("A1 · nota 07:00 'antes 11' → plazo hoy 11:00 Tegucigalpa (17:00 UTC)", 
 
 test("A2 · nota 23:30 'a las 6' → mañana 06:00 y la tarea queda ⚠️ para confirmar", async () => {
   const noteAt = at("2026-12-06T05:30:00Z"); // 23:30 local del 5
-  const ctx = makeDeps(new FakeAi({ tasks: [task(1, { action: "SV", due_time: "06:00", due_kind: "a_las" })], no_action: [] }), noteAt);
+  const ctx = makeDepsWithFichas(new FakeAi({ tasks: [task(1, { action: "SV", due_time: "06:00", due_kind: "a_las" })], no_action: [] }), noteAt);
   await handleUpdate(textUpdate("A SV a las 6", noteAt), ctx.deps);
   await handleUpdate(textUpdate("/procesar"), ctx.deps);
   await runBatch(ctx.queue[0]!, ctx.deps);
@@ -70,7 +70,7 @@ test("A2 · nota 23:30 'a las 6' → mañana 06:00 y la tarea queda ⚠️ para 
 });
 
 test("A3 · 'mañana' sin hora → sin plazo con hora y sin avisos (no se inventa una hora)", async () => {
-  const ctx = makeDeps(new FakeAi({}));
+  const ctx = makeDepsWithFichas(new FakeAi({}));
   const [t] = await confirmTasks(ctx, ["A IC cardio mañana"], [task(1, { action: "IC cardio", category: "interconsulta", due_text: "mañana" })]);
   assert.equal(t!.due_at, null);
   assert.equal(reminders(ctx).length, 0);
@@ -94,7 +94,7 @@ test("A5 · a la hora se envía un solo aviso, aunque corran dos ejecuciones a l
   assert.equal(a.sent + b.sent, 1);
   const msgs = reminderMsgs(ctx);
   assert.equal(msgs.length, 1);
-  assert.match(msgs[0]!.text, /^⏰ En 15 min · A · Rx tórax\nantes de las 11:00$/);
+  assert.match(msgs[0]!.text, /^⏰ En 15 min · A · cama 90 · Rx tórax\nantes de las 11:00$/);
   assert.deepEqual(msgs[0]!.opts!.keyboard!.flat().map((b) => b.text), ["✓ Hecha", "⏰ +15 min", "⏰ +1 h", "🕐 Cambiar plazo"]);
 });
 
@@ -163,7 +163,7 @@ test("A10 · ✓ Hecha desde el aviso: tarea hecha, avisos cancelados, mensaje e
 });
 
 test("A11 · /pendientes marca 🔴 las vencidas y ordena por fecha real entre días", async () => {
-  const ctx = makeDeps(new FakeAi({}));
+  const ctx = makeDepsWithFichas(new FakeAi({}));
   await confirmTasks(ctx, ["A Rx antes 11", "B USG mañana 8"], [
     task(1, { patient: "A", action: "Rx", category: "imagen", due_time: "11:00", due_kind: "antes_de" }),
     task(2, { patient: "B", action: "USG", category: "imagen", due_time: "08:00", due_kind: "a_las", due_text: "mañana", source_notes: [2] }),
@@ -173,7 +173,7 @@ test("A11 · /pendientes marca 🔴 las vencidas y ordena por fecha real entre d
   const list = ctx.tg.sent.at(-1)!.text;
   assert.match(list, /🔴 1 vencida/);
   // v0.4.2 (UX 2.0): la descripción y el plazo van en líneas separadas.
-  assert.match(list, /1\. A · Rx\n   🔴 Vencida · era antes de las 11:00\n2\. B · USG\n   ⏰ a las 08:00 · mañana/);
+  assert.match(list, /1\. A · cama 90 · Rx\n   🔴 Vencida · era antes de las 11:00\n2\. B · cama 91 · USG\n   ⏰ a las 08:00 · mañana/);
 });
 
 test("A12 · seguimiento de una tarea en espera: llega a las 2 h; si sale de en espera, se cancela", async () => {
@@ -188,7 +188,7 @@ test("A12 · seguimiento de una tarea en espera: llega a las 2 h; si sale de en 
   assert.equal(f.fire_at, "2026-12-05T15:00:00.000Z");
   await tick(ctx, "2026-12-05T15:00:00Z");
   const msg = reminderMsgs(ctx).at(-1)!;
-  assert.match(msg.text, /^🔔 Seguimiento · A · Rx tórax\nen espera desde 07:00/);
+  assert.match(msg.text, /^🔔 Seguimiento · A · cama 90 · Rx tórax\nen espera desde 07:00/);
   assert.deepEqual(msg.opts!.keyboard!.flat().map((b) => b.text), ["✓ Hecha", "↩ Pasar a pendiente", "⏰ +1 h", "⏰ +4 h"]);
 
   // Otro seguimiento y luego reabrir: se cancela.
@@ -208,7 +208,7 @@ test("A13 · caída de 3 h que cruza el plazo: solo llega la vencida, marcada co
   assert.equal(r.cancelled, 1);
   const msgs = reminderMsgs(ctx);
   assert.equal(msgs.length, 1);
-  assert.match(msgs[0]!.text, /^🔴 Vencida · A · Rx tórax\nera antes de las 11:00\n\(llega con retraso: debía llegarte el 05\/12 11:00 \(hoy\)\)$/);
+  assert.match(msgs[0]!.text, /^🔴 Vencida · A · cama 90 · Rx tórax\nera antes de las 11:00\n\(llega con retraso: debía llegarte el 05\/12 11:00 \(hoy\)\)$/);
 });
 
 test("A14 · Telegram falla y se recupera: un solo envío; un 403 queda 'failed' sin bucle", async () => {
@@ -259,7 +259,7 @@ test("A17 · syncReminders es idempotente", async () => {
 });
 
 test("A18 · tareas anteriores a la v0.4 (hora sin fecha): sin avisos y se ven como antes", async () => {
-  const ctx = makeDeps(new FakeAi({}));
+  const ctx = makeDepsWithFichas(new FakeAi({}));
   ctx.raw
     .prepare(
       `INSERT INTO tasks (chat_id, patient, category, action, status, priority, due_time, due_kind, created_at, updated_at)

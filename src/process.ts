@@ -158,8 +158,7 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
         if (ids.length === 1) it.episode_id = ids[0]!;
       }
       if (it.episode_id !== null) continue;
-      const alert = unresolvedAlert(it, candidates, hasEpisodes);
-      if (alert) it.alerts.push(alert);
+      it.alerts.push(unresolvedAlert(it, candidates, hasEpisodes));
     }
 
     const uncovered = result.uncoveredNotes.map((n) => notes[n - 1]!).filter(Boolean);
@@ -187,8 +186,8 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
   await maybeFinish(batchId, deps);
 }
 
-/** Aviso para una propuesta sin ingreso; null si puede guardarse así (encargo general). */
-export function unresolvedAlert(it: Pick<NewDraftItem, "kind" | "patient">, candidates: number, hasEpisodes: boolean): string | null {
+/** Aviso para una propuesta sin ingreso identificado. Toda propuesta sin ingreso lo lleva. */
+export function unresolvedAlert(it: Pick<NewDraftItem, "kind" | "patient">, candidates: number, hasEpisodes: boolean): string {
   const who = it.patient ? `«${it.patient}»` : null;
   const why = !who
     ? "la nota no dice de qué paciente es"
@@ -196,10 +195,10 @@ export function unresolvedAlert(it: Pick<NewDraftItem, "kind" | "patient">, cand
       ? `${who} coincide con ${candidates} ingresos`
       : hasEpisodes
         ? `${who} no coincide con ningún ingreso a la hora de la nota`
-        : `${who} todavía no tiene ficha (/nuevo)`;
+        : `${who} todavía no tiene ficha: creala con /nuevo (siglas y cama)`;
   if (it.kind !== "encargo") return `${PATIENT_ALERT} ${why[0]!.toUpperCase()}${why.slice(1)}. Elegilo (🛏 Paciente) antes de guardarla: no la asigno por mi cuenta.`;
-  // Sin ninguna ficha creada (uso anterior a v0.5) no hay ingreso que elegir: el encargo se guarda como antes.
-  if (!hasEpisodes) return null;
+  // También sin fichas creadas: no hay ingreso identificado, así que se pide crear o elegir el paciente.
+  // Una tarea general sin paciente solo existe si el usuario la marca «📋 Tarea general».
   return `${PATIENT_ALERT} ${why[0]!.toUpperCase()}${why.slice(1)}. Elegilo (🛏 Paciente) o, si no es de un paciente, «📋 Tarea general».`;
 }
 
@@ -220,8 +219,7 @@ export async function refreshPatientAlert(itemId: number, deps: Deps, chosen = f
     const at = (await repo.itemNoteTime(item.id)) ?? deps.now();
     const candidates = item.patient ? (await repo.resolveLabel(item.chat_id, item.patient, at)).length : 0;
     const has = (await repo.countEpisodes(item.chat_id, "activo")) + (await repo.countEpisodes(item.chat_id, "egresado")) > 0;
-    const alert = unresolvedAlert(item, candidates, has);
-    if (alert) alerts.push(alert);
+    alerts.push(unresolvedAlert(item, candidates, has));
   }
   await repo.setItemAlerts(item.id, alerts);
   await releaseIfResolved(item.id, deps);

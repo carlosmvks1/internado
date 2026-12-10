@@ -8,7 +8,7 @@ import { PAGE_SIZE, shortName, sortByAttention } from "../src/board";
 import { handleUpdate } from "../src/bot";
 import type { Task } from "../src/db";
 import type { Keyboard } from "../src/telegram";
-import { CHAT, FakeAi, callback, makeDeps, textUpdate } from "./helpers";
+import { CHAT, FakeAi, callback, makeDeps, makeDepsWithFichas, textUpdate } from "./helpers";
 
 const T0 = new Date("2026-12-05T13:00:00Z"); // 07:00 en Tegucigalpa
 type Ctx = ReturnType<typeof makeDeps>;
@@ -59,7 +59,7 @@ const tap = (c: Ctx, data: string) => handleUpdate(callback(data, BOARD_MSG), c.
 const allCallbacks = (kb: Keyboard | undefined) => (kb ?? []).flat().map((b) => b.callback_data);
 
 test("U1 · 14 tareas: 6 por página, 3 páginas, numeración continua y ◀ ▶", async () => {
-  const c = makeDeps(new FakeAi({}), T0);
+  const c = makeDepsWithFichas(new FakeAi({}), T0);
   seed(c, many(14));
   await handleUpdate(textUpdate("/pendientes"), c.deps);
   const p1 = c.tg.sent.at(-1)!;
@@ -82,7 +82,7 @@ test("U1 · 14 tareas: 6 por página, 3 páginas, numeración continua y ◀ ▶
 });
 
 test("U2 · botones en 2 columnas con número y nombre corto; descripción completa en el cuerpo", async () => {
-  const c = makeDeps(new FakeAi({}), T0);
+  const c = makeDepsWithFichas(new FakeAi({}), T0);
   seed(c, [
     { action: "reclamar resultado de hemocultivos del día", patient: "Cama 12" },
     { action: "ECG", patient: "Cama 2" },
@@ -103,7 +103,7 @@ test("U2 · botones en 2 columnas con número y nombre corto; descripción compl
 });
 
 test("U3 · sin prioridades: ni códigos P ni «urgente» en tablero, ficha ni edición (v0.5)", async () => {
-  const c = makeDeps(new FakeAi({}), T0);
+  const c = makeDepsWithFichas(new FakeAi({}), T0);
   // Tareas viejas con P0/P1 en la base: ya no se muestran ni cambian el orden.
   const [p0, p1] = seed(c, [
     { action: "avisar al residente", priority: "P0" },
@@ -121,7 +121,7 @@ test("U3 · sin prioridades: ni códigos P ni «urgente» en tablero, ficha ni e
 });
 
 test("U4 · orden por atención: vencidas primero, plazo próximo, resto (por creación) y en espera", async () => {
-  const c = makeDeps(new FakeAi({}), T0);
+  const c = makeDepsWithFichas(new FakeAi({}), T0);
   seed(c, [
     { action: "en espera", status: "en_espera" },
     { action: "sin plazo" },
@@ -147,7 +147,7 @@ test("U4 · orden por atención: vencidas primero, plazo próximo, resto (por cr
 });
 
 test("U5 · «Todas» incluye todas las pendientes y en espera; el total coincide con la base", async () => {
-  const c = makeDeps(new FakeAi({}), T0);
+  const c = makeDepsWithFichas(new FakeAi({}), T0);
   seed(c, [...many(9), { action: "esperando", status: "en_espera" }, { action: "lista", status: "hecha" }]);
   await handleUpdate(textUpdate("/pendientes"), c.deps);
   const n = (c.raw.prepare("SELECT COUNT(*) AS n FROM tasks WHERE status IN ('pendiente','en_espera')").get() as { n: number }).n;
@@ -162,7 +162,7 @@ test("U5 · «Todas» incluye todas las pendientes y en espera; el total coincid
 });
 
 test("U7 · todos los callback_data miden ≤ 64 bytes, aun con ids de 7 dígitos", async () => {
-  const c = makeDeps(new FakeAi({}), T0);
+  const c = makeDepsWithFichas(new FakeAi({}), T0);
   c.raw.exec("INSERT INTO sqlite_sequence (name, seq) VALUES ('tasks', 9999990)");
   const [id] = seed(c, [{ action: "x".repeat(200), status: "en_espera" }, ...many(8)]);
   assert.ok(id! > 9_999_990);
@@ -178,7 +178,7 @@ test("U7 · todos los callback_data miden ≤ 64 bytes, aun con ids de 7 dígito
 });
 
 test("U8 · dos toques: número → ✓ Hecha deja el tablero actualizado en el mismo mensaje", async () => {
-  const c = makeDeps(new FakeAi({}), T0);
+  const c = makeDepsWithFichas(new FakeAi({}), T0);
   const [a] = seed(c, [{ action: "reclamar hemograma" }, { action: "ECG", patient: "Cama 2" }]);
   await handleUpdate(textUpdate("/pendientes"), c.deps);
   const board = c.tg.sent.at(-1)!;
@@ -198,7 +198,7 @@ test("U8 · dos toques: número → ✓ Hecha deja el tablero actualizado en el 
 });
 
 test("U9 · ⏸ En espera vuelve al tablero y ofrece el seguimiento; 🔔 1 h confirma fecha y hora", async () => {
-  const c = makeDeps(new FakeAi({}), T0);
+  const c = makeDepsWithFichas(new FakeAi({}), T0);
   const [a] = seed(c, [{ action: "verificar ultrasonido", patient: "Cama 7" }]);
   await tap(c, `t:w:${a}::t1`);
   const board = lastScreen(c);
@@ -221,7 +221,7 @@ test("U9 · ⏸ En espera vuelve al tablero y ofrece el seguimiento; 🔔 1 h co
 });
 
 test("U11 · ⬅ Volver regresa a la misma vista y página; si ya no existe, a la última", async () => {
-  const c = makeDeps(new FakeAi({}), T0);
+  const c = makeDepsWithFichas(new FakeAi({}), T0);
   const ids = seed(c, many(7));
   await tap(c, `t:v:${ids[6]}::t2`);
   const back = lastScreen(c).keyboard!.flat().find((b) => b.text === "⬅ Volver")!;
@@ -235,7 +235,7 @@ test("U11 · ⬅ Volver regresa a la misma vista y página; si ya no existe, a l
 });
 
 test("U14 · si el mensaje ya no se puede editar, la vista llega en un mensaje nuevo", async () => {
-  const c = makeDeps(new FakeAi({}), T0);
+  const c = makeDepsWithFichas(new FakeAi({}), T0);
   const [a] = seed(c, [{ action: "BH" }]);
   c.tg.failEdits = true;
   await tap(c, `t:v:${a}::t1`);
@@ -245,7 +245,7 @@ test("U14 · si el mensaje ya no se puede editar, la vista llega en un mensaje n
 });
 
 test("U14b · botones de versiones anteriores siguen funcionando", async () => {
-  const c = makeDeps(new FakeAi({}), T0);
+  const c = makeDepsWithFichas(new FakeAi({}), T0);
   const [a, b] = seed(c, [{ action: "BH" }, { action: "ECG" }]);
   await tap(c, `t:v:${a}`); // lista vieja: la ficha llega como mensaje nuevo
   assert.match(c.tg.sent.at(-1)!.text, /^🛏 Cama 1\nBH/);
@@ -259,7 +259,7 @@ test("U14b · botones de versiones anteriores siguen funcionando", async () => {
 });
 
 test("U19 · /espera y /pendientes abren el tablero; una nota se sigue guardando con 👍", async () => {
-  const c = makeDeps(new FakeAi({}), T0);
+  const c = makeDepsWithFichas(new FakeAi({}), T0);
   seed(c, [{ action: "BH" }, { action: "US", status: "en_espera" }]);
   await handleUpdate(textUpdate("/espera"), c.deps);
   assert.match(c.tg.sent.at(-1)!.text, /^⏸ En espera · 1\n\n1\. Cama 1 · US\n   ⏸ En espera · sin seguimiento/);
@@ -269,7 +269,7 @@ test("U19 · /espera y /pendientes abren el tablero; una nota se sigue guardando
 });
 
 test("U20 · editar desde la ficha conserva la vuelta al tablero de origen", async () => {
-  const c = makeDeps(new FakeAi({}), T0);
+  const c = makeDepsWithFichas(new FakeAi({}), T0);
   const [a] = seed(c, [{ action: "BH" }]);
   await tap(c, `t:e:${a}::w1`);
   const edit = lastScreen(c).keyboard!;
@@ -281,7 +281,7 @@ test("U20 · editar desde la ficha conserva la vuelta al tablero de origen", asy
 // ───────────── v0.4.3 · Deshacer, Editar, Nota original ─────────────
 
 test("U10 · ↩ Deshacer dentro de 15 min devuelve el estado y los avisos, sin repetir los enviados", async () => {
-  const c = makeDeps(new FakeAi({}), T0);
+  const c = makeDepsWithFichas(new FakeAi({}), T0);
   const [a] = seed(c, [{ action: "BH", due_time: "11:00", due_at: "2026-12-05T17:00:00.000Z" }]);
   const { syncReminders, dispatchReminders } = await import("../src/reminders");
   await syncReminders(a!, c.deps);
@@ -306,7 +306,7 @@ test("U10 · ↩ Deshacer dentro de 15 min devuelve el estado y los avisos, sin 
 });
 
 test("U10b · Deshacer no corre si pasaron más de 15 min o la tarea cambió después", async () => {
-  const c = makeDeps(new FakeAi({}), T0);
+  const c = makeDepsWithFichas(new FakeAi({}), T0);
   const [a, b] = seed(c, [{ action: "BH" }, { action: "ECG" }]);
   await tap(c, `t:h:${a}::t1`);
   const late = lastScreen(c).keyboard!.flat().find((x) => x.text === "↩ Deshacer")!.callback_data;
@@ -323,7 +323,7 @@ test("U10b · Deshacer no corre si pasaron más de 15 min o la tarea cambió des
 });
 
 test("U10c · deshacer «Hecha» de una tarea en espera la devuelve a espera y vuelve a ofrecer el seguimiento", async () => {
-  const c = makeDeps(new FakeAi({}), T0);
+  const c = makeDepsWithFichas(new FakeAi({}), T0);
   const [a] = seed(c, [{ action: "US", status: "en_espera" }]);
   await tap(c, `t:n:${a}:60:w1`);
   await tap(c, `t:h:${a}::w1`);
@@ -334,7 +334,7 @@ test("U10c · deshacer «Hecha» de una tarea en espera la devuelve a espera y v
 });
 
 test("U12 · Editar: solo acción y paciente; un botón de prioridad viejo no cambia nada", async () => {
-  const c = makeDeps(new FakeAi({}), T0);
+  const c = makeDepsWithFichas(new FakeAi({}), T0);
   const [a] = seed(c, [{ action: "BH", priority: "P2", due_time: "11:00", due_at: "2026-12-05T17:00:00.000Z" }]);
   await tap(c, `t:e:${a}::t1`);
   const edit = lastScreen(c);
@@ -348,7 +348,7 @@ test("U12 · Editar: solo acción y paciente; un botón de prioridad viejo no ca
 });
 
 test("U13 · 📝 Nota original muestra hora y texto; la ficha ya no repite la nota", async () => {
-  const c = makeDeps(new FakeAi({ tasks: [], no_action: [] }), T0);
+  const c = makeDepsWithFichas(new FakeAi({ tasks: [], no_action: [] }), T0);
   const ai = c.deps.ai as FakeAi;
   ai.response = {
     tasks: [{ n: 1, patient: "Cama 1", category: "laboratorio", action: "reclamar hemograma", status: "pendiente", due_time: null, due_kind: null, due_text: null, depends_on: null, source_notes: [1], doubt: null }],
@@ -368,14 +368,14 @@ test("U13 · 📝 Nota original muestra hora y texto; la ficha ya no repite la n
   assert.doesNotMatch(ficha.text, /«/);
   const btnNote = ficha.keyboard!.flat().find((b) => b.text === "📝 Nota original")!;
   await tap(c, btnNote.callback_data);
-  assert.equal(lastScreen(c).text, "📝 Nota original de: Cama 1 · reclamar hemograma\n\n07:05 — «Cama 1: reclamar hemograma, urge»");
+  assert.equal(lastScreen(c).text, "📝 Nota original de: P1 · cama 1 · reclamar hemograma\n\n07:05 — «Cama 1: reclamar hemograma, urge»");
   assert.deepEqual(lastScreen(c).keyboard!.flat().map((b) => b.text), ["⬅ Volver a la tarea"]);
   await tap(c, lastScreen(c).keyboard![0]![0]!.callback_data);
-  assert.match(lastScreen(c).text, /^🛏 Cama 1\nreclamar hemograma/);
+  assert.match(lastScreen(c).text, /^🛏 P1 · cama 1\nreclamar hemograma/);
 });
 
 test("U13b · la ficha ordena las acciones: principales, secundarias, nota, volver", async () => {
-  const c = makeDeps(new FakeAi({}), T0);
+  const c = makeDepsWithFichas(new FakeAi({}), T0);
   const [a, b] = seed(c, [{ action: "BH" }, { action: "ECG", status: "hecha" }]);
   c.raw.prepare("INSERT INTO notes (chat_id, message_id, text, sent_at, received_at, status) VALUES (?, 1, 'BH', ?, ?, 'processed')").run(CHAT, T0.toISOString(), T0.toISOString());
   c.raw.prepare("INSERT INTO task_notes (task_id, note_id) VALUES (?, 1)").run(a!);

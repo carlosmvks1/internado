@@ -99,6 +99,34 @@ export function makeDeps(ai: AiRunner, start = new Date("2026-12-05T13:00:00Z"))
   return { deps, tg, raw, clock, queue };
 }
 
+/**
+ * Fichas de los pacientes que usan las pruebas anteriores a v0.5 («A», «B», «Cama 1»…).
+ * Desde v0.5.1 ninguna propuesta se guarda sin ingreso identificado, así que esas pruebas
+ * (avisos, plazos, borrador) parten de un chat con fichas, como lo usaría el interno hoy.
+ * Las letras se resuelven por siglas; «Cama N», por la cama N. Abiertas antes de cualquier nota.
+ */
+export const LEGACY_LABELS = ["A", "B", "C", "K", "Cama 1", "Cama 2", "Cama 3", "Cama 7", "Cama 12"];
+
+export function seedFichas(raw: DatabaseSync, labels: string[] = LEGACY_LABELS, chatId = CHAT): void {
+  const at = "2026-11-01T12:00:00.000Z";
+  labels.forEach((label, i) => {
+    const bed = /^cama\s*(\S+)$/i.exec(label)?.[1] ?? `9${i}`;
+    const alias = /^cama/i.test(label) ? `P${bed}` : label;
+    const p = raw.prepare(`INSERT INTO patients (chat_id, alias, created_at, updated_at) VALUES (?, ?, ?, ?)`).run(chatId, alias, at, at);
+    const e = raw
+      .prepare(`INSERT INTO episodes (chat_id, patient_id, bed, opened_at, updated_at) VALUES (?, ?, ?, ?, ?)`)
+      .run(chatId, Number(p.lastInsertRowid), bed, at, at);
+    raw.prepare(`INSERT INTO bed_assignments (chat_id, episode_id, bed, from_at) VALUES (?, ?, ?, ?)`).run(chatId, Number(e.lastInsertRowid), bed, at);
+  });
+}
+
+/** makeDeps con las fichas de LEGACY_LABELS ya creadas. */
+export function makeDepsWithFichas(ai: AiRunner, start?: Date) {
+  const ctx = makeDeps(ai, start);
+  seedFichas(ctx.raw);
+  return ctx;
+}
+
 let messageId = 1;
 export function textUpdate(text: string, date = new Date("2026-12-05T12:00:00Z")) {
   const id = messageId++;

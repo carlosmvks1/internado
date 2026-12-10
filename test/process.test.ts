@@ -3,13 +3,13 @@ import { test } from "node:test";
 import { validateDraft } from "../src/ai/validate";
 import { handleUpdate } from "../src/bot";
 import { STALE_MS, runBatch, sweep } from "../src/process";
-import { CHAT, FakeAi, makeDeps, task, textUpdate } from "./helpers";
+import { CHAT, FakeAi, makeDeps, makeDepsWithFichas, task, textUpdate } from "./helpers";
 
 const notes = (...texts: string[]) => texts.map((text, i) => ({ n: i + 1, time: "06:00", text }));
 
 test("flujo completo: notas → /procesar → borrador → confirmar todo → tareas", async () => {
   const ai = new FakeAi({ tasks: [task(1, { action: "reclamar BH" }), task(2, { action: "Rx tórax" })], no_action: [] });
-  const { deps, tg, raw, queue } = makeDeps(ai);
+  const { deps, tg, raw, queue } = makeDepsWithFichas(ai);
   await handleUpdate(textUpdate("A reclamar BH"), deps);
   await handleUpdate(textUpdate("A Rx tórax"), deps);
   await handleUpdate(textUpdate("/procesar"), deps);
@@ -33,7 +33,7 @@ test("número de tarea repetido: se renumera y queda para revisión", () => {
 
 test("número repetido: ninguna nota se pierde ni queda procesada sin tarea", async () => {
   const ai = new FakeAi({ tasks: [task(1), task(1, { source_notes: [2], action: "otra" })], no_action: [] });
-  const { deps, raw, queue } = makeDeps(ai);
+  const { deps, raw, queue } = makeDepsWithFichas(ai);
   await handleUpdate(textUpdate("A uno"), deps);
   await handleUpdate(textUpdate("A dos"), deps);
   await handleUpdate(textUpdate("/procesar"), deps);
@@ -47,7 +47,7 @@ test("número repetido: ninguna nota se pierde ni queda procesada sin tarea", as
 
 test("si Telegram falla al enviar el borrador, el reintento lo manda una sola vez", async () => {
   const ai = new FakeAi({ tasks: [task(1), task(2)], no_action: [] });
-  const { deps, tg, queue } = makeDeps(ai);
+  const { deps, tg, queue } = makeDepsWithFichas(ai);
   await handleUpdate(textUpdate("A uno"), deps);
   await handleUpdate(textUpdate("A dos"), deps);
   await handleUpdate(textUpdate("/procesar"), deps);
@@ -66,7 +66,7 @@ test("si Telegram falla al enviar el borrador, el reintento lo manda una sola ve
 
 test("sweep libera un procesamiento colgado, devuelve las notas y avisa", async () => {
   const ai = new FakeAi({ tasks: [task(1)], no_action: [] });
-  const { deps, tg, raw, clock, queue } = makeDeps(ai);
+  const { deps, tg, raw, clock, queue } = makeDepsWithFichas(ai);
   await handleUpdate(textUpdate("A uno"), deps);
   await handleUpdate(textUpdate("/procesar"), deps);
   assert.equal(queue.length, 1); // nunca se consume: el Worker "se cortó"
@@ -87,14 +87,14 @@ test("sweep libera un procesamiento colgado, devuelve las notas y avisa", async 
 });
 
 test("sweep borra pedidos de edición viejos", async () => {
-  const { deps, clock } = makeDeps(new FakeAi({}));
+  const { deps, clock } = makeDepsWithFichas(new FakeAi({}));
   await deps.repo.saveInputPrompt(CHAT, 1, { target: "task", target_id: 1, field: "action" }, clock.now);
   clock.now = new Date(clock.now.getTime() + 8 * 24 * 3600 * 1000);
   assert.equal((await sweep(deps)).prompts, 1);
 });
 
 test("si la IA falla, las notas vuelven a la bandeja", async () => {
-  const { deps, tg, queue } = makeDeps(new FakeAi(new Error("límite diario")));
+  const { deps, tg, queue } = makeDepsWithFichas(new FakeAi(new Error("límite diario")));
   await handleUpdate(textUpdate("A uno"), deps);
   await handleUpdate(textUpdate("/procesar"), deps);
   await runBatch(queue[0]!, deps);
@@ -103,7 +103,7 @@ test("si la IA falla, las notas vuelven a la bandeja", async () => {
 });
 
 test("respuesta vacía de la IA: es una falla, no un borrador cerrado", async () => {
-  const { deps, tg, raw, queue } = makeDeps(new FakeAi({ tasks: [], no_action: [] }));
+  const { deps, tg, raw, queue } = makeDepsWithFichas(new FakeAi({ tasks: [], no_action: [] }));
   await handleUpdate(textUpdate("Cama 1: hemograma"), deps);
   await handleUpdate(textUpdate("/procesar"), deps);
   await runBatch(queue[0]!, deps);
@@ -123,7 +123,7 @@ test("lee la respuesta de la IA en formato propio y en formato OpenAI (gpt-oss)"
 test("flujo completo con respuesta en formato OpenAI", async () => {
   const content = JSON.stringify({ tasks: [task(1, { patient: "Cama 1", action: "hemograma" })], no_action: [] });
   const ai = { run: async () => ({ choices: [{ message: { role: "assistant", content } }] }) };
-  const { deps, tg, queue } = makeDeps(ai);
+  const { deps, tg, queue } = makeDepsWithFichas(ai);
   await handleUpdate(textUpdate("Cama 1: hemograma"), deps);
   await handleUpdate(textUpdate("/procesar"), deps);
   await runBatch(queue[0]!, deps);
@@ -143,7 +143,7 @@ const cbUpdate = (data: string, messageId: number) => ({
 });
 
 async function draftWith(tasks: unknown[], texts: string[]) {
-  const ctx = makeDeps(new FakeAi({ tasks, no_action: [] }));
+  const ctx = makeDepsWithFichas(new FakeAi({ tasks, no_action: [] }));
   for (const t of texts) await handleUpdate(textUpdate(t), ctx.deps);
   await handleUpdate(textUpdate("/procesar"), ctx.deps);
   await runBatch(ctx.queue[0]!, ctx.deps);
