@@ -10,12 +10,18 @@
  *   «superior a») y números; no se exige el mismo texto.
  */
 import type { Piece } from "./schema";
-import { normalized, orderVerb, stem, studyOf } from "./terms";
+import { normalized, orderVerb, stem, studyOf, verbClassOf, type VerbClass } from "./terms";
 
 export type ProblemClass = "incorrecta" | "ambigua" | "sin_respaldo";
+/** Campo de la pieza al que se refiere una contradicción explícita (se resuelve eligiendo ese campo). */
+export type ProblemField = "certeza" | "texto" | "plazo" | "vigencia";
 export interface Problem {
   cls: ProblemClass;
   text: string;
+  /** Solo en «incorrecta»: el campo que contradice la nota (por defecto, el texto). */
+  field?: ProblemField;
+  /** Solo en «incorrecta»: lo que dice la nota para ese campo, si se puede usar tal cual. */
+  said?: string;
 }
 
 /** Pacientes registrados (siglas y camas de los ingresos activos), para no confundirlos con abreviaturas. */
@@ -175,9 +181,9 @@ export function certaintyProblem(clause: string | null, proposed: Certainty, dx:
   if (said === proposed) return null;
   if (said === "no_confirmada")
     return proposed === "confirmada"
-      ? { cls: "incorrecta", text: `La nota dice «${clause}» (no confirmada) y la IA la propuso como «confirmada».` }
+      ? { cls: "incorrecta", field: "certeza", said: "no confirmada", text: `La nota dice «${clause}» (no confirmada) y la IA la propuso como «confirmada».` }
       : { cls: "ambigua", text: `«${clause}» dice que no se confirmó, sin decir si sigue en sospecha o se descartó; la IA la propuso como «${proposed}».` };
-  return { cls: "incorrecta", text: `La nota dice «${clause}» (${said}) y la IA la propuso como «${proposed}».` };
+  return { cls: "incorrecta", field: "certeza", said, text: `La nota dice «${clause}» (${said}) y la IA la propuso como «${proposed}».` };
 }
 
 /** Certeza de un dato clínico escrito como «X confirmada»: solo si la cláusula la respalda sin ambigüedad. */
@@ -220,7 +226,7 @@ export function revocationProblem(note: string, clause: string | null, p: Pick<P
     const w = normalized(m[2]!);
     if (w.length < 2 || !mine.some((x) => x === (/^\d/.test(w) ? w : w.slice(0, 4)) || stem(x) === stem(w))) continue;
     if (clauseAt >= 0 && m.index! > clauseAt)
-      return { cls: "incorrecta", text: `Después, la nota dice «${m[0].trim()}»: revisá si esta tarea sigue vigente.` };
+      return { cls: "incorrecta", field: "vigencia", text: `Después, la nota dice «${m[0].trim()}»: revisá si esta tarea sigue vigente.` };
     return { cls: "ambigua", text: `La nota también dice «${m[0].trim()}»: revisá si esta tarea sigue vigente.` };
   }
   return null;
@@ -241,6 +247,59 @@ export function tentativeProblem(clause: string | null, p: Pick<Piece, "text" | 
   for (const m of clause.matchAll(/(?<![\p{L}])posibl(?:e|emente)\s+((?:[\p{L}\d]+\s+){0,2}[\p{L}\d]+)/giu)) {
     if (contentStems(m[1]!).some((w) => mine.has(w)))
       return { cls: "incorrecta", text: `La nota dice «${m[0]}»: es una posibilidad, no una orden.` };
+  }
+  return null;
+}
+
+// ───────────── Acción: verbo operativo y destino ─────────────
+
+/** Lugares a los que va o de donde sale un encargo: «en farmacia», «a micro», «al laboratorio». */
+const DESTINATION =
+  /(?<![\p{L}])(?:en|a|al|a\s+la|del|de\s+la|desde)\s+(farmacia|laboratorio|lab|micro(?:biolog[ií]a)?|patolog[ií]a|banco\s+de\s+sangre|rayos\s*x|radiolog[ií]a|imagenolog[ií]a|imagen(?:es)?|archivo|admisi[oó]n|trabajo\s+social|emergencia|quir[oó]fano|uci|bodega|caja|almac[eé]n|central\s+de\s+equipos)(?![\p{L}])/iu;
+
+/** Clases de verbo que dicen lo mismo: ir a buscar algo es conseguirlo. */
+function sameAction(a: VerbClass, b: VerbClass): boolean {
+  if (a === b) return true;
+  const pair = new Set([a, b]);
+  return pair.has("conseguir") && pair.has("reclamar");
+}
+
+/** Verbos de la tabla que aparecen como infinitivo en la cláusula, sin los tentativos («valorar»). */
+function clauseVerbs(clause: string): { verb: string; cls: VerbClass }[] {
+  return fold(clause)
+    .split(/[^\p{L}]+/u)
+    .filter(Boolean)
+    .flatMap((w) => {
+      const cls = verbClassOf(w);
+      return cls && cls !== "otro" ? [{ verb: w, cls }] : [];
+    });
+}
+
+/**
+ * Un encargo debe hacer lo que dice su frase: «Conseguir furosemida en farmacia» no es «Solicitar
+ * furosemida». Se compara la clase del verbo (pedir, reclamar, llevar, avisar, conseguir), así que
+ * las paráfrasis («pedir» = «solicitar», «buscar» = «recoger») no cuentan; y si la frase dice adónde
+ * o de dónde, la tarea tiene que decirlo.
+ */
+export function actionProblem(clause: string | null, p: Pick<Piece, "text" | "kind">): Problem | null {
+  if (clause === null || p.kind !== "encargo") return null;
+  const said = clause.trim().replace(/^\p{Ll}/u, (c) => c.toLocaleUpperCase("es"));
+  const mine = orderVerb(p.text);
+  if (mine && mine.cls !== "otro") {
+    const verbs = clauseVerbs(clause);
+    if (verbs.length && !verbs.some((v) => sameAction(v.cls, mine.cls))) {
+      const v = verbs[0]!;
+      return { cls: "incorrecta", field: "texto", said, text: `La nota dice «${v.verb}» («${clause.trim()}») y la tarea dice «${mine.verb}»: no es la misma acción.` };
+    }
+  }
+  // El destino importa al ir a buscar, conseguir o llevar algo; en «pedir X al laboratorio» va implícito.
+  const dest = DESTINATION.exec(clause);
+  const moves = [mine?.cls, ...clauseVerbs(clause).map((v) => v.cls)].some((c) => c === "conseguir" || c === "llevar" || c === "reclamar");
+  if (dest && moves) {
+    const place = contentStems(dest[1]!);
+    const text = new Set(contentStems(p.text));
+    if (place.length && !place.some((w) => text.has(w)))
+      return { cls: "incorrecta", field: "texto", said, text: `La nota dice «${dest[0].trim()}» y la tarea no dice dónde («${p.text}»).` };
   }
   return null;
 }
@@ -333,8 +392,8 @@ export function dayProblem(clause: string | null, p: Pick<Piece, "text" | "kind"
   clause = dayScope(clause, p);
   const inClause = TOMORROW.exec(clause);
   const inPiece = TOMORROW.test(`${p.text} ${p.due_text ?? ""}`);
-  if (inClause && !inPiece) return { cls: "incorrecta", text: `La nota dice «${inClause[0]}» y la tarea quedó sin ese plazo.` };
-  if (!inClause && inPiece) return { cls: "incorrecta", text: `La tarea dice «mañana», pero su frase en la nota no («${clause}»).` };
+  if (inClause && !inPiece) return { cls: "incorrecta", field: "plazo", text: `La nota dice «${inClause[0]}» y la tarea quedó sin ese plazo.` };
+  if (!inClause && inPiece) return { cls: "incorrecta", field: "plazo", text: `La tarea dice «mañana», pero su frase en la nota no («${clause}»).` };
   return null;
 }
 

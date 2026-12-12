@@ -33,13 +33,25 @@ import { episodeLabel } from "./patients";
 import { applyPatientInput, handleLinkButton, handlePatientButton, patientCommand } from "./patientFlow";
 import { parseDue } from "./priority";
 import { activeFollowup, changeTask, dueFields, reminderView, setFollowup, snooze } from "./reminders";
-import { confirmAll, confirmItem, maybeFinish, refreshHeader, refreshPatientAlert, releaseIfResolved, saveDraft, startProcessing } from "./process";
+import {
+  confirmAll,
+  confirmItem,
+  maybeFinish,
+  refreshHeader,
+  refreshPatientAlert,
+  releaseIfResolved,
+  resolveContradiction,
+  saveDraft,
+  startProcessing,
+} from "./process";
 import {
   STATUS_CODE,
   STATUS_LABEL,
   BLOCKER_TEXT,
   CERTAINTY_CODE,
   KIND_CODE,
+  RESOLVE_FIELD,
+  openContradictions,
   blockers,
   editText,
   itemEditKeyboard,
@@ -451,6 +463,9 @@ async function handleItemButton(
       const kind = KIND_CODE[arg ?? ""];
       if (!kind) return answer("Opción inválida.");
       const wasPiece = item.kind !== "encargo";
+      // Si deja de ser impresión, la certeza en contradicción deja de existir: queda la traza de la decisión.
+      if (kind !== "impresion" && item.kind === "impresion")
+        await resolveContradiction(item.id, "certeza", `sin certeza (tipo: ${kind})`, "el usuario cambió el tipo de pieza", deps);
       await repo.updateItem(item.id, {
         kind,
         certainty: kind === "impresion" ? (item.certainty ?? "sospecha") : null,
@@ -464,9 +479,32 @@ async function handleItemButton(
     case "u": {
       const certainty = CERTAINTY_CODE[arg ?? ""];
       if (!certainty || item.kind !== "impresion") return answer("Opción inválida.");
+      // Elegir la certeza es la única forma de resolver una contradicción de certeza (con traza).
+      const resolved = await resolveContradiction(item.id, "certeza", certainty, "certeza elegida por el usuario", deps);
       await repo.updateItem(item.id, { certainty });
+      await releaseIfResolved(item.id, deps);
       await show((await repo.getItem(item.id))!, "edit");
-      return answer("Certeza actualizada");
+      return answer(resolved ? "Contradicción resuelta: certeza elegida" : "Certeza actualizada");
+    }
+    case "r": {
+      // Resolución explícita de una contradicción de texto, plazo o vigencia: t/p/v + k (mantener) o n (usar la nota).
+      const field = RESOLVE_FIELD[arg?.[0] ?? ""];
+      const choice = arg?.[1];
+      const c = field ? openContradictions(item).find((x) => x.field === field) : undefined;
+      if (!field || !c || (choice !== "k" && choice !== "n") || (choice === "n" && (field !== "texto" || !c.said))) {
+        await show(item, "edit");
+        return answer("Esa contradicción ya no está abierta.");
+      }
+      if (choice === "n") {
+        await resolveContradiction(item.id, field, c.said!, "el usuario usó la frase de la nota", deps);
+        await repo.updateItem(item.id, { action: c.said! });
+      } else {
+        const kept = field === "plazo" ? (item.due_text ?? item.due_time ?? "sin plazo") : item.action;
+        await resolveContradiction(item.id, field, kept, "el usuario mantuvo la propuesta", deps);
+      }
+      await releaseIfResolved(item.id, deps);
+      await show((await repo.getItem(item.id))!, "edit");
+      return answer("Contradicción resuelta");
     }
     case "k": {
       if (!messageId) return answer();
@@ -498,11 +536,13 @@ async function handleItemButton(
       return answer("🚫 No se guarda");
     }
     case "q": {
-      // El usuario declara que la duda está resuelta (sin cambiar el texto).
+      // El usuario declara que la duda está resuelta (sin cambiar el texto). No alcanza para una
+      // contradicción explícita con la nota (⛔): esa se resuelve eligiendo el valor de su campo.
       await repo.updateItem(item.id, { doubt: null });
       await releaseIfResolved(item.id, deps);
-      await show((await repo.getItem(item.id))!, "edit");
-      return answer("Duda resuelta");
+      const fresh = (await repo.getItem(item.id))!;
+      await show(fresh, "edit");
+      return answer(openContradictions(fresh).length ? "Falta resolver la contradicción ⛔: elegí el valor de ese campo" : "Duda resuelta");
     }
     case "x": {
       const changed = await repo.decideItem(item.id, "discarded", deps.now());
@@ -782,7 +822,10 @@ async function applyInput(
   if (prompt.target === "item") {
     const item = await repo.getItem(prompt.target_id);
     if (!item || item.chat_id !== chatId) return;
-    // Reescribir la acción es aclarar qué hay que hacer: la duda de la IA queda resuelta.
+    // Reescribir la acción es aclarar qué hay que hacer: la duda de la IA queda resuelta, y también una
+    // contradicción del texto (o del plazo, si se corrigió el plazo), con su traza.
+    if (item.decision === "pending" && prompt.field === "action") await resolveContradiction(item.id, "texto", value, "el usuario corrigió el texto", deps);
+    if (item.decision === "pending" && prompt.field === "due") await resolveContradiction(item.id, "plazo", value === "-" ? "sin plazo" : value, "el usuario corrigió el plazo", deps);
     if (!(await repo.updateItem(item.id, prompt.field === "action" ? { ...fields, doubt: null } : fields))) {
       await tg.sendMessage(chatId, "Esa tarea ya fue confirmada o descartada; no se cambió.");
     } else {

@@ -72,15 +72,74 @@ function notesLine(notes: string[]): string {
 
 // ───────────── Borrador ─────────────
 
-/** Una propuesta con duda o alertas no entra en "Confirmar todo". */
+/** Una propuesta con duda o alertas abiertas no entra en "Confirmar todo". La traza de una contradicción
+ *  ya resuelta (✔) no es una alerta: queda para el registro. */
 export function needsReview(item: Pick<DraftItem, "doubt" | "alerts">): boolean {
-  return Boolean(item.doubt) || item.alerts.length > 0;
+  return Boolean(item.doubt) || openAlerts(item).length > 0;
 }
 
 /** Comienzo de la alerta «¿De qué paciente es?» (process.ts la agrega y la quita). */
 export const PATIENT_ALERT = "¿De qué paciente es?";
 
-export type Blocker = "patient" | "doubt";
+// ───────────── Contradicciones explícitas (v0.5.4) ─────────────
+// Una pieza que contradice su frase de la nota (certeza, negación, condición, plazo, acción, revocación)
+// lleva una alerta ⛔ por campo. Se resuelve solo eligiendo ese campo: la certeza en su fila, el texto
+// (corregido, «Usar la nota» o «Mantener»), el plazo, o «Mantener» la vigencia. «✓ Ya está claro» no
+// alcanza. Al resolverla, la alerta se convierte en una traza ✔ que se guarda con la pieza.
+
+export const CONTRADICTION_ALERT = "⛔ Contradicción";
+export const RESOLVED_ALERT = "✔ Resuelto";
+export type ContradictionField = "certeza" | "texto" | "plazo" | "vigencia";
+export const CONTRADICTION_FIELDS: ContradictionField[] = ["certeza", "texto", "plazo", "vigencia"];
+export interface Contradiction {
+  field: ContradictionField;
+  reason: string;
+  /** Lo que dice la nota para ese campo, si se puede usar tal cual. */
+  said: string | null;
+}
+export interface ResolvedContradiction extends Contradiction {
+  proposed: string;
+  chosen: string;
+  how: string;
+}
+
+export function contradictionAlert(c: Contradiction): string {
+  return `${CONTRADICTION_ALERT} (${c.field}): ${c.reason}${c.said ? ` Según la nota: «${c.said}».` : ""}`;
+}
+
+export function parseContradiction(a: string): Contradiction | null {
+  const m = /^⛔ Contradicción \((certeza|texto|plazo|vigencia)\): ([\s\S]*?)(?: Según la nota: «([\s\S]*)»\.)?$/u.exec(a);
+  return m ? { field: m[1] as ContradictionField, reason: m[2]!, said: m[3] ?? null } : null;
+}
+
+export function resolvedAlert(r: ResolvedContradiction): string {
+  return `${RESOLVED_ALERT} (${r.field}): ${r.reason}${r.said ? ` Según la nota: «${r.said}».` : ""} · Propuesta de la IA: «${r.proposed}» · Elegido: «${r.chosen}» (${r.how}).`;
+}
+
+export function parseResolved(a: string): ResolvedContradiction | null {
+  const m = /^✔ Resuelto \((certeza|texto|plazo|vigencia)\): ([\s\S]*?)(?: Según la nota: «([\s\S]*?)»\.)? · Propuesta de la IA: «([\s\S]*)» · Elegido: «([\s\S]*)» \(([^()]*)\)\.$/u.exec(a);
+  return m ? { field: m[1] as ContradictionField, reason: m[2]!, said: m[3] ?? null, proposed: m[4]!, chosen: m[5]!, how: m[6]! } : null;
+}
+
+/** Alertas que todavía piden algo (las trazas ✔ no). */
+export function openAlerts(item: Pick<DraftItem, "alerts">): string[] {
+  return item.alerts.filter((a) => !a.startsWith(RESOLVED_ALERT));
+}
+
+/** Contradicciones sin resolver de una propuesta. */
+export function openContradictions(item: Pick<DraftItem, "alerts">): Contradiction[] {
+  return item.alerts.map(parseContradiction).filter((c): c is Contradiction => c !== null);
+}
+
+export function hasContradiction(item: Pick<DraftItem, "alerts">, field?: ContradictionField): boolean {
+  return openContradictions(item).some((c) => !field || c.field === field);
+}
+
+function alertLine(a: string): string {
+  return a.startsWith(CONTRADICTION_ALERT) || a.startsWith(RESOLVED_ALERT) ? a : `⚠️ ${a}`;
+}
+
+export type Blocker = "patient" | "doubt" | "contradiction";
 
 /**
  * Lo que impide guardar una propuesta aunque se marque: tocar ⚠️ no alcanza.
@@ -92,12 +151,14 @@ export function blockers(item: Pick<DraftItem, "kind" | "episode_id" | "alerts" 
   const out: Blocker[] = [];
   if ((item.kind !== "encargo" && item.episode_id === null) || item.alerts.some((a) => a.startsWith(PATIENT_ALERT))) out.push("patient");
   if (item.doubt) out.push("doubt");
+  if (hasContradiction(item)) out.push("contradiction");
   return out;
 }
 
 export const BLOCKER_TEXT: Record<Blocker, string> = {
   patient: "elegir el paciente (🛏 Paciente)",
   doubt: "aclarar la duda (✏️ Texto o ✓ Ya está claro)",
+  contradiction: "resolver la contradicción con la nota (⛔: elegí el valor de ese campo; «Ya está claro» no alcanza)",
 };
 
 export function itemText(item: DraftItem): string {
@@ -109,7 +170,7 @@ export function itemText(item: DraftItem): string {
     detailLine(item),
     notesLine(item.notes),
     item.decision === "pending" && item.doubt ? `❓ ${item.doubt}` : "",
-    ...(item.decision === "pending" ? item.alerts.map((a) => `⚠️ ${a}`) : []),
+    ...(item.decision === "pending" ? item.alerts.map(alertLine) : []),
   ]
     .filter(Boolean)
     .join("\n");
@@ -129,7 +190,7 @@ export function editText(
       ? blockers({ kind: f.kind, episode_id: f.episode_id, alerts: f.alerts, doubt: f.doubt ?? null })
       : [];
   const top = missing.length ? `⚠️ Para poder guardarla falta: ${missing.map((b) => BLOCKER_TEXT[b]).join(" · ")}.\n` : "";
-  const doubt = f.doubt ? `\n❓ ${f.doubt}` : "";
+  const doubt = (f.doubt ? `\n❓ ${f.doubt}` : "") + contradictionLines(f.alerts ?? []);
   if (!f.kind || f.kind === "encargo") {
     const who = f.patient_label ? `\n🛏 ${f.patient_label}` : f.kind ? `\n🛏 ${f.patient ? `${f.patient} → sin ingreso` : "sin paciente"}` : "";
     return `${top}✏️ Editando\n${title(f)}\n${detailLine(f, ctx)}${who}${doubt}\n${notesLine(f.notes)}\n\nTocá un campo para cambiarlo.`;
@@ -149,6 +210,27 @@ export function editText(
     .filter((l, idx, a) => l !== "" || (idx > 0 && a[idx - 1] !== ""))
     .join("\n");
 }
+
+const CONTRADICTION_HINT: Record<ContradictionField, string> = {
+  certeza: "Elegí la certeza en su fila (la de la nota o la propuesta): no se guarda hasta que la elijas.",
+  texto: "Corregí el texto (✏️ Texto), usá la frase de la nota o mantené la propuesta.",
+  plazo: "Corregí el plazo (🕐 Plazo) o mantené el propuesto.",
+  vigencia: "Si ya no va, 🚫 No guardar; si sigue vigente, «Sigue vigente».",
+};
+
+/** Contradicciones abiertas (con qué hacer) y resueltas (traza), para la vista de edición. */
+function contradictionLines(alerts: string[]): string {
+  const lines: string[] = [];
+  for (const a of alerts) {
+    const c = parseContradiction(a);
+    if (c) lines.push(`${a}\n   → ${CONTRADICTION_HINT[c.field]}`);
+    else if (a.startsWith(RESOLVED_ALERT)) lines.push(a);
+  }
+  return lines.length ? `\n${lines.join("\n")}` : "";
+}
+
+/** Botones de resolución por campo: i:r:<id>:<campo><elección> (t/p/v + k mantener, n usar la nota). */
+export const RESOLVE_FIELD: Record<string, ContradictionField> = { t: "texto", p: "plazo", v: "vigencia" };
 
 export const KIND_CODE: Record<string, PieceKind> = { c: "clinico", i: "impresion", m: "motivo", n: "indicacion", r: "resultado", e: "encargo" };
 const KIND_BUTTON: Record<PieceKind, string> = {
@@ -172,8 +254,15 @@ export function itemEditKeyboard(item: DraftItem): Keyboard {
     kinds.slice(3),
   ];
   if (item.kind === "impresion") {
-    rows.push(Object.entries(CERTAINTY_CODE).map(([code, c]) => btn(mark((item.certainty ?? "sospecha") === c, CERTAINTY_LABEL[c].replace(" por el Dr", "")), cb("u", code))));
+    // Con la certeza en contradicción no se marca ninguna: hay que elegirla.
+    const open = hasContradiction(item, "certeza");
+    rows.push(Object.entries(CERTAINTY_CODE).map(([code, c]) => btn(mark(!open && (item.certainty ?? "sospecha") === c, CERTAINTY_LABEL[c].replace(" por el Dr", "")), cb("u", code))));
   }
+  const open = openContradictions(item);
+  const texto = open.find((c) => c.field === "texto");
+  if (texto) rows.push([...(texto.said ? [btn("📄 Usar la frase de la nota", cb("r", "tn"))] : []), btn("Mantener el texto propuesto", cb("r", "tk"))]);
+  if (open.some((c) => c.field === "plazo")) rows.push([btn("Mantener el plazo propuesto", cb("r", "pk"))]);
+  if (open.some((c) => c.field === "vigencia")) rows.push([btn("Sigue vigente", cb("r", "vk"))]);
   if (item.kind === "encargo") {
     rows.push((["pendiente", "en_espera", "hecha"] as TaskStatus[]).map((s) => btn(mark(item.status === s, STATUS_LABEL[s]), cb("s", CODE_OF[s]))));
   }
@@ -294,7 +383,7 @@ function groupedLines(list: { item: DraftItem; i: number }[], withDetails: boole
     if (withDetails && item.decision === "pending" && item.quote) lines.push(`      «${item.quote}»`);
     if (withDetails && item.decision === "pending") {
       if (item.doubt) lines.push(`      ❓ ${item.doubt}`);
-      for (const a of item.alerts) lines.push(`      ⚠️ ${stripTaskPrefix(a)}`);
+      for (const a of item.alerts) lines.push(`      ${alertLine(stripTaskPrefix(a))}`);
     }
   }
   return lines;

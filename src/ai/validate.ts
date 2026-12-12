@@ -1,4 +1,5 @@
 import {
+  actionProblem,
   certaintyProblem,
   conditionKey,
   conditionProblem,
@@ -23,6 +24,7 @@ import {
   normalizeOrderText,
   normalized,
   orderVerb,
+  quantities,
   sameStudy,
   stem,
   stripCertainty,
@@ -30,7 +32,7 @@ import {
   vagueReference,
   VAGUE,
 } from "./terms";
-export { normalized };
+export { normalized, quantities };
 
 export interface Issue {
   /** Tarea afectada (n). undefined = alerta general del borrador. */
@@ -45,6 +47,9 @@ export interface Issue {
   code?: "uncovered" | "block" | "identity";
   /** Solo en block: incorrecta (la nota dice otra cosa), ambigua o sin respaldo. */
   cls?: Problem["cls"];
+  /** Solo en block incorrecta: contradicción explícita con la nota. No alcanza con «Ya está claro»:
+   *  el usuario tiene que elegir el valor de ese campo (process.ts la convierte en alerta ⛔). */
+  contradiction?: { field: NonNullable<Problem["field"]>; said: string | null; reason: string };
 }
 
 const CLASS_LABEL: Record<Problem["cls"], string> = {
@@ -57,7 +62,8 @@ const CLASS_LABEL: Record<Problem["cls"], string> = {
 function blockPiece(issues: Issue[], t: Piece, pr: Problem): void {
   const text = `${CLASS_LABEL[pr.cls]}: ${pr.text}`;
   t.doubt ??= text;
-  issues.push({ kind: "warning", task: t.n, text, code: "block", cls: pr.cls });
+  const contradiction = pr.cls === "incorrecta" ? { field: pr.field ?? "texto", said: pr.said ?? null, reason: pr.text } : undefined;
+  issues.push({ kind: "warning", task: t.n, text, code: "block", cls: pr.cls, ...(contradiction ? { contradiction } : {}) });
 }
 
 export interface Validated {
@@ -85,6 +91,9 @@ const NOT_PATIENT = /^(IC|RX|USG|BH|EGO|SV|QS|PFH|HMG|TAC|ECG|PX|R\d|EL|LA|LO|LE
 // La certeza de una impresión se compara por cláusula en fidelity.ts (certaintyProblem).
 /** Lenguaje de impresión: si aparece en una pieza «clínica» o «encargo», quizá era una impresión. */
 const TENTATIVE = /(?<![\p{L}])(sospech\p{L}*|d\/c|descartar|posible|probable|impresi[oó]n)(?![\p{L}])/iu;
+/** Piezas cuyo texto no puede perder números de su frase (valores, dosis, fechas). */
+const QUANTITATIVE_KINDS = new Set<Piece["kind"]>(["clinico", "resultado", "motivo", "indicacion"]);
+
 /** "falta firma", "falta la crea": algo que sigue pendiente. */
 const MISSING = /(?<![\p{L}\d])faltan?\s+(?:(?:el|la|los|las)\s+)?([\p{L}\d]+)/giu;
 
@@ -160,7 +169,7 @@ export function validateDraft(raw: unknown, notes: PromptNote[], known?: KnownPa
     const located = pieceClause(sourceText, t);
     const clause = located?.text ?? null;
     const evidence = t.quote ?? t.text;
-    for (const check of [negationProblem, tentativeProblem, conditionProblem, dayProblem] as const) {
+    for (const check of [negationProblem, tentativeProblem, conditionProblem, dayProblem, actionProblem] as const) {
       const pr = check(clause, t);
       if (pr) blockPiece(issues, t, pr);
     }
@@ -376,12 +385,19 @@ function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[], kno
     }
   }
 
-  // Valores de la frase original que la redacción perdió («creatinina 2.1 → 1.6» → «creatinina en descenso»).
+  // Valores de la frase original que la redacción perdió («creatinina 2.1 ayer, hoy 1.6» → «creatinina en
+  // disminución»). Un dato cuantitativo no se resume: si la frase está tal cual en la nota, la pieza guarda
+  // la frase (con sus valores); si no, queda para revisión.
   for (const t of draft.pieces) {
-    if (!t.quote || (t.kind !== "clinico" && t.kind !== "resultado" && t.kind !== "motivo")) continue;
-    const nums = (x: string) => (x.replace(/\b\d{1,2}:\d{2}\b/g, " ").match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(",", "."));
-    const lost = nums(t.quote).filter((n) => !nums(t.text).includes(n));
-    if (lost.length) warn(t.n, `${describe(t)}: la redacción perdió valores de la frase original (${lost.join(", ")}). Revisá el texto.`);
+    if (!t.quote || !QUANTITATIVE_KINDS.has(t.kind)) continue;
+    const lost = quantities(t.quote).filter((n) => !quantities(t.text).includes(n));
+    if (!lost.length) continue;
+    const literal = t.source_notes.some((s) => normalized(byN.get(s)?.text ?? "").includes(normalized(t.quote!)));
+    if (literal) {
+      const kept = t.quote.trim().replace(/[.;,]+$/, "").replace(/^\p{Ll}/u, (c) => c.toLocaleUpperCase("es"));
+      silent(t.n, `${describe(t)}: «${t.text}» perdió valores de la nota (${lost.join(", ")}); se guarda la frase original «${kept}».`);
+      t.text = kept;
+    } else warn(t.n, `${describe(t)}: la redacción perdió valores de la frase original (${lost.join(", ")}). Revisá el texto.`);
   }
 
   // 2. Motivo ↔ encargo del mismo estudio (mismo paciente). Solo si hay exactamente uno.

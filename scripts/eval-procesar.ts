@@ -198,6 +198,7 @@ const md: string[] = [
   "- **Paciente**: piezas en otro paciente o asignadas cuando la nota no dice de quién es. Entre paréntesis, cuántas NO quedaron señaladas (⚠️) antes de guardar.",
   "- **Certeza/estado**: sospecha guardada con otra certeza o como dato; encargo marcado hecho/en espera sin que la nota lo diga. Entre paréntesis, sin señalar.",
   "- **Ambigüedad**: referencia vaga que quedó sin duda (se podría guardar sin aclarar). Aparte, dudas puestas donde la referencia era clara.",
+  "- **Valores / acción** (tabla de medición): piezas que perdieron un valor de la nota («creatinina en disminución» sin 2.1 ni 1.6) y encargos con otro verbo operativo o sin el lugar («Solicitar» en vez de «Conseguir … en farmacia»).",
   "- **Redacción**: calidad del resumen de la solicitud, 0–5 (5 comprobaciones automáticas; ver abajo). Promedio.",
   "- **Tiempo**: mediana de /procesar (+ la redacción con IA). **Costo**: promedio por corrida, ambas llamadas.",
   "- **Variabilidad**: cuántos resultados distintos dieron las corridas del mismo escenario (1 = siempre igual) y desvío de la recuperación.",
@@ -250,7 +251,7 @@ md.push(
 const perfect = done.filter((d) => clean(d.s) && (!d.sc.compose || d.s.writing?.score === 5)).length;
 md.push(
   `- Corridas sin ningún error: **${perfect}/${done.length}**.`,
-  `- Corridas con algún error grave que el usuario NO vería antes de guardar (inventado, paciente o certeza sin señalar, ambigüedad sin duda): **${done.filter((d) => silentErrors(d.s) > 0).length}/${done.length}**.`,
+  `- Corridas con algún error grave que el usuario NO vería antes de guardar (inventado; paciente, certeza, valores o acción sin señalar; ambigüedad sin duda): **${done.filter((d) => silentErrors(d.s) > 0).length}/${done.length}**.`,
   `- Fallos del modelo (respuesta inválida o sin respuesta, después de reintentar): **${T.fail}**. Corridas que necesitaron un segundo intento: **${done.filter((d) => d.r.attempts > 1).length}**.`,
   `- Tokens por corrida (promedio): ${Math.round(sum(done.map((d) => tokens(d).p)) / done.length)} de entrada · ${Math.round(sum(done.map((d) => tokens(d).c)) / done.length)} de salida.`,
   "",
@@ -267,8 +268,8 @@ md.push(
   "Los identificadores exactos de cada ejecución están en corridas.jsonl. La precisión es una aproximación por palabras, tipo y paciente, con una pieza por hecho. Las piezas extra requieren revisión. Una coincidencia no demuestra fidelidad clínica.",
   "Los percentiles incluyen solo corridas completas. El costo bruto suma las llamadas registradas en el último intento de cada corrida, incluidas reservas sin confirmar. Consultá el libro de consumo para el gasto acumulado.",
   "",
-  "| Escenario | Sin errores / válidas | Precisión | Piezas con error | Negación | Condición | Plazo | Otro paciente | Adicional respaldada / por adjudicar | Agregadas por el validador | Intervenciones (bloqueos innecesarios) | p50/p90/p95 total (ms) | p50 extracción/redacción (ms) | Tokens E/S | Neuronas | USD |",
-  "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+  "| Escenario | Sin errores / válidas | Precisión | Piezas con error | Negación | Condición | Plazo | Valores / acción | Otro paciente | Adicional respaldada / por adjudicar | Agregadas por el validador | Intervenciones (bloqueos innecesarios) | p50/p90/p95 total (ms) | p50 extracción/redacción (ms) | Tokens E/S | Neuronas | USD |",
+  "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
 );
 for (const sc of [...scenarios, null]) {
   const rows = done.filter((d) => !sc || d.sc === sc);
@@ -288,6 +289,7 @@ for (const sc of [...scenarios, null]) {
         count((s) => s.negationErrors.length),
         count((s) => s.conditionErrors.length),
         count((s) => s.timeErrors.length),
+        count((s) => s.valueErrors.length) + " / " + count((s) => s.actionErrors.length),
         count((s) => s.wrongPatient.length),
         count((s) => s.extraSupported.length) + " / " + count((s) => s.extraPending.length),
         count((s) => s.validatorAdded.length),
@@ -352,6 +354,8 @@ for (const sc of scenarios) {
       ...s.conditionErrors.map((x) => "condición " + x),
       ...s.negationErrors.map((x) => "negación " + x),
       ...s.timeErrors.map((x) => "plazo " + x),
+      ...s.valueErrors.map((x) => `valores ${x.text}${x.flagged ? " (señalado)" : ""}`),
+      ...s.actionErrors.map((x) => `acción ${x.text}${x.flagged ? " (señalado)" : ""}`),
       ...s.extraPending.map((x) => "por adjudicar " + x),
       ...s.omitted.map((x) => `omitida ${x}${s.omittedFlagged.includes(x) ? " (el validador la agregó para revisar)" : ""}`),
       ...s.wrongPatient.map((x) => `en otro paciente ${x}`),

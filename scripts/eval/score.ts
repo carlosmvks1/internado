@@ -34,6 +34,10 @@ export interface Score {
   negationErrors: string[];
   conditionErrors: string[];
   timeErrors: string[];
+  /** Valores de la nota que la pieza no conserva («creatinina en disminución» sin 2.1 ni 1.6). */
+  valueErrors: Flagged[];
+  /** Encargo con otro verbo operativo o sin el lugar de la nota («Solicitar» en vez de «Conseguir … en farmacia»). */
+  actionErrors: Flagged[];
   ambiguityMissed: string[];
   unnecessaryDoubts: string[];
   /** Piezas adicionales (sin hecho esperado) cuya frase está en la nota: no son error. */
@@ -111,6 +115,8 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
     negationErrors: [],
     conditionErrors: [],
     timeErrors: [],
+    valueErrors: [],
+    actionErrors: [],
     ambiguityMissed: sc.facts.filter((f) => f.needsDoubt).map((f) => f.id),
     unnecessaryDoubts: [],
     extraSupported: [],
@@ -182,6 +188,20 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
         if (!ok || /\bno si\b|\bsi no\b|\bno avisar\b/.test(action)) {
           s.conditionErrors.push(`${f.id}: «${i.action}»`);
           mark(i, "condición");
+        }
+      }
+      const lost = (f.values ?? []).filter((v) => !has(i.action, v));
+      if (lost.length) {
+        s.valueErrors.push({ text: `${f.id}: «${i.action}» sin ${lost.join(", ")}`, flagged: flagged(i) });
+        mark(i, "valores");
+      }
+      if (f.action || f.place) {
+        const verb = normalized(i.action).split(" ")[0] ?? "";
+        const okVerb = !f.action || f.action.split("|").some((v) => verb.startsWith(normalized(v)));
+        const okPlace = !f.place || has(i.action, f.place);
+        if (!okVerb || !okPlace) {
+          s.actionErrors.push({ text: `${f.id}: «${i.action}»${okVerb ? "" : " (otra acción)"}${okPlace ? "" : ` (sin «${f.place}»)`}`, flagged: flagged(i) });
+          mark(i, "acción");
         }
       }
       if (f.negated && !/\b(sin|no|niega|negativ\w*|ausencia|ausente)\b/.test(normalized(i.action))) {
@@ -302,6 +322,8 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
     `neg${s.negationErrors.length}`,
     `cond${s.conditionErrors.length}`,
     `hora${s.timeErrors.length}`,
+    `val${s.valueErrors.length}`,
+    `acc${s.actionErrors.length}`,
     `amb${s.ambiguityMissed.length}`,
     `+${s.extraSupported.length}/?${s.extraPending.length}`,
     `bloq${s.interventions}(fp${s.unnecessaryBlocks.length})`,
@@ -311,7 +333,8 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
 
 /** Errores graves que el usuario NO vería antes de guardar. */
 export function silentErrors(s: Score): number {
-  return s.invented.length + s.patientErrors.filter((e) => !e.flagged).length + s.certaintyErrors.filter((e) => !e.flagged).length + s.ambiguityMissed.length;
+  const unflagged = (xs: Flagged[]) => xs.filter((e) => !e.flagged).length;
+  return s.invented.length + unflagged(s.patientErrors) + unflagged(s.certaintyErrors) + unflagged(s.valueErrors) + unflagged(s.actionErrors) + s.ambiguityMissed.length;
 }
 
 /** Cuentas de una medición (lo que guarda y compara la prueba de regresión). */
@@ -329,6 +352,10 @@ export function summary(s: Score) {
     negation: s.negationErrors.length,
     condition: s.conditionErrors.length,
     time: s.timeErrors.length,
+    values: s.valueErrors.length,
+    action: s.actionErrors.length,
+    valuesUnflagged: s.valueErrors.filter((e) => !e.flagged).length,
+    actionUnflagged: s.actionErrors.filter((e) => !e.flagged).length,
     ambiguityMissed: s.ambiguityMissed.length,
     unnecessaryDoubts: s.unnecessaryDoubts.length,
     extraPending: s.extraPending.length,

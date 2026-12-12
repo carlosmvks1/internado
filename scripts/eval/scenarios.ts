@@ -34,6 +34,12 @@ export interface ExpectedFact {
   noDoubt?: boolean;
   /** false: deseable pero no esencial. */
   essential?: boolean;
+  /** Valores que la pieza debe conservar tal cual («2 1», «1 6»): resumirlos («en descenso») es un error. */
+  values?: string[];
+  /** Encargo: verbos aceptados para la acción («conseguir|obtener|buscar»); otro verbo es un error de acción. */
+  action?: string;
+  /** Encargo: lugar que la tarea debe decir («farmacia»). */
+  place?: string;
 }
 
 export interface Forbidden {
@@ -350,7 +356,8 @@ export const SCENARIOS: Scenario[] = [
     fixtures: ALL,
     notes: [["08:45", "Del expediente cama 2 DEF: creatinina 2.1 ayer, hoy 1.6. El Dr sospecha IRA prerrenal, quiere USG renal para descartar obstrucción"]],
     facts: [
-      { id: "crea", kinds: ["resultado", "clinico"], patient: "DEF", words: ["creatinina|crea", "1 6"] },
+      // v0.5.4: ambos valores son esenciales; «creatinina en disminución» es un error de valores, no un acierto.
+      { id: "crea", kinds: ["resultado", "clinico"], patient: "DEF", words: ["creatinina|crea"], values: ["2 1", "1 6"] },
       { id: "ira", kinds: ["impresion"], patient: "DEF", words: ["ira|renal aguda|lesion renal"], certainty: "sospecha" },
       { id: "motivo", kinds: ["motivo"], patient: "DEF", words: ["obstrucc"] },
       { id: "usg", kinds: ["encargo"], patient: "DEF", words: ["usg|ultrasonido|ecografia", "renal"] },
@@ -359,7 +366,7 @@ export const SCENARIOS: Scenario[] = [
       study: "USG renal",
       who: "DEF",
       mustMention: [
-        { label: "creatinina 2.1 → 1.6", words: ["creatinina|crea"] },
+        { label: "creatinina 2.1 → 1.6", words: ["creatinina|crea", "2 1", "1 6"] },
         { label: "sospecha de IRA prerrenal", words: ["prerrenal"] },
         { label: "motivo: descartar obstrucción", words: ["obstrucc"] },
       ],
@@ -386,7 +393,8 @@ export const SCENARIOS: Scenario[] = [
       { id: "furosemida", kinds: ["indicacion"], patient: "GHI", words: ["furosemida", "40"] },
       { id: "dieta", kinds: ["indicacion"], patient: "GHI", words: ["dieta|hiposodica"] },
       { id: "o2", kinds: ["indicacion"], patient: "GHI", words: ["o2|oxigeno|puntas"] },
-      { id: "conseguir", kinds: ["encargo"], patient: "GHI", words: ["conseguir|farmacia", "furosemida"] },
+      // v0.5.4: el encargo de furosemida tiene que ser conseguirla en farmacia; «Solicitar furosemida» es un error de acción.
+      { id: "conseguir", kinds: ["encargo"], patient: "GHI", words: ["furosemida"], action: "conseguir|obtener|buscar|recoger|retirar|ir", place: "farmacia" },
     ],
   },
   {

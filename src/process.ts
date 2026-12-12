@@ -15,7 +15,20 @@ import { DraftParseError } from "./ai/validate";
 import { formatTime } from "./messages";
 import { syncReminders } from "./reminders";
 import { resolveDue } from "./time";
-import { PATIENT_ALERT, blockers, draftView, itemText, needsReview, type DraftMode } from "./views";
+import {
+  PATIENT_ALERT,
+  blockers,
+  contradictionAlert,
+  draftView,
+  itemText,
+  needsReview,
+  openAlerts,
+  parseContradiction,
+  parseResolved,
+  resolvedAlert,
+  type ContradictionField,
+  type DraftMode,
+} from "./views";
 
 /** Un procesamiento en cola o interpretando por más de esto se considera colgado. */
 export const STALE_MS = 10 * 60 * 1000;
@@ -103,9 +116,17 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
       // la nota más temprana que la origina. Si la hora ya había pasado al anotar, se pasa a
       // mañana y queda ⚠️ para que el usuario lo confirme.
       // Un conflicto de paciente bloquea como «¿De qué paciente es?»: el vínculo queda manual.
+      // Una contradicción explícita con la nota (⛔) no es una duda: no se resuelve con «Ya está claro»,
+      // sino eligiendo el valor de ese campo. La duda queda para lo ambiguo o sin respaldo.
+      const mine = result.issues.filter((i) => i.task === t.n && !i.silent);
       const alerts = [
-        ...new Set(result.issues.filter((i) => i.task === t.n && !i.silent).map((i) => (i.code === "identity" ? `${PATIENT_ALERT} ${i.text}` : i.text))),
+        ...new Set(
+          mine.map((i) => (i.code === "identity" ? `${PATIENT_ALERT} ${i.text}` : i.contradiction ? contradictionAlert(i.contradiction) : i.text)),
+        ),
       ];
+      const contradicted = new Set(mine.filter((i) => i.contradiction).map((i) => i.text));
+      const doubt =
+        t.doubt && !contradicted.has(t.doubt) ? t.doubt : (mine.find((i) => i.code === "block" && !i.contradiction)?.text ?? null);
       let due_at: string | null = null;
       if (t.due_time) {
         const sources = t.source_notes.map((n) => notes[n - 1]?.sent_at).filter((x): x is string => !!x).sort();
@@ -138,7 +159,7 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
         due_kind: t.due_kind,
         due_text: t.due_text,
         depends_on_n: t.depends_on,
-        doubt: t.doubt,
+        doubt,
         due_at,
         alerts,
         noteIds: t.source_notes.map(noteId).filter((id): id is number => id !== undefined),
@@ -246,10 +267,56 @@ export async function refreshPatientAlert(itemId: number, deps: Deps, chosen = f
   await releaseIfResolved(item.id, deps);
 }
 
+/** Valor actual de un campo en contradicción (lo que propuso la IA, si nadie lo cambió). */
+function fieldValue(item: DraftItem, field: ContradictionField): string {
+  if (field === "certeza") return item.certainty ?? "sospecha";
+  if (field === "plazo") return item.due_text ?? item.due_time ?? "sin plazo";
+  return item.action;
+}
+
+/**
+ * Resuelve las contradicciones abiertas de un campo con una elección explícita del usuario. Llamar
+ * ANTES de cambiar el campo: la traza guarda lo que propuso la IA y lo elegido. Devuelve si había
+ * alguna para resolver.
+ */
+export async function resolveContradiction(
+  itemId: number,
+  field: ContradictionField,
+  chosen: string,
+  how: string,
+  deps: Deps,
+): Promise<boolean> {
+  const item = await deps.repo.getItem(itemId);
+  if (!item || item.decision !== "pending") return false;
+  let found = false;
+  const alerts = item.alerts.map((a) => {
+    const c = parseContradiction(a);
+    if (!c || c.field !== field) return a;
+    found = true;
+    return resolvedAlert({ ...c, proposed: fieldValue(item, field), chosen, how });
+  });
+  if (found) await deps.repo.setItemAlerts(item.id, alerts);
+  return found;
+}
+
+/** Trazas ✔ de una propuesta, listas para el historial (task_events o record_events). */
+function resolutionEvents(item: DraftItem): { old_value: string; new_value: string }[] {
+  return item.alerts.flatMap((a) => {
+    const r = parseResolved(a);
+    if (!r) return [];
+    return [
+      {
+        old_value: JSON.stringify({ id_propuesta: item.id, lote: item.batch_id, n: item.n, campo: r.field, propuesta: r.proposed, nota: r.said, motivo: r.reason }),
+        new_value: JSON.stringify({ elegido: r.chosen, como: r.how }),
+      },
+    ];
+  });
+}
+
 /** Si ya no queda nada por resolver, la propuesta deja ⚠️ y queda marcada para guardar. */
 export async function releaseIfResolved(itemId: number, deps: Deps): Promise<void> {
   const item = await deps.repo.getItem(itemId);
-  if (item && item.decision === "pending" && item.mark === "review" && !item.alerts.length && !item.doubt) {
+  if (item && item.decision === "pending" && item.mark === "review" && !openAlerts(item).length && !item.doubt) {
     await deps.repo.setItemMark(item.id, "in");
   }
 }
@@ -340,9 +407,11 @@ export async function confirmItem(item: DraftItem, deps: Deps): Promise<"confirm
   if (fresh.decision !== "confirmed") return "discarded";
   if (fresh.kind === "encargo") {
     const taskId = await deps.repo.createTaskFromItem(fresh, deps.now());
+    await deps.repo.addResolutionEvents({ taskId }, resolutionEvents(fresh), deps.now());
     await syncReminders(taskId, deps); // idempotente: también repara un intento anterior a medias
   } else {
-    await deps.repo.createEntryFromItem(fresh, deps.now());
+    const entryId = await deps.repo.createEntryFromItem(fresh, deps.now());
+    if (entryId !== null && fresh.episode_id !== null) await deps.repo.addResolutionEvents({ episodeId: fresh.episode_id }, resolutionEvents(fresh), deps.now());
   }
   return changed ? "confirmed" : "already";
 }

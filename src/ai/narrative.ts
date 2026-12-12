@@ -5,14 +5,14 @@
  * borrador base armado sin IA. Puede mejorar la sintaxis, ordenar la cronología y quitar
  * redundancias. El verificador rechaza la redacción si:
  * - una oración usa una palabra clínica que no está en los hechos que cita (o en la ficha);
- * - omite un hecho, cita uno que no existe o agrega números;
+ * - omite un hecho, cita uno que no existe, agrega números o pierde los valores de un hecho;
  * - una impresión pierde su certeza (sospecha → afirmación) o se presenta como confirmada;
  * - une con causa («debido a», «secundario») o con «por lo que» hechos que el Dr no relacionó.
  * Si no pasa, se usa el borrador base: nunca se muestra una redacción no verificada.
  */
 import type { AiRunner } from "./interpreter";
 import { extractResponse } from "./interpreter";
-import { normalized, stem } from "./terms";
+import { normalized, quantities, stem } from "./terms";
 
 export interface Fact {
   ref: number;
@@ -186,5 +186,13 @@ export function verifyNarrative(text: string, input: NarrativeInput): string[] {
     }
   }
   for (const f of input.facts) if (!cited.has(f.ref)) problems.push(`omitió el hecho [${f.ref}] (${f.text})`);
+  // Un valor del hecho («creatinina 2.1 → 1.6») no se resume: cada número tiene que estar en alguna
+  // oración que cite ese hecho (v0.5.4).
+  for (const f of input.facts) {
+    const where = sentences(text).filter((s) => [...s.matchAll(/\[(\d+)\]/g)].some((m) => Number(m[1]) === f.ref));
+    const said = new Set(where.flatMap((s) => quantities(s.replace(/\[\d+\]/g, " "))));
+    const lost = quantities(f.text).filter((n) => !said.has(n));
+    if (lost.length && where.length) problems.push(`perdió valores del hecho [${f.ref}] (${lost.join(", ")})`);
+  }
   return [...new Set(problems)];
 }

@@ -21,12 +21,14 @@ interface Fixture {
   run: number;
   responses: unknown[];
   score: ReturnType<typeof summary>;
+  /** Re-medición explícita cuando cambió el evaluador (no la respuesta): la medición anterior y por qué. */
+  remediciones?: { version: string; antes: Partial<ReturnType<typeof summary>>; motivo: string }[];
 }
 
 /** Más es peor. */
 const WORSE_IF_HIGHER = [
   "omitted", "wrongPatient", "invented", "duplicates", "patient", "patientUnflagged", "certainty", "certaintyUnflagged",
-  "negation", "condition", "time", "ambiguityMissed", "unnecessaryDoubts", "extraPending", "unnecessaryBlocks", "piecesWithErrors",
+  "negation", "condition", "time", "values", "action", "valuesUnflagged", "actionUnflagged", "ambiguityMissed", "unnecessaryDoubts", "extraPending", "unnecessaryBlocks", "piecesWithErrors",
 ] as const;
 
 for (const f of files) {
@@ -38,6 +40,8 @@ for (const f of files) {
     const now = summary(scoreRun(sc, r));
     for (const k of WORSE_IF_HIGHER) if (fx.score[k] !== undefined) assert.ok(now[k] <= fx.score[k], `${k}: ${now[k]} (grabado: ${fx.score[k]})`);
     assert.ok(now.recovered >= fx.score.recovered, `recuperadas: ${now.recovered} (grabado: ${fx.score.recovered})`);
+    // Un error que el evaluador más estricto descubrió solo es aceptable si el usuario lo ve antes de guardar.
+    for (const r of fx.remediciones ?? []) assert.ok(r.motivo.length > 20, `re-medición sin motivo (${r.version})`);
     if (fx.score.writing !== null) assert.ok((now.writing ?? 0) >= fx.score.writing, `redacción: ${now.writing} (grabado: ${fx.score.writing})`);
   });
 }

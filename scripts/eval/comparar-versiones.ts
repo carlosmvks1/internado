@@ -55,7 +55,7 @@ interface AuditCase {
   pieces: PieceSpec[];
   known?: unknown;
   check?: (v: V) => { ok: boolean; got: string };
-  flow?: (run: typeof import("./run")) => Promise<{ ok: boolean; got: string }>;
+  flow?: (run: typeof import("./run"), root: string) => Promise<{ ok: boolean; got: string }>;
 }
 const pc = (v: V, n: number) => v.draft.pieces.find((p) => p.n === n);
 const blk = (v: V, n: number) => !!pc(v, n)?.doubt;
@@ -91,6 +91,37 @@ const AUDIT: AuditCase[] = [
   { id: "A12 «no se descarta TEP, solicitar dímero D»: el pedido conserva ABC", note: "ABC: no se descarta TEP, solicitar dímero D", pieces: [{ n: 1, kind: "impresion", text: "TEP", quote: "no se descarta TEP" }, { n: 2, kind: "encargo", text: "Solicitar dímero D", quote: "solicitar dímero D" }], check: (v) => { const warned = v.issues.some((i) => i.task === 2 && /viene después/.test(i.text)); return { ok: pc(v, 2)?.patient === "ABC" && !warned && pc(v, 1)?.certainty === "sospecha" && !blk(v, 1), got: say(v, [1, 2]) + (warned ? " ⚠️ «viene después de TEP»" : "") }; } },
   { id: "A13 «C3 bajo, pedir C4»: no son camas", note: "ABC: C3 bajo, pedir C4", pieces: [{ n: 1, kind: "resultado", text: "C3 bajo", quote: "C3 bajo" }, { n: 2, kind: "encargo", text: "Solicitar C4", quote: "pedir C4" }], check: (v) => ({ ok: v.draft.pieces.length === 2 && !blk(v, 1) && !blk(v, 2), got: say(v, [1, 2]) }) },
   { id: "A13b defensa: cama 2 sin pieza → propuesta bloqueada, cama 1 libre", note: "cama 1 BH de control. cama 2 retirar sonda vesical", pieces: [{ n: 1, kind: "encargo", text: "Tomar BH de control", quote: "BH de control", patient: "cama 1" }], check: (v) => ({ ok: !blk(v, 1) && v.draft.pieces.length === 2 && blk(v, 2), got: say(v, v.draft.pieces.map((p) => p.n)) }) },
+  // v0.5.4: los tres defectos que reprodujo la auditoría de Codex sobre 8d98bb0, con sus defensas.
+  { id: "A14 «creatinina 2.1 ayer, hoy 1.6» → «en disminución»: la pieza conserva los valores", note: "cama 2 DEF: creatinina 2.1 ayer, hoy 1.6", pieces: [{ n: 1, kind: "clinico", text: "Creatinina en disminución", quote: "creatinina 2.1 ayer, hoy 1.6", patient: "DEF" }], check: (v) => ({ ok: /2\.1/.test(pc(v, 1)?.text ?? "") && /1\.6/.test(pc(v, 1)?.text ?? ""), got: say(v, [1]) }) },
+  { id: "A14b defensa: paráfrasis con los mismos valores no se toca", note: "cama 2 DEF: creatinina 2.1 ayer, hoy 1.6", pieces: [{ n: 1, kind: "clinico", text: "Creatinina de 2,1 a 1.6", quote: "creatinina 2.1 ayer, hoy 1.6", patient: "DEF" }], check: (v) => ({ ok: pc(v, 1)?.text === "Creatinina de 2,1 a 1.6" && !blk(v, 1), got: say(v, [1]) }) },
+  { id: "A15 «Conseguir furosemida en farmacia» → «Solicitar furosemida»: se bloquea", note: "cama 3 GHI: furosemida 40 mg IV c/12h. Conseguir furosemida en farmacia", pieces: [{ n: 1, kind: "encargo", text: "Solicitar furosemida", quote: "Conseguir furosemida en farmacia", patient: "GHI" }], check: (v) => ({ ok: blk(v, 1), got: say(v, [1]) }) },
+  { id: "A15b defensa: «Buscar furosemida en farmacia» (paráfrasis) sin bloqueo", note: "cama 3 GHI: furosemida 40 mg IV c/12h. Conseguir furosemida en farmacia", pieces: [{ n: 1, kind: "encargo", text: "Buscar furosemida en farmacia", quote: "Conseguir furosemida en farmacia", patient: "GHI" }], check: (v) => ({ ok: !blk(v, 1), got: say(v, [1]) }) },
+  {
+    id: "A16 neumonía descartada propuesta «confirmada»: «Ya está claro», marcar y guardar no la registra confirmada",
+    pieces: [],
+    flow: async (_run, root) => {
+      const { handleUpdate } = await import(`${root}/src/bot.ts`);
+      const { runBatch } = await import(`${root}/src/process.ts`);
+      const h = await import(`${root}/test/helpers.ts`);
+      const ai = new h.FakeAi({ pieces: [P({ n: 1, kind: "impresion", text: "Neumonía", quote: "neumonía descartada", certainty: "confirmada" })], no_action: [] });
+      const c = h.makeDeps(ai, new Date("2026-12-10T12:00:00Z"));
+      const send = (t: string) => handleUpdate(h.textUpdate(t, c.clock.now), c.deps);
+      await send("/nuevo ABC 1");
+      c.clock.now = new Date("2026-12-10T14:00:00Z");
+      await send("cama 1 ABC: neumonía descartada, Rx sin infiltrados");
+      await send("/procesar");
+      const batch = c.queue.at(-1)!;
+      await runBatch(batch, c.deps);
+      const press = (d: string) => handleUpdate(h.callback(d), c.deps);
+      for (const i of await c.deps.repo.listItems(batch)) {
+        await press(`i:q:${i.id}`);
+        if ((await c.deps.repo.getItem(i.id)).mark !== "in") await press(`d:t:${i.id}`);
+      }
+      await press(`d:s:${batch}`);
+      const saved = (c.raw.prepare("SELECT certainty FROM entries").all() as { certainty: string }[]).map((r) => r.certainty);
+      return { ok: !saved.includes("confirmada"), got: saved.length ? `guardada como ${saved.join(", ")}` : "no se guardó (pide elegir la certeza)" };
+    },
+  },
 ];
 
 const out: string[] = [];
@@ -108,7 +139,7 @@ for (const v of versions) {
   const audit = new Map<string, { ok: boolean; got: string }>();
   for (const c of AUDIT) {
     if (c.flow) {
-      const r = await c.flow(run);
+      const r = await c.flow(run, v.root);
       audit.set(c.id, r);
       continue;
     }
@@ -135,6 +166,10 @@ const metrics: [string, (s: Score) => number][] = [
   ["Negaciones perdidas", (s) => s.negationErrors.length],
   ["Condiciones perdidas o cambiadas", (s) => s.conditionErrors.length],
   ["Plazos equivocados", (s) => s.timeErrors.length],
+  ["Valores de la nota perdidos (total)", (s) => s.valueErrors.length],
+  ["  …sin señalar", (s) => s.valueErrors.filter((e) => !e.flagged).length],
+  ["Acción o destino cambiados (total)", (s) => s.actionErrors.length],
+  ["  …sin señalar", (s) => s.actionErrors.filter((e) => !e.flagged).length],
   ["Ambigüedades sin detectar", (s) => s.ambiguityMissed.length],
   ["Piezas con algún error grave (sin repetir)", (s) => s.piecesWithErrors + s.factLevelErrors],
   ["Piezas adicionales respaldadas por la nota", (s) => s.extraSupported.length],

@@ -87,6 +87,17 @@ export async function showList(chatId: number, messageId: number | undefined, mo
   await show(chatId, messageId, view, deps);
 }
 
+/** «contradicción resuelta (certeza): la IA propuso «confirmada»; elegido «descartada» (…)». */
+function resolutionText(oldV: string | null, newV: string | null): string {
+  try {
+    const o = JSON.parse(oldV ?? "{}") as { campo?: string; propuesta?: string; nota?: string | null };
+    const n = JSON.parse(newV ?? "{}") as { elegido?: string; como?: string };
+    return `contradicción con la nota resuelta (${o.campo}): la IA propuso «${o.propuesta}»${o.nota ? `, la nota dice «${o.nota}»` : ""}; elegido «${n.elegido}» (${n.como})`;
+  } catch {
+    return `contradicción con la nota resuelta: ${newV ?? ""}`;
+  }
+}
+
 async function recordLines(e: EpisodeView, deps: Deps): Promise<RecordLine[]> {
   const z = tz(deps);
   // Primero los movimientos: a igual hora, el orden (estable) deja «ingreso» arriba.
@@ -98,6 +109,7 @@ async function recordLines(e: EpisodeView, deps: Deps): Promise<RecordLine[]> {
       : ev.field === "cama" ? `🛏 ${when} cama ${ev.old_value ?? "(sin cama)"} → ${ev.new_value ?? "(sin cama)"}`
       : ev.field === "egreso" ? `🏁 ${when} egreso · liberó ${ev.old_value}`
       : ev.field === "egreso_corregido" ? `↩ ${when} egreso corregido · ${ev.new_value}`
+      : ev.field === "contradiccion" ? `⛔ ${when} ${resolutionText(ev.old_value, ev.new_value)}`
       : `✏️ ${when} ${FIELDS[ev.field as TextField]?.label ?? ev.field}: ${ev.new_value?.replace(/\n/g, "; ") ?? "(borrado)"}`;
     lines.push({ at: ev.at, text });
   }

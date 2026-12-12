@@ -41,9 +41,11 @@ test("D1 · la certeza va aparte del diagnóstico y el encargo es «Verbo + estu
   assert.deepEqual(x.draft.pieces.map((p) => [p.kind, p.text, p.certainty]), [["impresion", "Neumonía", "descartada"], ["impresion", "ICC", "probable"]]);
   const y = validate("cama 1 neumonía", [piece(1, { kind: "clinico", text: "Neumonía descartada", quote: "neumonía" })]);
   assert.equal(y.draft.pieces[0]!.kind, "clinico", "sin respaldo en la nota no se cambia");
-  // Valores perdidos en la redacción: ⚠️.
+  // Valores perdidos en la redacción. v0.5.4: antes solo ⚠️ (y se guardaba «Creatinina en descenso»);
+  // ahora la pieza guarda la frase de la nota, con sus valores.
   const z = validate("cama 2 creatinina 2.1 ayer, hoy 1.6", [piece(1, { kind: "resultado", text: "Creatinina en descenso", quote: "creatinina 2.1 ayer, hoy 1.6" })]);
-  assert.ok(z.issues.some((i) => /perdió valores de la frase original \(2\.1, 1\.6\)/.test(i.text)));
+  assert.ok(z.issues.some((i) => /perdió valores de la nota \(2\.1, 1\.6\)/.test(i.text)));
+  assert.equal(z.draft.pieces[0]!.text, "Creatinina 2.1 ayer, hoy 1.6");
   // Un estudio sin verbo no dice qué hay que hacer: ⚠️.
   const w = validate("cama 1 Rx de tórax", [piece(1, { text: "Rx de tórax", category: "imagen" })]);
   assert.ok(w.issues.some((i) => /no dice qué hay que hacer/.test(i.text)));

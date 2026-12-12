@@ -101,11 +101,20 @@ export interface StudyRef {
 }
 
 /** Infinitivos que abren un encargo, agrupados por lo que hace el interno. */
-const VERB_CLASS: Record<string, "pedir" | "reclamar" | "llevar" | "avisar" | "otro"> = {};
+const VERB_CLASS: Record<string, "pedir" | "reclamar" | "llevar" | "avisar" | "conseguir" | "otro"> = {};
 for (const v of "solicitar pedir mandar tramitar tomar realizar hacer programar agendar repetir sacar ordenar enviar indicar".split(" ")) VERB_CLASS[v] = "pedir";
 for (const v of "reclamar buscar recoger retirar revisar ver verificar averiguar consultar seguir".split(" ")) VERB_CLASS[v] = "reclamar";
 for (const v of "llevar entregar subir bajar trasladar".split(" ")) VERB_CLASS[v] = "llevar";
 for (const v of "avisar comunicar informar reportar llamar preguntar comentar presentar notificar".split(" ")) VERB_CLASS[v] = "avisar";
+// Obtener algo que no está (un medicamento en farmacia, material): no es pedirlo ni ordenarlo (v0.5.4).
+for (const v of "conseguir obtener adquirir comprar gestionar".split(" ")) VERB_CLASS[v] = "conseguir";
+
+/** Clase de un infinitivo conocido (con o sin pronombre pegado); null si no es un verbo de la tabla. */
+export function verbClassOf(word: string): VerbClass | null {
+  const m = /^([a-z]+?(?:ar|er|ir))(?:lo|la|los|las|le|les|se)?$/.exec(normalized(word));
+  if (!m) return null;
+  return Object.hasOwn(VERB_CLASS, m[1]!) ? VERB_CLASS[m[1]!]! : null;
+}
 
 export type VerbClass = (typeof VERB_CLASS)[string];
 
@@ -247,4 +256,13 @@ const NEGATION = /(?<![\p{L}])(?:no|sin|ya\s+no|cancelar|suspender|cancelad[oa])
 /** Palabras negadas en la nota («neuro», «rx»…). */
 export function negatedWords(text: string): string[] {
   return [...text.matchAll(NEGATION)].map((m) => normalized(m[1]!)).filter((w) => w.length >= 2);
+}
+
+/**
+ * Valores numéricos de un texto («2.1», «1,6» → «1.6», «40»). No cuentan las horas («08:45»), la cama
+ * («cama 2») ni los números pegados a letras («O2», «R1», «C4»): no son datos del paciente.
+ */
+export function quantities(text: string): string[] {
+  const clean = text.replace(/\b\d{1,2}:\d{2}\b/g, " ").replace(/(?<![\p{L}])cama\s*\d+/giu, " ");
+  return [...clean.matchAll(/(?<![\p{L}\d.,])\d+(?:[.,]\d+)?(?![\d])/gu)].map((m) => m[0].replace(",", "."));
 }

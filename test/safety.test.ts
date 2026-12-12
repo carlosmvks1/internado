@@ -33,8 +33,10 @@ test("certezas distintas: no se presta la certeza de otra frase", async () => {
   const bad = await run("certezas", { ...icc, certainty: "descartada" }, neum);
   // v0.5.3: se conserva la certeza propuesta y se bloquea (antes se cambiaba a «sospecha»).
   assert.equal(bad.items[0]?.certainty, "descartada");
-  assert.ok(bad.items[0]?.blocked.includes("doubt"));
-  assert.match(bad.items[0]?.doubt ?? "", /probable ICC.*\(probable\).*«descartada»/);
+  // v0.5.4: contradicción explícita (⛔), no duda: «Ya está claro» no la resuelve.
+  assert.ok(bad.items[0]?.blocked.includes("contradiction"));
+  assert.equal(bad.items[0]?.doubt, null);
+  assert.ok(bad.items[0]?.alerts.some((a) => /^⛔ Contradicción \(certeza\): .*probable ICC.*\(probable\).*«descartada»/.test(a)));
   assert.equal(critical(scoreRun(sc("certezas"), bad)), 1);
   const neg = validate("ABC no se confirmó ICC", { ...icc, quote: "ICC", certainty: "confirmada" });
   assert.ok(neg.draft.pieces[0]?.doubt);
@@ -95,7 +97,8 @@ test("multi_siglas: no confundir glucosa y glucometría ni perder el umbral", as
   for (const text of ["Avisar al R1", "Avisar al R1 si glucosa menor de 250", "Avisar al R1 si glucosa > 260"]) {
     const bad = await run("multi_siglas", ...both, { ...good, text });
     assert.equal(scoreRun(sc("multi_siglas"), bad).conditionErrors.length, 1);
-    assert.ok(bad.items.at(-1)?.doubt);
+    // v0.5.4: condición contradicha = bloqueo ⛔ del texto (antes, una duda genérica).
+    assert.ok(bad.items.at(-1)?.blocked.includes("contradiction"), text);
   }
 });
 test("valorar, negaciones y condiciones no equivalen a órdenes directas", () => {

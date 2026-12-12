@@ -1195,6 +1195,48 @@ export class Repo {
     }));
   }
 
+  /**
+   * Traza de las contradicciones con la nota que el usuario resolvió antes de guardar (v0.5.4): en el
+   * historial del ingreso (pieza del registro) o de la tarea (encargo). Idempotente: confirmar dos veces
+   * la misma propuesta no repite la traza.
+   */
+  async addResolutionEvents(
+    target: { taskId: number } | { episodeId: number },
+    events: { old_value: string; new_value: string }[],
+    at: Date,
+  ): Promise<void> {
+    for (const ev of events) {
+      if ("taskId" in target) {
+        const dup = await this.db
+          .prepare(`SELECT 1 AS x FROM task_events WHERE task_id = ? AND field = 'contradiccion' AND old_value = ?`)
+          .bind(target.taskId, ev.old_value)
+          .first();
+        if (dup) continue;
+        await this.db
+          .prepare(`INSERT INTO task_events (task_id, at, field, old_value, new_value) VALUES (?, ?, 'contradiccion', ?, ?)`)
+          .bind(target.taskId, at.toISOString(), ev.old_value, ev.new_value)
+          .run();
+      } else {
+        const ep = await this.db.prepare(`SELECT patient_id FROM episodes WHERE id = ?`).bind(target.episodeId).first<{ patient_id: number }>();
+        if (!ep) continue;
+        const dup = await this.db
+          .prepare(`SELECT 1 AS x FROM record_events WHERE episode_id = ? AND field = 'contradiccion' AND old_value = ?`)
+          .bind(target.episodeId, ev.old_value)
+          .first();
+        if (dup) continue;
+        await this.event(ep.patient_id, target.episodeId, "contradiccion", ev.old_value, ev.new_value, at);
+      }
+    }
+  }
+
+  async taskEvents(taskId: number): Promise<{ at: string; field: string; old_value: string | null; new_value: string | null }[]> {
+    const r = await this.db
+      .prepare(`SELECT at, field, old_value, new_value FROM task_events WHERE task_id = ? ORDER BY at, id`)
+      .bind(taskId)
+      .all<{ at: string; field: string; old_value: string | null; new_value: string | null }>();
+    return r.results;
+  }
+
   async recordEvents(episodeId: number): Promise<{ at: string; field: string; old_value: string | null; new_value: string | null }[]> {
     const r = await this.db
       .prepare(`SELECT at, field, old_value, new_value FROM record_events WHERE episode_id = ? ORDER BY at, id`)
