@@ -4,6 +4,10 @@ Solo se admiten notas ficticias. La base de prueba corre en memoria con las migr
 
 ## Orden de trabajo
 
+Versión candidata vigente: **v0.5.4** (`2aa3e0b`), identificador de evaluación `24d960a724f68782…`. La
+identificación, el costo esperado, los criterios de aceptación y las limitaciones están en
+[candidata-v0.5.4.md](candidata-v0.5.4.md).
+
 1. Usá Node 24, instalá con `npm ci` y comprobá `npm run typecheck` y `npm test`. No requieren credenciales de IA.
 2. Antes de usar la IA real, actualizá el registro de [presupuesto](presupuesto.md). Usá una sola copia de trabajo a la vez. El bloqueo es local. Dos clones o ramas independientes no comparten reservas nuevas hasta sincronizar el archivo. Conservá también el directorio privado de resultados entre sesiones.
 3. Configurá `EVAL_CF_ACCOUNT_ID` y `EVAL_CF_API_TOKEN` de evaluación mediante secretos. El evaluador comprueba si la cuenta aloja el bot. Si no puede descartarlo, se detiene. Para identificar una cuenta propia se necesita acceso de lectura a la lista de Workers. Solo con autorización expresa para compartir cuota se puede añadir `--permitir-cuenta-del-bot`. Esto permite recurrir a credenciales generales y requiere consultar el consumo del día.
@@ -21,7 +25,7 @@ Para regenerar un informe sin red usá `npm run eval:procesar -- --report-only -
 ## Interpretación
 
 - El código de salida 2 indica bloqueo, evaluación incompleta o rechazo de la cuenta. El éxito solo describe los casos solicitados. No autoriza despliegues. Revisá los datos originales aun cuando todas las comprobaciones pasen.
-- Se exige revisar las invenciones, asignaciones, certezas, negaciones, condiciones, tiempos, omisiones, duplicados y dudas. La precisión mide coincidencias únicas por palabras, tipo y paciente entre las piezas propuestas. Una pieza adicional puede ser válida. Los patrones no detectan todas las paráfrasis, condiciones o negaciones. Un bloqueo del borrador requiere revisión humana y no cuenta como recuperación de una tarea omitida.
+- Se exige revisar las invenciones, asignaciones, certezas, negaciones, condiciones, tiempos, valores perdidos, verbos y destinos de los encargos, omisiones, duplicados y dudas. La precisión mide coincidencias únicas por palabras, tipo y paciente entre las piezas propuestas. Una pieza adicional puede ser válida. Los patrones no detectan todas las paráfrasis, condiciones o negaciones. Un bloqueo del borrador requiere revisión humana y no cuenta como recuperación de una tarea omitida.
 - El informe separa latencias totales y por fase. Con pocas corridas los percentiles son descriptivos. Los costos son equivalentes brutos, no facturas. El registro acumulado incluye reservas, conciliaciones y reintentos. El límite acumulado es USD 1, incluidos los consumos anteriores. El tope diario compartido es como máximo 4000 neuronas. Ningún tope local controla otros clientes de Cloudflare.
 - `.eval/<versión>/llamadas.jsonl` conserva cada entrada, respuesta y consumo. `corridas.jsonl` contiene el resultado por escenario y repetición con la nota, versión, piezas validadas, borrador, tiempos y medición. El informe queda en el mismo directorio. Una ejecución incompatible no sobrescribe la anterior. Para una copia externa utilizá `--out` en un directorio privado.
 - Los errores reproducibles con salida válida generan casos para `test/regresion.test.ts`. Revisá los archivos antes de versionarlos. El criterio de regresión impide empeorar una grabación. Actualizá la referencia al corregirla. Las llamadas fallidas y respuestas inválidas permanecen en las trazas privadas.
