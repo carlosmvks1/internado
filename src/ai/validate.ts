@@ -1,3 +1,4 @@
+import { condition, localEvidence, lostSafeguard, missingBeds } from "./fidelity";
 import { DraftSchema, PieceSchema, type Draft, type Piece } from "./schema";
 import type { PromptNote } from "./prompt";
 import {
@@ -129,14 +130,32 @@ export function validateDraft(raw: unknown, notes: PromptNote[]): Validated {
       warn(`${label}: la frase «${t.quote}» no está tal cual en la nota. Revisá que no se haya cambiado el sentido.`, t.n);
     }
     // Sin frase citada se mira el texto de la pieza (no toda la nota: otra parte puede ser una sospecha).
+    const local = localEvidence(sourceText, t);
     const evidence = t.quote ?? t.text;
+    const hold = (reason: string) => {
+      const message = reason + " · Revisá la nota original antes de guardar.";
+      t.doubt ??= message;
+      warn(message, t.n);
+    };
+    if (local && (t.kind === "clinico" || t.kind === "resultado") &&
+        /\b(sin|niega|no presenta)\s+/i.test(local) && !/\b(sin|niega|no|ausencia)\b/i.test(t.text))
+      hold("Posible negación clínica perdida");
+    const risk = lostSafeguard(local, t);
+    if (risk) hold(risk);
     // Una impresión es sospecha salvo que la nota diga otra cosa. Nunca se sube sola.
     if (t.kind === "impresion") {
       const c = t.certainty ?? "sospecha";
-      if (c !== "sospecha" && !CERTAINTY_EVIDENCE[c].test(sourceText)) {
+      const explicit = (Object.keys(CERTAINTY_EVIDENCE) as (keyof typeof CERTAINTY_EVIDENCE)[])
+        .filter(k => CERTAINTY_EVIDENCE[k].test(local));
+      if (/\bno (?:se )?(?:confirm|descart)/iu.test(local) || explicit.length > 1) {
+        hold("Certeza ambigua o negada");
+        t.certainty = "sospecha";
+      } else if (c !== "sospecha" && !explicit.includes(c)) {
+        hold("Certeza sin respaldo en la frase");
         issues.push({ kind: "correction", task: t.n, text: `${label}: la IA la propuso como «${c}», pero la nota no lo dice; quedó como sospecha.` });
         t.certainty = "sospecha";
       } else {
+        if (explicit.length && c === "sospecha") hold("La certeza difiere de la frase");
         t.certainty = c;
       }
     } else if (t.certainty !== null) {
@@ -152,13 +171,14 @@ export function validateDraft(raw: unknown, notes: PromptNote[]): Validated {
     }
     const unknown = t.source_notes.filter((s) => !byN.has(s));
     if (unknown.length) warn(`${label}: cita notas inexistentes (${unknown.join(", ")}).`, t.n);
-    const sources = t.source_notes.map((s) => byN.get(s)?.text ?? "").join("\n");
+    const sources = sourceText;
+    const statusSource = local || (t.quote ? "" : sources);
 
     // Un estado distinto de "pendiente" debe estar respaldado por el texto; si no, vuelve a pendiente.
-    if (t.status === "hecha" && !DONE_EVIDENCE.test(sources)) {
+    if (t.status === "hecha" && !DONE_EVIDENCE.test(statusSource)) {
       t.status = "pendiente";
       issues.push({ kind: "correction", task: t.n, text: `${label}: la IA la marcó hecha pero las notas no lo dicen; quedó pendiente.` });
-    } else if (t.status === "en_espera" && !WAITING_EVIDENCE.test(sources)) {
+    } else if (t.status === "en_espera" && !WAITING_EVIDENCE.test(statusSource)) {
       t.status = "pendiente";
       issues.push({ kind: "correction", task: t.n, text: `${label}: la IA la marcó en espera pero las notas no lo dicen; quedó pendiente.` });
     }
@@ -203,6 +223,14 @@ export function validateDraft(raw: unknown, notes: PromptNote[]): Validated {
 
   for (const note of notes) {
     const citing = draft.pieces.filter((t) => t.kind === "encargo" && t.source_notes.includes(note.n));
+    for (const part of missingBeds(note.text, citing)) {
+      const message = `No encontré un encargo para «${part}». Verificá la nota completa antes de guardar.`;
+      warn(message);
+      for (const t of draft.pieces.filter(p => p.source_notes.includes(note.n))) {
+        t.doubt ??= message;
+        warn(message, t.n);
+      }
+    }
     for (const m of note.text.matchAll(MISSING)) {
       const word = m[1]!.toLowerCase();
       const stem = word.slice(0, Math.max(4, Math.min(word.length, 5)));
@@ -225,7 +253,7 @@ export function validateDraft(raw: unknown, notes: PromptNote[]): Validated {
 
 /** Paciente comparable: «cama 1» = «1»; siglas sin mayúsculas. */
 function samePatient(a: string | null, b: string | null): boolean {
-  const k = (x: string | null) => (x ? normalized(x).replace(/^cama\s*/, "") : "");
+  const k = (x: string | null) => (x ? normalized(x).replace(/^(?:cama\s*|c)(?=\d)/, "") : "");
   if (k(a) === k(b)) return true;
   // «cama 1 ABC» y «ABC» (o «1»): comparten una parte.
   const parts = (x: string | null) => new Set(k(x).replace(/\bcama\b/g, " ").split(" ").filter(Boolean));
@@ -258,7 +286,7 @@ function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[]): vo
       if (m) {
         const word = normalized(m[0]).match(/confirm|descart|probable|posible|sospecha/)![0];
         const certainty = word === "confirm" ? "confirmada" : word === "descart" ? "descartada" : word === "probable" ? "probable" : "sospecha";
-        const evidence = certainty === "sospecha" || CERTAINTY_EVIDENCE[certainty].test(noteText(t));
+        const evidence = certainty === "sospecha" || CERTAINTY_EVIDENCE[certainty].test(localEvidence(noteText(t), t));
         if (evidence) {
           const dx = stripCertainty(m[0]).replace(/\s+(confirmad[oa]s?|descartad[oa]s?)$/iu, "");
           silent(t.n, `Pieza ${t.n}: «${t.text}» era una impresión con certeza «${certainty}»; se guarda «${dx}» como impresión ${certainty}.`);
@@ -343,7 +371,9 @@ function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[]): vo
     for (let j = i + 1; j < draft.pieces.length; j++) {
       const a = draft.pieces[i]!;
       const b = draft.pieces[j]!;
-      if (!samePatient(a.patient, b.patient)) continue;
+      if (!a.patient || !b.patient || normalized(a.patient) !== normalized(b.patient) || condition(a.text) !== condition(b.text) ||
+          condition(a.quote ?? "") !== condition(b.quote ?? "") || a.depends_on !== b.depends_on ||
+          a.due_kind !== b.due_kind || timing(a) !== timing(b)) continue;
       let pair: [Piece, Piece] | null = null;
       if (a.kind === "encargo" && b.kind === "encargo") {
         const va = orderVerb(a.text);
@@ -429,6 +459,7 @@ function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[]): vo
     for (const s of t.source_notes) {
       const neg = negatedWords(byN.get(s)?.text ?? "").find((w) => w.length >= 2 && text.split(" ").some((x) => stem(x) === stem(w)));
       if (neg) {
+        t.doubt ??= "Posible negación perdida. Verificá la acción.";
         warn(t.n, `${describe(t)}: la nota dice «no … ${neg}». Revisá que esta tarea no sea lo contrario de lo anotado.`);
         break;
       }
@@ -442,12 +473,14 @@ function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[]): vo
       const text = byN.get(s)?.text ?? "";
       const at = text.toLowerCase().indexOf(t.quote.toLowerCase());
       if (at < 0) continue;
-      const before = patientLabelsBefore(text.slice(0, at));
-      const isBed = /^(cama\s*)?\d+[a-z]?$/i.test(t.patient.trim());
+      const prefix = t.quote.match(/^(?:(?:cama\s*|C)\d+[a-z]?\b|[A-Z]{2,4}(?=\s*:))/u)?.[0] ?? "";
+      const before = patientLabelsBefore(text.slice(0, at + prefix.length));
+      const isBed = /^(cama\s*|c)?\d+[a-z]?$/i.test(t.patient.trim());
       const isBoth = /\d/.test(t.patient) && /[a-z]{2}/i.test(t.patient.replace(/cama/i, ""));
       const group = isBoth ? [...before.beds, ...before.siglas] : isBed ? before.beds : before.siglas;
       if (group.length && !group.some((g) => samePatient(g, t.patient))) {
         warn(t.n, `${describe(t)}: en la nota, la frase viene después de «${isBed ? `cama ${group.at(-1)}` : group.at(-1)}», no de «${t.patient}». Revisá el paciente.`);
+        t.patient = null;
       }
       break;
     }
@@ -456,7 +489,7 @@ function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[]): vo
 
 /** Últimos pacientes nombrados antes de una posición: el grupo «ABC y DEF» cuenta entero. */
 function patientLabelsBefore(text: string): { beds: string[]; siglas: string[] } {
-  const re = /(?<![\p{L}\d])(?:cama\s*(\d+[a-z]?)|([A-Z]{2,4}))(?![\p{L}\d])/gu;
+  const re = /(?<![\p{L}\d])(?:(?:[Cc]ama\s*|C)(\d+[a-z]?)|([A-Z]{2,4}))(?![\p{L}\d])/gu;
   const found: { bed?: string; sigla?: string; start: number; end: number }[] = [];
   for (const m of text.matchAll(re)) {
     if (m[2] && (NOT_PATIENT.test(m[2]) || findStudies(m[2]).length || /^(VO|IV|IM|SC|PO|UCI|HB|HTA|DM|ICC|IRA|IVU|EPOC|ERC)$/.test(m[2]))) continue;

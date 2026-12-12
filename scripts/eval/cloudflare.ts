@@ -43,7 +43,8 @@ export async function fetchAiUsage(account: string, token: string, from: string,
     errors?: unknown;
   };
   if (!data.data || (Array.isArray(data.errors) && data.errors.length)) throw new Error(`GraphQL de Cloudflare: ${JSON.stringify(data.errors)}`);
-  const groups = data.data.viewer.accounts[0]?.aiInferenceAdaptiveGroups ?? [];
+  const groups = data.data.viewer.accounts[0]?.aiInferenceAdaptiveGroups;
+  if (!Array.isArray(groups)) throw new Error("Cloudflare no devolvió datos para la cuenta de evaluación");
   return groups.map((g) => ({
     day: g.dimensions.date,
     source: g.dimensions.requestSource,

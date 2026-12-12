@@ -16,10 +16,9 @@ import type { Scenario } from "./scenarios";
 export const DAY = "2026-12-10";
 export const at = (hhmm: string) => new Date(`${DAY}T${hhmm}:00-06:00`);
 
-export interface Usage {
-  prompt_tokens?: number;
-  completion_tokens?: number;
-}
+import type { Trace } from "./meter";
+import type { Usage } from "./budget";
+export type { Usage };
 
 /** Guarda la última respuesta del modelo y su uso. */
 export class Recorder implements AiRunner {
@@ -54,6 +53,9 @@ export interface RunRecord {
   scenario: string;
   /** Llamadas a /procesar (2 = el primer intento devolvió JSON inválido). */
   attempts: number;
+  calls?: Trace[];
+  validated?: ReturnType<typeof validateDraft>["draft"];
+  elapsedMs?: number;
   /** Respuesta del modelo tal cual (texto o JSON). */
   raw: unknown;
   ms: number;
@@ -84,6 +86,7 @@ export async function runScenario(
 ): Promise<RunRecord> {
   const rec = new Recorder(ai);
   const c = makeDeps(rec, at("06:30"));
+  try {
   c.deps.model = model;
   const send = (t: string) => handleUpdate(textUpdate(t, c.clock.now), c.deps);
 
@@ -136,7 +139,7 @@ export async function runScenario(
     scenario: sc.id,
     raw: call?.raw ?? null,
     ms: calls.reduce((a, x) => a + x.ms, 0),
-    usage: calls.length ? { prompt_tokens: add("prompt_tokens"), completion_tokens: add("completion_tokens") } : null,
+    usage: calls.length ? { prompt_tokens: add("prompt_tokens"), completion_tokens: add("completion_tokens"), neurons: add("neurons") } : null,
     attempts: calls.length,
   };
   if (batch.status === "failed") {
@@ -145,7 +148,7 @@ export async function runScenario(
   const notes = sc.notes.map(([hhmm, text], i) => ({ n: i + 1, time: hhmm, text }));
   const v = validateDraft(call!.raw, notes);
   const items: EvalItem[] = (await c.deps.repo.listItems(batchId)).map((i) => ({ ...i, alias: aliasOf(i.episode_id), blocked: blockers(i) }));
-  const preview = c.tg.sent.find((s) => s.text.startsWith("📋 Entendí"))?.text ?? "(sin borrador)";
+  const preview = [...c.tg.sent].reverse().find((s) => s.text.startsWith("📋 Entendí"))?.text ?? "(sin borrador)";
 
   let compose: RunRecord["compose"] = null;
   if (sc.compose) {
@@ -170,5 +173,6 @@ export async function runScenario(
       redaction: aiRes?.text ? "IA verificada" : aiRes ? "sin IA (la IA no pasó la verificación)" : "sin IA",
     };
   }
-  return { ...base, failed: null, items, corrections: v.corrections, warnings: v.warnings, preview, compose };
+  return { ...base, failed: null, validated: v.draft, items, corrections: v.corrections, warnings: v.warnings, preview, compose };
+  } finally { c.raw.close(); }
 }

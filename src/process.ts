@@ -155,7 +155,17 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
         const at = new Date(times[0] ?? deps.now().toISOString());
         const ids = await repo.resolveLabel(batch.chat_id, it.patient, at);
         candidates = ids.length;
-        if (ids.length === 1) it.episode_id = ids[0]!;
+        if (ids.length === 1) {
+          // Una cama puede cambiar de ocupante entre dos notas.
+          const otherTimes = [...new Set(times)].slice(1);
+          let stable = true;
+          for (const time of otherTimes) {
+            const later = await repo.resolveLabel(batch.chat_id, it.patient, new Date(time));
+            if (later.length !== 1 || later[0] !== ids[0]) { stable = false; break; }
+          }
+          if (stable) it.episode_id = ids[0]!;
+          else it.alerts.push("El ingreso no coincide en todas las notas. Verificá el paciente.");
+        }
       }
       if (it.episode_id !== null) continue;
       it.alerts.push(unresolvedAlert(it, candidates, hasEpisodes));
@@ -167,6 +177,7 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
       .map((i) => i.text);
     for (const n of uncovered) general.push(`No se interpretó «${n.text}»: volvió a /bandeja.`);
 
+    if ((await repo.getBatch(batchId))?.status !== "interpreting") return;
     await repo.insertItems(batchId, items);
     await repo.releaseNotes(batchId, uncovered.map((n) => n.id));
     await repo.saveDraftMeta(batchId, {
@@ -176,7 +187,7 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
         .filter((x) => notes[x.note - 1])
         .map((x) => ({ noteId: notes[x.note - 1]!.id, text: notes[x.note - 1]!.text, reason: x.reason })),
     });
-    await repo.transitionBatch(batchId, ["interpreting"], "draft", deps.now());
+    if (!(await repo.transitionBatch(batchId, ["interpreting"], "draft", deps.now()))) return; // El cron ya lo canceló.
   } catch (err) {
     await failBatch(batch.id, batch.chat_id, err, deps);
     return;

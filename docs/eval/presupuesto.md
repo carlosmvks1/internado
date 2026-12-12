@@ -65,11 +65,11 @@ errores del bot ese día.
 - **Registro:** `docs/eval/presupuesto.jsonl`. Solo crece y se versiona en el repositorio, así que
   el gasto se conserva entre ejecuciones, reanudaciones (`--resume`) y contenedores. Está sembrado
   con las 28 901 neuronas conciliadas arriba, así que el gasto anterior cuenta contra el presupuesto.
-- **Reserva antes de cada llamada:** el peor caso. La entrada se estima a 3 caracteres por token y
-  la salida completa hasta `max_tokens`: unas 375 neuronas para /procesar. Si la reserva pasara
+- **Reserva antes de cada llamada:** estimación conservadora por modelo con los bytes del cuerpo,
+  margen para la plantilla y salida hasta `max_tokens`. Si la reserva pasara
   alguno de los dos topes, la llamada no sale y la evaluación se detiene.
 - **Cargo después de la llamada:** el uso real que informa Cloudflare.
-  - Si la API respondió con error (por ejemplo, el 4006), se cobra 0, igual que Cloudflare.
+  - Si la API rechazó por cuota (4006), se cobra 0, igual que Cloudflare.
   - Si hubo un corte de red o se agotó el tiempo, se cobra la reserva entera, porque no se sabe si
     llegó a gastar.
   - Si el proceso muere entre la reserva y el cargo, la reserva queda cobrada entera.
@@ -78,13 +78,10 @@ errores del bot ese día.
   cuenta. Ya se usaron USD 0,318 y quedan **USD 0,682, unas 62 000 neuronas**. Alcanza para repetir
   las 120 corridas (unas 27 000) con margen.
 - **Tope diario,** por día UTC: la cuota se reinicia a las 00:00 UTC, que son las 18:00 en Honduras.
-  - Si la cuenta es la del bot: 4000 neuronas, y además el bot nunca queda con menos de 3000 de la
-    cuota gratuita (se lee su consumo del día en Cloudflare antes de empezar).
+  - Si la cuenta es la del bot: 4000 neuronas, con margen objetivo de 3000 para el bot según las analíticas disponibles al empezar. El retraso de las analíticas y el consumo concurrente impiden garantizar ese margen.
   - Si la cuenta es propia: 9000 por defecto, para quedarse bajo la cuota gratuita. Con
     `--tope-diario` se puede cambiar.
-- **Corridas completas:** una corrida solo arranca si el presupuesto alcanza para su peor caso
-  (958 neuronas). Si una llamada igual queda rechazada a mitad de corrida, esa corrida no se guarda
-  y `--resume` la repite entera.
+- **Corridas incompletas** quedan registradas como fallidas si el presupuesto se agota a mitad de la corrida. Se reintentan con `--resume`.
 - **Conciliación al empezar:** si Cloudflare registró hoy más consumo REST que el registro, se
   agrega la diferencia. Nunca se resta.
 - **Un registro, una evaluación:** un archivo `.lock` impide que dos evaluaciones usen el registro
@@ -113,4 +110,4 @@ cuenta compartida.
    cuenta de evaluación es otra, esa credencial tiene que tener acceso a ella, o hay que guardar
    el token nuevo como secreto del entorno.
 
-Hasta entonces, la evaluación usa la cuenta del bot con los topes de cuenta compartida.
+Sin autorización explícita para compartir, el evaluador se detiene. Ver [operación y criterios](seguridad.md).

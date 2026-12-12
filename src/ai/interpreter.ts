@@ -54,6 +54,7 @@ export class RestAiRunner implements AiRunner {
   async run(model: string, input: Record<string, unknown>): Promise<unknown> {
     const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${this.accountId}/ai/run/${model}`, {
       method: "POST",
+      signal: AbortSignal.timeout(150_000),
       headers: { authorization: `Bearer ${this.apiToken}`, "content-type": "application/json" },
       body: JSON.stringify(input),
     });

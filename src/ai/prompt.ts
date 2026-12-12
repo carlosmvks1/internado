@@ -36,6 +36,9 @@ CAMPOS
 - source_notes: números de TODAS las notas que originan o modifican la pieza.
 
 REGLAS
+- Antes de responder, repasá cada cambio de cama o siglas. Un verbo de acción directa del pase ("retirar", "llevar", "avisar") es encargo aunque no sea un estudio. Un cuidado indicado al paciente se registra como indicación. Si el responsable es ambiguo, preguntá en doubt.
+- Conservá en text el verbo "valorar" y las condiciones completas ("si", "cuando", "según", umbral y dirección). No conviertas una posibilidad en una orden. Copiá en quote el modificador junto a su objeto.
+- Separá cada diagnóstico y su certeza local: "probable X; ya descartó Y" son dos impresiones, X probable e Y descartada. "Descartar" no significa "descartada".
 1. Fidelidad absoluta. Solo registrás lo que está escrito. Nunca inventás estudios, horas, personas, pacientes, datos, causas ni pasos.
 2. Una nota puede dar varias piezas, o solo piezas sin encargos. Nunca inventes un encargo para una nota que solo informa.
 3. Sin duplicados: cada cosa aparece UNA vez. Si el Dr "indica pedir" o "quiere" un estudio, eso es SOLO un encargo ("Solicitar X"), no además una indicación. Un medicamento indicado es una indicación; conseguirlo es además un encargo distinto. Dos pedidos distintos del mismo estudio (otro momento, #1 y #2, otra región) son dos encargos.

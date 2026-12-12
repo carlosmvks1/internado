@@ -1244,6 +1244,7 @@ export class Repo {
     if (pair && !/^cama$/i.test(pair.alias)) {
       const a = await this.resolveLabel(chatId, pair.bed, at);
       const b = await this.resolveLabel(chatId, pair.alias, at);
+      if (!a.length || !b.length) return []; // Una etiqueta doble exige ambas identidades.
       const common = a.filter((x) => b.includes(x));
       return common.length ? common : [...new Set([...a, ...b])];
     }

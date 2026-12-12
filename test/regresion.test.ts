@@ -10,7 +10,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { DEFAULT_MODEL } from "../src/ai/interpreter";
 import { Replay, runScenario } from "../scripts/eval/run";
-import { SCENARIOS } from "../scripts/eval/scenarios";
+import { SCENARIOS, HOLDOUT } from "../scripts/eval/scenarios";
 import { scoreRun, summary } from "../scripts/eval/score";
 
 const dir = new URL("./fixtures/regresion/", import.meta.url);
@@ -24,16 +24,16 @@ interface Fixture {
 }
 
 /** Más es peor. */
-const WORSE_IF_HIGHER = ["omitted", "invented", "duplicates", "patient", "patientUnflagged", "certainty", "certaintyUnflagged", "ambiguityMissed", "unnecessaryDoubts"] as const;
+const WORSE_IF_HIGHER = ["condition", "negation", "time", "unmatched", "omitted", "invented", "duplicates", "patient", "patientUnflagged", "certainty", "certaintyUnflagged", "ambiguityMissed", "unnecessaryDoubts"] as const;
 
 for (const f of files) {
   test(`regresión · ${f}`, async () => {
     const fx = JSON.parse(readFileSync(new URL(f, dir), "utf8")) as Fixture;
-    const sc = SCENARIOS.find((s) => s.id === fx.scenario);
+    const sc = [...SCENARIOS, ...HOLDOUT].find((s) => s.id === fx.scenario);
     assert.ok(sc, `escenario ${fx.scenario} inexistente`);
     const r = await runScenario(sc, DEFAULT_MODEL, new Replay(fx.responses), { narrative: fx.responses.length > 1 });
     const now = summary(scoreRun(sc, r));
-    for (const k of WORSE_IF_HIGHER) assert.ok(now[k] <= fx.score[k], `${k}: ${now[k]} (grabado: ${fx.score[k]})`);
+    for (const k of WORSE_IF_HIGHER) if (fx.score[k] !== undefined) assert.ok(now[k] <= fx.score[k], `${k}: ${now[k]} (grabado: ${fx.score[k]})`);
     assert.ok(now.recovered >= fx.score.recovered, `recuperadas: ${now.recovered} (grabado: ${fx.score.recovered})`);
     if (fx.score.writing !== null) assert.ok((now.writing ?? 0) >= fx.score.writing, `redacción: ${now.writing} (grabado: ${fx.score.writing})`);
   });

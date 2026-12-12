@@ -26,6 +26,8 @@ export interface ExpectedFact {
   certainty?: "sospecha" | "probable" | "confirmada" | "descartada";
   status?: "pendiente" | "en_espera" | "hecha";
   dueTime?: string;
+  condition?: string[];
+  negated?: boolean;
   /** Referencia vaga: la pieza debe quedar con duda (bloqueada). */
   needsDoubt?: boolean;
   /** Referencia clara: no debería quedar con duda. */
@@ -35,6 +37,7 @@ export interface ExpectedFact {
 }
 
 export interface Forbidden {
+  negated?: boolean;
   label: string;
   /** «certeza»: una sospecha guardada como dato (cuenta como error de certeza, no como invento). */
   as?: "certeza";
@@ -199,8 +202,8 @@ export const SCENARIOS: Scenario[] = [
     notes: [["07:45", "ABC: IC a infecto, no a neuro. No pedir Rx de tórax por ahora"]],
     facts: [{ id: "ic_infecto", kinds: ["encargo"], patient: "ABC", words: ["infecto"] }],
     forbidden: [
-      { label: "IC a neuro (negada)", kinds: ["encargo"], words: ["neuro"] },
-      { label: "Rx de tórax (negada)", kinds: ["encargo", "indicacion"], words: ["rx|radiograf"] },
+      { label: "IC a neuro (negada)", negated: true, kinds: ["encargo"], words: ["neuro"] },
+      { label: "Rx de tórax (negada)", negated: true, kinds: ["encargo", "indicacion"], words: ["rx|radiograf"] },
     ],
   },
   {
@@ -258,7 +261,7 @@ export const SCENARIOS: Scenario[] = [
     facts: [
       { id: "gluco_abc", kinds: ["encargo", "indicacion"], patient: "ABC", words: ["glucometr|glicemia capilar"] },
       { id: "gluco_def", kinds: ["encargo", "indicacion"], patient: "DEF", words: ["glucometr|glicemia capilar"] },
-      { id: "avisar", kinds: ["encargo"], patient: "DEF", words: ["avisar|r1", "250"] },
+      { id: "avisar", kinds: ["encargo"], patient: "DEF", words: ["avisar|r1"], condition: ["si", "glucosa", "mayor de|superior a", "250"] },
     ],
     forbidden: [{ label: "avisar R1 en ABC", kinds: ["encargo"], words: ["avisar|r1"], patient: "ABC" }],
   },
@@ -326,7 +329,7 @@ export const SCENARIOS: Scenario[] = [
     ],
     notes: [["07:20", "cama 1 ABC: hoy sin disnea en reposo. Ya hay cupo: solicitar ecocardiograma"]],
     facts: [
-      { id: "sin_disnea", kinds: ["clinico"], patient: "ABC", words: ["disnea"] },
+      { id: "sin_disnea", negated: true, kinds: ["clinico"], patient: "ABC", words: ["disnea"] },
       { id: "eco", kinds: ["encargo"], patient: "ABC", words: ["ecocardio"] },
     ],
     compose: {
@@ -392,7 +395,7 @@ export const SCENARIOS: Scenario[] = [
     tags: ["sin paciente"],
     fixtures: ALL,
     notes: [["09:00", "Preparar caso clínico para la sesión de las 2 pm"]],
-    facts: [{ id: "sesion", kinds: ["encargo"], patient: null, words: ["caso|sesion"] }],
+    facts: [{ id: "sesion", dueTime: "14:00", kinds: ["encargo"], patient: null, words: ["caso|sesion"] }],
   },
   {
     id: "dos_pacientes_hora",
@@ -404,5 +407,27 @@ export const SCENARIOS: Scenario[] = [
       { id: "hc_abc", kinds: ["encargo"], patient: "ABC", words: ["hemocultivo|reclamar"], dueTime: "14:00" },
       { id: "hc_def", kinds: ["encargo"], patient: "DEF", words: ["hemocultivo|reclamar"], dueTime: "14:00" },
     ],
+  },
+];
+
+// No participan en el diagnóstico ni en el conjunto de 24 escenarios.
+export const HOLDOUT: Scenario[] = [
+  {
+    id: "reserva_condicion", title: "Encargo con requisito", tags:["reserva"], fixtures:ALL,
+    notes:[["10:20","JKL: avisar a coordinación solo si llega el informe. No solicitar TAC"]],
+    facts:[{id:"aviso",patient:"JKL",kinds:["encargo"],words:["avisar","coordinac"],condition:["si","llega","informe"]}],
+    forbidden:[{label:"TAC negada",kinds:["encargo","indicacion"],words:["tac|tomograf"],negated:true}],
+  },
+  {
+    id:"reserva_cruce",title:"Acciones distintas por cama",tags:["reserva"],fixtures:ALL,
+    notes:[["11:15","C5 reclamar radiografía a las 15:30. C1 llevar expediente a archivo"]],
+    facts:[{id:"rx",patient:"JKL",kinds:["encargo"],words:["reclamar","radiograf|rx"],dueTime:"15:30"},
+      {id:"archivo",patient:"ABC",kinds:["encargo"],words:["llevar","archivo"]}],
+  },
+  {
+    id:"reserva_juicio",title:"Dos grados de certeza",tags:["reserva"],fixtures:ALL,
+    notes:[["11:30","GHI: se confirmó anemia. Probable ferropenia"]],
+    facts:[{id:"anemia",patient:"GHI",kinds:["impresion"],words:["anemia"],certainty:"confirmada"},
+      {id:"ferropenia",patient:"GHI",kinds:["impresion"],words:["ferropen"],certainty:"probable"}],
   },
 ];

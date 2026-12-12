@@ -3,3 +3,7 @@ node_modules/
 .dev.vars
 *.log
 docs/eval/*.lock
+.eval/
+**/corridas.jsonl
+**/llamadas.jsonl
+.env.eval

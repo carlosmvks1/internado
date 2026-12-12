@@ -72,7 +72,7 @@ export const shortAccount = (id: string) => (id ? `${id.slice(0, 6)}…` : "?");
 
 export class Budget {
   private entries: Entry[] = [];
-  private readonly session = `${new Date().toISOString().slice(0, 19)}Z-${process.pid}`;
+  private readonly session = crypto.randomUUID();
   private seq = 0;
   private locked = false;
   /** Motivo de la primera reserva rechazada; la evaluación se detiene al verlo. */
@@ -97,12 +97,13 @@ export class Budget {
     mkdirSync(dirname(lockFile), { recursive: true });
     if (existsSync(lockFile)) {
       const pid = Number(readFileSync(lockFile, "utf8"));
+      if (!Number.isSafeInteger(pid) || pid<=0) throw new BudgetExceeded("Registro bloqueado. Verificá el proceso.");
       let alive = false;
       try {
         process.kill(pid, 0);
-        alive = pid !== process.pid;
-      } catch {
-        alive = false;
+        alive = true;
+      } catch (e) {
+        alive = (e as NodeJS.ErrnoException).code !== "ESRCH";
       }
       if (alive) throw new BudgetExceeded(`Otra evaluación (proceso ${pid}) está usando ${this.file}.`);
       unlinkSync(lockFile);
@@ -113,6 +114,8 @@ export class Budget {
     this.locked = true;
     const release = () => this.unlock();
     process.once("exit", release);
+    // Una evaluación anterior pudo terminar entre el constructor y el bloqueo.
+    if (existsSync(this.file)) this.entries = readFileSync(this.file,"utf8").split("\n").filter(Boolean).map(line=>JSON.parse(line));
   }
 
   unlock(): void {
@@ -127,7 +130,7 @@ export class Budget {
 
   private append(e: Entry): void {
     mkdirSync(dirname(this.file), { recursive: true });
-    appendFileSync(this.file, JSON.stringify(e) + "\n");
+    appendFileSync(this.file, JSON.stringify(e) + "\n", {flush:true});
     this.entries.push(e);
   }
 
@@ -169,6 +172,7 @@ export class Budget {
   }
 
   private tryReserve(neurons: number, label: string): string {
+    if (!Number.isFinite(neurons) || neurons<=0) throw new BudgetExceeded("Reserva inválida");
     if (this.exceeded) throw new BudgetExceeded(this.exceeded);
     const left = this.remaining();
     if (neurons > left.total)
@@ -218,7 +222,12 @@ export class Budget {
 
   /** Agrega lo que Cloudflare registró y el registro no tenía (nunca resta). */
   reconcile(day: string, cloudflareNeurons: number, note: string): number {
-    const missing = cloudflareNeurons - this.charged((d) => d === day);
+    const account=shortAccount(this.account);
+    const ids=new Set(this.entries.flatMap(e=>e.type==="reserva" && e.account===account ? [e.id]:[]));
+    const settled=new Set(this.entries.flatMap(e=>e.type==="cargo" ? [e.id]:[]));
+    const recorded=this.entries.filter(e=>e.day===day && (e.type==="cargo" ? ids.has(e.id) :
+      e.account===account && (e.type==="conciliacion" || !settled.has(e.id)))).reduce((sum,e)=>sum+e.neurons,0);
+    const missing = cloudflareNeurons - recorded;
     if (missing <= 1) return 0;
     this.append({ type: "conciliacion", ts: this.now().toISOString(), day, account: shortAccount(this.account), neurons: round(missing), note });
     return missing;

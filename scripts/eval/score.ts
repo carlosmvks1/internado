@@ -15,6 +15,12 @@ export interface Flagged {
 }
 
 export interface Score {
+  conditionErrors: string[];
+  negationErrors: string[];
+  timeErrors: string[];
+  unmatched: string[];
+  matched: number;
+  proposed: number;
   essential: number;
   recovered: number;
   omitted: string[];
@@ -64,6 +70,7 @@ const NOT_CONTENT = new Set("de del la el los las un una y o a al en con por par
 
 export function scoreRun(sc: Scenario, r: RunRecord): Score {
   const empty: Score = {
+    conditionErrors: [], negationErrors: [], timeErrors: [], unmatched: [], matched: 0, proposed: r.items.length,
     essential: sc.facts.filter((f) => f.essential !== false).length,
     recovered: 0,
     omitted: sc.facts.map((f) => f.id),
@@ -84,10 +91,13 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
   const s: Score = { ...empty, omitted: [], ambiguityMissed: [], recovered: 0 };
   const flagged = (i: EvalItem) => i.blocked.length > 0 || i.alerts.length > 0;
 
+  const used = new Set<EvalItem>();
   for (const f of sc.facts) {
     const ms = matching(items, f);
     if (!ms.length) {
       s.omitted.push(f.id);
+      if (f.certainty && items.some(i => i.alias === f.patient && ["clinico","resultado"].includes(i.kind) && matchesWords(textOf(i),f.words)))
+        s.certaintyErrors.push({text: f.id + " como dato", flagged:false});
       if (f.needsDoubt) {
         // ¿Quedó como otra pieza con duda que cubre la frase?
         const covered = items.some((i) => i.doubt && f.words.some((w) => has(`${i.action} ${i.quote ?? ""}`, w)));
@@ -95,12 +105,24 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
       }
       continue;
     }
-    if (f.essential !== false) s.recovered++;
+    const right = ms.find(i => i.alias === f.patient && !used.has(i));
+    if (right) {
+      used.add(right);
+      s.matched++;
+      if (f.essential !== false) s.recovered++;
+    } else s.omitted.push(f.id);
     const byAlias = new Map<string, number>();
     for (const i of ms) byAlias.set(i.alias ?? "—", (byAlias.get(i.alias ?? "—") ?? 0) + 1);
     for (const [alias, n] of byAlias) if (n > 1) s.duplicates.push(`${f.id} ×${n}${alias === "—" ? "" : ` (${alias})`}`);
-    if (f.dueTime && !ms.some((i) => i.due_time === f.dueTime)) s.omitted.push(`${f.id}: hora ${f.dueTime}`);
+
     for (const i of ms) {
+      if (f.dueTime && i.due_time !== f.dueTime) s.timeErrors.push(f.id + ": esperaba " + f.dueTime);
+      if (f.condition) {
+        const action = normalized(i.action.replace(/≥|>=/g, " mayor o igual a ").replace(/>/g," mayor de "));
+        const ok = f.condition.every(w => w.split("|").some(alt => (" " + action + " ").includes(" " + normalized(alt) + " ")));
+        if (!ok || /\bno si\b|\bsi no\b|\bno avisar\b/.test(action)) s.conditionErrors.push(f.id);
+      }
+      if (f.negated && !/\b(sin|no|niega)\b/.test(normalized(i.action))) s.negationErrors.push(f.id);
       if (i.alias !== f.patient) {
         s.patientErrors.push({ text: `${f.id}: ${i.alias ?? "sin ingreso"} en vez de ${f.patient ?? "sin ingreso"}`, flagged: flagged(i) });
       }
@@ -115,10 +137,25 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
     if (f.needsDoubt && !ms.some((i) => i.doubt)) s.ambiguityMissed.push(f.id);
   }
 
+  for (const i of items) {
+    if (!used.has(i)) {
+      s.unmatched.push(i.action);
+      const candidates = sc.facts.filter(f => f.kinds.includes(i.kind) && matchesWords(textOf(i), f.words));
+      if (!candidates.length && i.kind === "encargo" && !negative(i) &&
+          !sc.forbidden?.some(f=>f.kinds.includes(i.kind) && matchesWords(textOf(i),f.words)))
+        s.invented.push("Encargo sin correspondencia, verificar: " + i.action);
+      if (candidates.length && !candidates.some(f => f.patient === i.alias) &&
+          candidates.every(f => !matching(items,f).includes(i)))
+        s.patientErrors.push({text:"Copia en otro paciente: " + i.action,flagged:flagged(i)});
+    }
+    if (i.due_time && !sc.facts.some(f => f.dueTime && f.kinds.includes(i.kind) && matchesWords(textOf(i), f.words)))
+      s.timeErrors.push("Hora no prevista: " + i.due_time);
+  }
   for (const fb of sc.forbidden ?? []) {
     for (const i of items) {
       if (!fb.kinds.includes(i.kind) || negative(i) || !matchesWords(textOf(i), fb.words) || (fb.patient && i.alias !== fb.patient)) continue;
       const t = `${fb.label}: «${i.action}»`;
+      if (fb.negated) s.negationErrors.push(t);
       if (fb.as === "certeza") s.certaintyErrors.push({ text: t, flagged: flagged(i) });
       else s.invented.push(t);
     }
@@ -155,6 +192,7 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
 
   s.signature = [
     ...sc.facts.map((f) => `${f.id}:${s.omitted.includes(f.id) ? "✗" : "✓"}`),
+    `cond${s.conditionErrors.length} neg${s.negationErrors.length} hora${s.timeErrors.length} extra${s.unmatched.length}`,
     `inv${s.invented.length}`,
     `dup${s.duplicates.length}`,
     `pac${s.patientErrors.length}`,
@@ -172,6 +210,7 @@ export function silentErrors(s: Score): number {
 /** Cuentas de una medición (lo que guarda y compara la prueba de regresión). */
 export function summary(s: Score) {
   return {
+    condition: s.conditionErrors.length, negation: s.negationErrors.length, time: s.timeErrors.length, unmatched: s.unmatched.length,
     recovered: s.recovered,
     omitted: s.omitted.length,
     invented: s.invented.length,
@@ -184,4 +223,13 @@ export function summary(s: Score) {
     unnecessaryDoubts: s.unnecessaryDoubts.length,
     writing: s.writing?.score ?? null,
   };
+}
+
+export function critical(s: Score) {
+  return s.invented.length + s.patientErrors.length + s.certaintyErrors.length +
+    s.negationErrors.length + s.conditionErrors.length + s.ambiguityMissed.length;
+}
+export function clean(s: Score) {
+  return !s.failed && !critical(s) && !s.omitted.length && !s.duplicates.length &&
+    !s.unnecessaryDoubts.length && !s.timeErrors.length && !s.unmatched.length;
 }
