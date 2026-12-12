@@ -283,9 +283,9 @@ test("E4f · caída de 3 h con varias tareas: al volver, vencidas y seguimiento,
   const c = makeDepsWithFichas(
     new FakeAi({
       tasks: [
-        task(1, rx),
-        task(2, { patient: "B", action: "BH", category: "laboratorio", due_time: "09:00", due_kind: "antes_de", source_notes: [2] }),
-        task(3, { patient: "C", action: "hemocultivo", category: "laboratorio", status: "en_espera", source_notes: [3] }),
+        task(1, { ...rx, action: "Solicitar Rx" }),
+        task(2, { patient: "B", action: "Tomar BH", category: "laboratorio", due_time: "09:00", due_kind: "antes_de", source_notes: [2] }),
+        task(3, { patient: "C", action: "Llevar hemocultivo", category: "laboratorio", status: "en_espera", source_notes: [3] }),
       ],
       no_action: [],
     }),

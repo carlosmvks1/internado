@@ -1,6 +1,6 @@
 import { DRAFT_JSON_SCHEMA } from "./schema";
 import { SYSTEM_PROMPT, buildUserPrompt, type PromptNote } from "./prompt";
-import { validateDraft, type Validated } from "./validate";
+import { DraftParseError, validateDraft, type Validated } from "./validate";
 
 /** Subconjunto del binding de Workers AI (env.AI). */
 export interface AiRunner {
@@ -20,6 +20,17 @@ export async function interpretNotes(
   notes: PromptNote[],
   model: string = DEFAULT_MODEL,
 ): Promise<Validated & { raw: unknown }> {
+  try {
+    return await interpretOnce(ai, notes, model);
+  } catch (e) {
+    // El modelo a veces devuelve JSON inválido (se queda rellenando espacios hasta el límite).
+    // Un segundo intento suele salir bien; si vuelve a fallar, el error llega al usuario como siempre.
+    if (!(e instanceof DraftParseError)) throw e;
+    return interpretOnce(ai, notes, model);
+  }
+}
+
+async function interpretOnce(ai: AiRunner, notes: PromptNote[], model: string): Promise<Validated & { raw: unknown }> {
   const out = (await ai.run(model, {
     messages: [
       { role: "system", content: SYSTEM_PROMPT },

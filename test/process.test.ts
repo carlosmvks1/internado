@@ -8,7 +8,7 @@ import { CHAT, FakeAi, makeDeps, makeDepsWithFichas, task, textUpdate } from "./
 const notes = (...texts: string[]) => texts.map((text, i) => ({ n: i + 1, time: "06:00", text }));
 
 test("flujo completo: notas → /procesar → borrador → confirmar todo → tareas", async () => {
-  const ai = new FakeAi({ tasks: [task(1, { action: "reclamar BH" }), task(2, { action: "Rx tórax" })], no_action: [] });
+  const ai = new FakeAi({ tasks: [task(1, { action: "reclamar BH" }), task(2, { action: "solicitar Rx tórax" })], no_action: [] });
   const { deps, tg, raw, queue } = makeDepsWithFichas(ai);
   await handleUpdate(textUpdate("A reclamar BH"), deps);
   await handleUpdate(textUpdate("A Rx tórax"), deps);
@@ -155,7 +155,7 @@ async function draftWith(tasks: unknown[], texts: string[]) {
 
 test("el borrador es un solo mensaje agrupado por paciente, sin repetir las notas", async () => {
   const { tg, draft } = await draftWith(
-    [task(1, { patient: "Cama 1", action: "hemograma", source_notes: [1] }), task(2, { patient: "Cama 1", action: "CD4", source_notes: [1] }), task(3, { patient: "Cama 2", action: "IC cardio", source_notes: [2] })],
+    [task(1, { patient: "Cama 1", action: "tomar hemograma", source_notes: [1] }), task(2, { patient: "Cama 1", action: "CD4", source_notes: [1] }), task(3, { patient: "Cama 2", action: "pedir IC cardio", source_notes: [2] })],
     ["Cama 1: hemograma, CD4", "Cama 2: IC cardio"],
   );
   assert.equal(tg.sent.filter((s) => s.text.startsWith("📋 Entendí")).length, 1);
@@ -168,7 +168,7 @@ test("el borrador es un solo mensaje agrupado por paciente, sin repetir las nota
 
 test("tocar un número hace que no se agregue; Agregar suma el resto y el mensaje queda como resumen", async () => {
   const { deps, tg, raw, draft, items, lastEdit } = await draftWith(
-    [task(1, { action: "hemograma" }), task(2, { action: "CD4", source_notes: [1] })],
+    [task(1, { action: "tomar hemograma" }), task(2, { action: "CD4", source_notes: [1] })],
     ["A hemograma CD4"],
   );
   const sentBefore = tg.sent.length;
@@ -188,16 +188,16 @@ test("tocar un número hace que no se agregue; Agregar suma el resto y el mensaj
 
 test("las tareas con duda quedan ⚠️: tocarlas no alcanza; se guardan solo al aclarar la duda", async () => {
   const { deps, raw, draft, items, lastEdit, batchId } = await draftWith(
-    [task(1, { action: "hemograma" }), task(2, { action: "EGO pendiente", doubt: "¿Solicitar o reclamar?", source_notes: [1] })],
+    [task(1, { action: "tomar hemograma" }), task(2, { action: "reclamar EGO", doubt: "¿Ya salió?", source_notes: [1] })],
     ["A hemograma, pendiente EGO"],
   );
-  assert.match(draft.text, /⚠️ 2\. EGO pendiente/);
-  assert.match(draft.text, /❓ ¿Solicitar o reclamar\?/);
+  assert.match(draft.text, /⚠️ 2\. reclamar EGO/);
+  assert.match(draft.text, /❓ ¿Ya salió\?/);
   assert.equal(draft.opts!.keyboard!.at(-1)![1]!.text, "➕ Agregar 1 a pendientes");
 
   await handleUpdate(cbUpdate(`d:s:${batchId}`, draft.id), deps);
   assert.equal((raw.prepare("SELECT status FROM batches").get() as { status: string }).status, "draft");
-  assert.match(lastEdit().text, /Entendí 2[\s\S]* 1\. hemograma/);
+  assert.match(lastEdit().text, /Entendí 2[\s\S]* 1\. tomar hemograma/);
   assert.equal(lastEdit().keyboard![0]!.length, 1, "solo queda el botón de la ⚠️");
 
   // Tocar ⚠️ abre la corrección: con la duda abierta no se puede marcar para guardar.

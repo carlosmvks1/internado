@@ -211,7 +211,7 @@ test("P1 · cama 1: anotar → procesar → 5 piezas relacionadas → confirmar 
       "Paciente: ABC · Sexo: [falta: sexo] · Edad: 67 años · Peso: [falta: peso]",
       "Diagnósticos: [falta: diagnósticos]",
       "",
-      "Resumen clínico: Paciente de 67 años, sexo [falta: sexo], ingresado/a en Medicina interna, cama 1. Congestión referida por el Dr, en mejoría [1]. En el pase, el Dr. sospecha insuficiencia mitral [2]. Se solicita ecocardiograma para aclarar el cuadro [3].",
+      "Resumen clínico: Paciente de 67 años, hospitalizado/a en el servicio de Medicina interna, con congestión referida por el Dr, en mejoría [1]. Durante el pase de visita se plantea la posibilidad de insuficiencia mitral [2], por lo que se solicita ecocardiograma para aclarar el cuadro [3].",
       "",
       "Impresión diagnóstica: Sospecha de insuficiencia mitral (según el Dr.) [2]",
       "Motivo de la solicitud: aclarar el cuadro (según el Dr.) [3].",
@@ -220,11 +220,11 @@ test("P1 · cama 1: anotar → procesar → 5 piezas relacionadas → confirmar 
       "Médico que solicita: [falta: nombre, firma y sello]",
     ].join("\n"),
   );
-  // Nada inventado: después de la presentación (datos de la ficha), cada oración del resumen cita su fuente.
+  // Nada inventado: cada oración del resumen cita su fuente. «por lo que» solo porque el Dr ligó la sospecha al eco (↔).
   const summary = draftMsg!.text.split("\n").find((l) => l.startsWith("Resumen clínico: "))!;
   const sentences = summary.replace("Resumen clínico: ", "").split(/(?<=\.) (?=[A-ZÁÉÍÓÚÑ])/u);
-  assert.equal(sentences.length, 4);
-  for (const x of sentences.slice(1)) assert.match(x, / \[\d\]\.$/, `sin fuente: ${x}`);
+  assert.equal(sentences.length, 2);
+  for (const x of sentences) assert.match(x, / \[\d\]\.$/, `sin fuente: ${x}`);
   // La sospecha no se presenta como diagnóstico: no está en «Diagnósticos» y conserva «sospecha».
   assert.doesNotMatch(draftMsg!.text, /Diagnósticos: .*mitral/);
   assert.equal(
@@ -232,12 +232,13 @@ test("P1 · cama 1: anotar → procesar → 5 piezas relacionadas → confirmar 
     [
       "📎 Fuentes · Solicitud de ecocardiograma · ABC · cama 1 · ingreso del 10/12",
       "No está firmada ni enviada, y el encargo no cambió de estado.",
+      "Redacción: armada sin IA con el texto de cada pieza.",
       "",
       "Datos de la ficha usados: edad 67 años, servicio Medicina interna, cama 1.",
       "Encargo: Solicitar ecocardiograma · pendiente (no consta como solicitado)",
       "",
       "De dónde salió cada frase:",
-      "[1] 🩺 Dato clínico · pase · 10/12 07:10 · de la misma nota que el encargo",
+      "[1] 🩺 Dato clínico · pase · 10/12 07:10 · vinculada al estudio",
       "    Registrado: «Congestión referida por el Dr, en mejoría»",
       "    Frase: «estaba muy congestionado, pero ahora menos»",
       `    Nota: «${CASE}»`,
@@ -261,7 +262,7 @@ test("P1 · cama 1: anotar → procesar → 5 piezas relacionadas → confirmar 
   const clean = draftMsg!.keyboard!.flat().find((b) => b.text === "📋 Sin referencias (para copiar)")!;
   await tap(c, clean.callback_data, draftMsg!.id);
   assert.match(lastScreen(c).text, /^📋 Borrador sin referencias · Solicitud de ecocardiograma\n\nSOLICITUD DE ECOCARDIOGRAMA/);
-  assert.match(lastScreen(c).text, /Congestión referida por el Dr, en mejoría\. En el pase, el Dr\. sospecha insuficiencia mitral\. Se solicita ecocardiograma para aclarar el cuadro\./);
+  assert.match(lastScreen(c).text, /con congestión referida por el Dr, en mejoría\. Durante el pase de visita se plantea la posibilidad de insuficiencia mitral, por lo que se solicita ecocardiograma para aclarar el cuadro\./);
   assert.doesNotMatch(lastScreen(c).text, /\[\d\]/);
   assert.match(lastScreen(c).text, /\[falta: sexo\]/);
   const req = `${draftMsg!.text}\n---\n${sourcesMsg!.text}`;
@@ -413,7 +414,7 @@ test("P6 · cambiar el tipo de una pieza a mano: al pasar a impresión empieza c
   const c = make();
   await admitCase(c);
   await send(c, "cama 1 posible derrame pleural");
-  const draft = await processWith(c, [piece(1, { patient: "1", kind: "clinico", text: "Posible derrame pleural", quote: "posible derrame pleural" })]);
+  const draft = await processWith(c, [piece(1, { patient: "1", kind: "clinico", text: "Derrame pleural", quote: "posible derrame pleural" })]);
   // «posible» en un dato clínico: aviso para revisar el tipo.
   assert.match(draft.text, /⚠️ .*suena a impresión del Dr \(«posible»\)/);
   await tap(c, cbOf(c, "✏️ Corregir"), draft.id);
@@ -443,7 +444,7 @@ test("P7 · redactar sin saber de quién: pregunta en vez de adivinar", async ()
   const [d, src] = c.screens.slice(-2).map((x) => x.text);
   assert.match(src!, /^📎 Fuentes · Solicitud de ecocardiograma · DEF · cama 2/);
   // Sin piezas registradas: lo dice y no inventa un resumen ni un motivo.
-  assert.match(d!, /\nResumen clínico: Paciente de \[falta: edad\], sexo \[falta: sexo\], ingresado\/a en \[falta: servicio\], cama 2\.\n/);
+  assert.match(d!, /\nResumen clínico: Paciente de \[falta: edad\], hospitalizado\/a en el servicio de \[falta: servicio\]\. Se solicita ecocardiograma\.\n/);
   assert.match(d!, /Impresión diagnóstica: \[falta: no hay impresión del Dr\. registrada\]/);
   assert.match(d!, /Motivo de la solicitud: \[falta: el motivo no está anotado\]/);
   assert.match(src!, /Motivo del ecocardiograma: no está anotado con este estudio\. No lo deduzco\./);
@@ -467,7 +468,7 @@ test("P9 · chat sin fichas: nada se guarda solo; pide crear o elegir paciente, 
   c.clock.now = at("07:10");
   await send(c, "A Rx de tórax. Preparar la exposición de las 2");
   const draft = await processWith(c, [
-    piece(1, { patient: "A", kind: "encargo", text: "Rx de tórax", category: "imagen", status: "pendiente" }),
+    piece(1, { patient: "A", kind: "encargo", text: "Solicitar Rx de tórax", category: "imagen", status: "pendiente" }),
     piece(2, { kind: "encargo", text: "Preparar la exposición de las 2", category: "academico", status: "pendiente" }),
   ]);
   assert.match(draft.text, /⚠️ ¿De qué paciente es\? «A» todavía no tiene ficha: creala con \/nuevo \(siglas y cama\)\. Elegilo \(🛏 Paciente\) o, si no es de un paciente, «📋 Tarea general»\./);
@@ -494,7 +495,7 @@ test("P9 · chat sin fichas: nada se guarda solo; pide crear o elegir paciente, 
   await tap(c, cbOf(c, "⬅ Listo"), draft.id);
   await tap(c, cbOf(c, "➕ Agregar 2 a pendientes"), draft.id);
   assert.deepEqual(rows(c, `SELECT action, episode_id IS NOT NULL AS linked FROM tasks ORDER BY id`), [
-    { action: "Rx de tórax", linked: 1 },
+    { action: "Solicitar Rx de tórax", linked: 1 },
     { action: "Preparar la exposición de las 2", linked: 0 },
   ]);
 });

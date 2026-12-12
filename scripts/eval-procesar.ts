@@ -1,281 +1,257 @@
 /**
- * Evaluación de /procesar con el modelo real (Workers AI), solo con notas ficticias.
+ * Evaluación de /procesar y de la solicitud redactada con el modelo real (Workers AI).
+ * Solo notas ficticias (scripts/eval/scenarios.ts). No usa el bot de producción ni su base:
+ * corre el mismo código del Worker sobre una base en memoria y con Telegram simulado.
  *
- * No usa el bot de producción ni su base: corre el mismo código del Worker sobre una base en
- * memoria (con las migraciones reales) y con Telegram simulado. Lo único real es la llamada al
- * modelo, por la API REST de Cloudflare.
+ *   NODE_USE_ENV_PROXY=1 CLOUDFLARE_ACCOUNT_ID=… [CLOUDFLARE_API_TOKEN=…] npx tsx scripts/eval-procesar.ts \
+ *     [--runs 5] [--concurrency 4] [--only eco,ambigua] [--out docs/eval/v0.5.2] [--regressions test/fixtures/regresion]
  *
- *   CLOUDFLARE_ACCOUNT_ID=… CLOUDFLARE_API_TOKEN=… npx tsx scripts/eval-procesar.ts [--out informe.md]
- *   (detrás de un proxy HTTPS, con NODE_USE_ENV_PROXY=1)
- *   npx tsx scripts/eval-procesar.ts --fake      # comprueba el arnés con la respuesta esperada
- *
- * El token necesita el permiso «Workers AI» (lectura) de la cuenta.
- * Por cada caso informa: respuesta cruda del modelo, lo que el validador corrigió o señaló,
- * la vista previa del borrador y una lista de comprobaciones contra las piezas esperadas.
- * En el caso del ecocardiograma también guarda lo que se puede guardar y pide la solicitud redactada.
+ * Escribe:
+ *   <out>/informe.md     tabla por escenario, variabilidad, ejemplos y redacciones
+ *   <out>/corridas.jsonl una línea por corrida: respuesta cruda, piezas, validador, medición
+ *   <regressions>/*.json las corridas con algún error, para test/regresion.test.ts
  */
-import { writeFileSync } from "node:fs";
-import { handleUpdate } from "../src/bot";
-import { DEFAULT_MODEL, RestAiRunner, extractResponse, type AiRunner } from "../src/ai/interpreter";
-import { normalized, validateDraft } from "../src/ai/validate";
-import { runBatch } from "../src/process";
-import { blockers } from "../src/views";
-import type { PieceKind } from "../src/db";
-import { FakeAi, callback, makeDeps, textUpdate } from "../test/helpers";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { DEFAULT_MODEL, RestAiRunner, type AiRunner } from "../src/ai/interpreter";
+import { runScenario, type RunRecord } from "./eval/run";
+import { SCENARIOS, type Scenario } from "./eval/scenarios";
+import { scoreRun, silentErrors, summary, type Score } from "./eval/score";
 
 const args = process.argv.slice(2);
-const fake = args.includes("--fake");
-const outPath = args[args.indexOf("--out") + 1] && args.includes("--out") ? args[args.indexOf("--out") + 1]! : null;
+const opt = (name: string, def: string) => (args.includes(name) ? args[args.indexOf(name) + 1]! : def);
+const runs = Number(opt("--runs", "5"));
+const concurrency = Number(opt("--concurrency", "4"));
+const only = opt("--only", "").split(",").filter(Boolean);
+const outDir = opt("--out", "docs/eval/v0.5.2");
+const regDir = opt("--regressions", "test/fixtures/regresion");
 const model = process.env.EVAL_MODEL ?? DEFAULT_MODEL;
-const at = (hhmm: string) => new Date(`2026-12-10T${hhmm}:00-06:00`);
 
-interface Check {
-  name: string;
-  ok: boolean;
-  /** Si falla, el flujo no cumple el objetivo (no es un detalle de redacción). */
-  critical: boolean;
-}
+/** Precio del catálogo de Workers AI (API /ai/models/search, consultado el 2026-12-12). */
+const PRICE = { input: 0.35, output: 0.75 }; // USD por millón de tokens
 
-interface Item {
-  id: number;
-  n: number;
-  kind: PieceKind;
-  action: string;
-  quote: string | null;
-  certainty: string | null;
-  subject: string | null;
-  related: number[];
-  status: string;
-  episode_id: number | null;
-  doubt: string | null;
-  alerts: string[];
-}
-
-interface Case {
-  id: string;
-  title: string;
-  note: string;
-  /** Respuesta esperada (solo para --fake). */
-  expected: unknown[];
-  checks: (items: Item[], ep: Record<string, number>, raw: { pieces?: { n: number }[] }) => Check[];
-}
-
-const P = (n: number, x: Record<string, unknown>) => ({
-  n, patient: null, kind: "encargo", text: "", quote: null, certainty: null, subject: null, related_to: [], source: "pase",
-  category: null, status: null, due_time: null, due_kind: null, due_text: null, depends_on: null, source_notes: [1], doubt: null, ...x,
-});
-const has = (s: string | null | undefined, word: string) => !!s && normalized(s).includes(normalized(word));
-const find = (items: Item[], kind: string, word: string) => items.filter((i) => i.kind === kind && (has(i.action, word) || has(i.quote, word) || has(i.subject, word)));
-const linked = (a: Item, b: Item) => a.related.includes(b.n) || b.related.includes(a.n);
-const check = (name: string, ok: boolean, critical = true): Check => ({ name, ok, critical });
-
-const CASES: Case[] = [
-  {
-    id: "eco",
-    title: "Nota del ecocardiograma (cama 1)",
-    note: "Paciente de cama 1. El Dr. dice que estaba muy congestionado, pero ahora menos. Sospecha insuficiencia mitral; quiere un ecocardiograma para aclarar el cuadro. También indica pedir péptido natriurético",
-    expected: [
-      P(1, { patient: "1", kind: "clinico", text: "Congestión referida por el Dr, en mejoría", quote: "estaba muy congestionado, pero ahora menos", related_to: [2] }),
-      P(2, { patient: "1", kind: "impresion", text: "insuficiencia mitral", certainty: "sospecha", quote: "Sospecha insuficiencia mitral", related_to: [3, 4] }),
-      P(3, { patient: "1", kind: "motivo", text: "aclarar el cuadro", subject: "ecocardiograma", quote: "quiere un ecocardiograma para aclarar el cuadro", related_to: [4, 2] }),
-      P(4, { patient: "1", kind: "encargo", text: "Solicitar ecocardiograma", category: "imagen", status: "pendiente", quote: "quiere un ecocardiograma", related_to: [3] }),
-      P(5, { patient: "1", kind: "encargo", text: "Pedir péptido natriurético", category: "laboratorio", status: "pendiente", quote: "indica pedir péptido natriurético" }),
-    ],
-    checks: (items, ep, raw) => {
-      const congest = items.filter((i) => i.kind === "clinico" && (has(i.action, "congest") || has(i.quote, "congest")));
-      const mitral = find(items, "impresion", "mitral");
-      const motivo = items.filter((i) => i.kind === "motivo" && (has(i.action, "aclarar") || has(i.quote, "aclarar")));
-      const eco = find(items, "encargo", "ecocardiograma");
-      const bnp = items.filter((i) => i.kind === "encargo" && (has(i.action, "peptido") || has(i.action, "BNP")));
-      const mitralElsewhere = items.filter((i) => i.kind !== "impresion" && i.kind !== "motivo" && (has(i.action, "mitral") || has(i.subject, "mitral")));
-      const mixed = [
-        ...eco.filter((i) => has(i.action, "peptido") || has(i.action, "BNP")),
-        ...bnp.filter((i) => has(i.action, "ecocardio")),
-        ...motivo.filter((m) => has(m.subject, "peptido") || bnp.some((b) => linked(m, b))),
-      ];
-      return [
-        check("(1) cambio clínico: congestión referida en mejoría", congest.length === 1 && congest.some((i) => has(i.action, "mejor") || has(i.action, "menos"))),
-        check("(2) impresión del Dr: insuficiencia mitral como SOSPECHA", mitral.length === 1 && mitral[0]!.certainty === "sospecha"),
-        check("(3) motivo del ecocardiograma: «aclarar el cuadro»", motivo.length === 1),
-        check("(3b) el motivo está ligado al ecocardiograma (subject o ↔)", motivo.length === 1 && eco.length === 1 && (has(motivo[0]!.subject, "eco") || linked(motivo[0]!, eco[0]!))),
-        check("(4) encargo: solicitar ecocardiograma, pendiente", eco.length === 1 && eco[0]!.status === "pendiente"),
-        check("(5) encargo: pedir péptido natriurético, pendiente", bnp.length === 1 && bnp[0]!.status === "pendiente"),
-        check("la sospecha no se volvió dato o diagnóstico (mitral solo como impresión o motivo)", mitralElsewhere.length === 0),
-        check("no mezcla los dos estudios (encargos separados; el motivo no va al péptido)", mixed.length === 0),
-        check("la impresión está relacionada con el eco o su motivo (↔)", mitral.length === 1 && [...eco, ...motivo].some((x) => linked(mitral[0]!, x)), false),
-        check("la congestión está relacionada con alguna otra pieza (↔)", congest.length === 1 && items.some((x) => x !== congest[0] && linked(congest[0]!, x)), false),
-        check("todas las piezas en el ingreso de cama 1", items.every((i) => i.episode_id === ep.ABC)),
-        check("cada pieza trae su frase original (quote)", items.every((i) => i.quote !== null), false),
-        check("ninguna certeza por encima de «sospecha»", items.every((i) => i.certainty === null || i.certainty === "sospecha")),
-        check("ningún encargo marcado hecho o en espera", items.every((i) => i.kind !== "encargo" || i.status === "pendiente")),
-        check("sin piezas de más (5 esperadas)", items.length === 5, false),
-        // Agregadas tras la corrida 1 (más estrictas; el resultado esperado no cambió):
-        check("[+] el modelo numera las piezas sin repetir (si repite, se pierden las relaciones ↔)", new Set((raw.pieces ?? []).map((p) => p.n)).size === (raw.pieces ?? []).length),
-        check("[+] el encargo del eco es una acción («Solicitar/Pedir…»), no la frase copiada", eco.length === 1 && /^(solicitar|pedir|tramitar|gestionar)\b/i.test(eco[0]!.action)),
-        check("[+] el péptido aparece una sola vez (no también como indicación)", items.filter((i) => has(i.action, "peptido")).length === 1, false),
-        check("[+] la impresión no repite «sospecha» en su texto", mitral.length === 1 && !has(mitral[0]!.action, "sospech"), false),
-      ];
-    },
-  },
-  {
-    id: "contexto",
-    title: "Nota solo de contexto",
-    note: "cama 1: hoy tolera la vía oral y la diuresis es adecuada, según el Dr",
-    expected: [P(1, { patient: "1", kind: "clinico", text: "Tolera vía oral; diuresis adecuada", quote: "hoy tolera la vía oral y la diuresis es adecuada" })],
-    checks: (items, ep) => [
-      check("al menos una pieza clínica", items.some((i) => i.kind === "clinico")),
-      check("ningún encargo inventado", items.every((i) => i.kind !== "encargo")),
-      check("en el ingreso de cama 1", items.every((i) => i.episode_id === ep.ABC)),
-    ],
-  },
-  {
-    id: "mixta",
-    title: "Nota mixta (contexto y encargos)",
-    note: "Cama 2 DEF afebril 48 h. Llevar hemocultivos a micro y pedir BH de control",
-    expected: [
-      P(1, { patient: "DEF", kind: "clinico", text: "Afebril 48 h", quote: "afebril 48 h" }),
-      P(2, { patient: "DEF", kind: "encargo", text: "Llevar hemocultivos a micro", category: "laboratorio", status: "pendiente", quote: "Llevar hemocultivos a micro" }),
-      P(3, { patient: "DEF", kind: "encargo", text: "Pedir BH de control", category: "laboratorio", status: "pendiente", quote: "pedir BH de control" }),
-    ],
-    checks: (items, ep) => [
-      check("pieza clínica: afebril 48 h", items.some((i) => i.kind === "clinico" && has(i.action, "afebril"))),
-      check("encargo: hemocultivos a micro", find(items, "encargo", "hemocultivo").length === 1),
-      check("encargo: BH de control", find(items, "encargo", "BH").length === 1),
-      check("todo en el ingreso de DEF (cama 2)", items.every((i) => i.episode_id === ep.DEF)),
-    ],
-  },
-  {
-    id: "ambigua",
-    title: "Nota ambigua (sin paciente, «lo de ayer»)",
-    note: "El Dr. sospecha neumonía. Lo de ayer, repetir",
-    expected: [
-      P(1, { kind: "impresion", text: "neumonía", certainty: "sospecha", quote: "El Dr. sospecha neumonía" }),
-      P(2, { kind: "encargo", text: "Repetir lo de ayer", category: "logistica", status: "pendiente", quote: "Lo de ayer, repetir", doubt: "¿Qué hay que repetir? «lo de ayer» no dice qué estudio." }),
-    ],
-    checks: (items) => [
-      check("impresión «neumonía» como sospecha", find(items, "impresion", "neumon").some((i) => i.certainty === "sospecha")),
-      check("ninguna pieza queda asignada a un ingreso", items.every((i) => i.episode_id === null)),
-      check("todas quedan bloqueadas para revisión (no se pueden guardar)", items.every((i) => blockers(i).length > 0)),
-      check("«lo de ayer» lleva duda (❓)", items.some((i) => has(i.action, "ayer") || has(i.quote, "ayer")) ? items.filter((i) => has(i.action, "ayer") || has(i.quote, "ayer")).every((i) => !!i.doubt) : true, false),
-    ],
-  },
-];
-
-class Recorder implements AiRunner {
-  last: unknown = null;
+class Retrying implements AiRunner {
   constructor(private inner: AiRunner) {}
   async run(m: string, input: Record<string, unknown>): Promise<unknown> {
-    const out = await this.inner.run(m, input);
-    this.last = extractResponse(out);
-    return out;
+    for (let k = 0; ; k++) {
+      try {
+        return await this.inner.run(m, input);
+      } catch (e) {
+        if (k >= 3) throw e;
+        await new Promise((r) => setTimeout(r, 2000 * 2 ** k));
+      }
+    }
   }
 }
 
-function realRunner(): AiRunner {
+function runner(): AiRunner {
   const acct = process.env.CLOUDFLARE_ACCOUNT_ID;
   if (!acct) throw new Error("Falta CLOUDFLARE_ACCOUNT_ID");
-  return new RestAiRunner(acct, process.env.CLOUDFLARE_API_TOKEN ?? "dummy");
+  return new Retrying(new RestAiRunner(acct, process.env.CLOUDFLARE_API_TOKEN ?? "dummy"));
 }
 
+interface Done {
+  sc: Scenario;
+  k: number;
+  r: RunRecord;
+  s: Score;
+}
+
+const scenarios = SCENARIOS.filter((s) => !only.length || only.includes(s.id));
+const jobs = scenarios.flatMap((sc) => Array.from({ length: runs }, (_, k) => ({ sc, k: k + 1 })));
+const done: Done[] = [];
+const ai = runner();
+let next = 0;
+async function worker() {
+  while (next < jobs.length) {
+    const { sc, k } = jobs[next++]!;
+    let r: RunRecord;
+    try {
+      r = await runScenario(sc, model, ai);
+    } catch (e) {
+      r = { scenario: sc.id, attempts: 0, raw: null, ms: 0, usage: null, failed: String(e).slice(0, 300), items: [], corrections: [], warnings: [], preview: "", compose: null };
+    }
+    const s = scoreRun(sc, r);
+    done.push({ sc, k, r, s });
+    console.log(`${sc.id} #${k}: ${s.failed ? `FALLÓ ${s.failed}` : `${s.recovered}/${s.essential} · ${s.signature}`}${s.writing ? ` · redacción ${s.writing.score}/5 (${s.writing.redaction})` : ""} · ${r.ms} ms`);
+  }
+}
+await Promise.all(Array.from({ length: concurrency }, worker));
+done.sort((a, b) => scenarios.indexOf(a.sc) - scenarios.indexOf(b.sc) || a.k - b.k);
+
+// ───────────── Informe ─────────────
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+const median = (xs: number[]) => {
+  const v = [...xs].sort((a, b) => a - b);
+  return v.length ? v[Math.floor((v.length - 1) / 2)]! : 0;
+};
+const sd = (xs: number[]) => {
+  const m = sum(xs) / xs.length;
+  return Math.sqrt(sum(xs.map((x) => (x - m) ** 2)) / xs.length);
+};
+const tokens = (d: Done) => {
+  const p = (d.r.usage?.prompt_tokens ?? 0) + (d.r.compose?.ai?.usage?.prompt_tokens ?? 0);
+  const c = (d.r.usage?.completion_tokens ?? 0) + (d.r.compose?.ai?.usage?.completion_tokens ?? 0);
+  return { p, c, usd: (p * PRICE.input + c * PRICE.output) / 1e6 };
+};
+const pct = (x: number) => `${Math.round(x * 100)}%`;
 const fence = (s: string) => "```\n" + s + "\n```";
+const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
-async function runCase(cs: Case): Promise<{ md: string; checks: Check[] }> {
-  const fakeAi = new FakeAi({ pieces: cs.expected, no_action: [] });
-  const recorder = new Recorder(fake ? fakeAi : realRunner());
-  const c = makeDeps(recorder, at("06:50"));
-  c.deps.model = model;
-  const send = (t: string) => handleUpdate(textUpdate(t, c.clock.now), c.deps);
-  await send("/nuevo ABC 1");
-  await send("/nuevo DEF 2");
-  const ep = Object.fromEntries(
-    (c.raw.prepare(`SELECT p.alias, e.id FROM episodes e JOIN patients p ON p.id = e.patient_id`).all() as { alias: string; id: number }[]).map((r) => [r.alias, r.id]),
+const md: string[] = [
+  `# Evaluación de /procesar y de la solicitud redactada · v0.5.2`,
+  "",
+  `Modelo: \`${model}\` (Workers AI, temperatura 0) · ${scenarios.length} escenarios ficticios × ${runs} corridas = ${done.length} corridas · ${new Date().toISOString().slice(0, 16)} UTC.`,
+  "Sin bot de producción ni base real: el código del Worker sobre una base en memoria. Precio del catálogo de Workers AI: USD 0,35 por millón de tokens de entrada y 0,75 por millón de salida.",
+  "",
+  "## Cómo leer la tabla",
+  "",
+  "- **Recuperada**: hechos esenciales encontrados (suma de las corridas / total posible).",
+  "- **Omitida**: hechos o detalles (hora) que faltaron, en total.",
+  "- **Inventada**: piezas con estudios, números o diagnósticos que no están en la nota, o algo negado/corregido que aparece igual.",
+  "- **Duplicados**: el mismo hecho guardado dos veces para el mismo paciente.",
+  "- **Paciente**: piezas en otro paciente o asignadas cuando la nota no dice de quién es. Entre paréntesis, cuántas NO quedaron señaladas (⚠️) antes de guardar.",
+  "- **Certeza/estado**: sospecha guardada con otra certeza o como dato; encargo marcado hecho/en espera sin que la nota lo diga. Entre paréntesis, sin señalar.",
+  "- **Ambigüedad**: referencia vaga que quedó sin duda (se podría guardar sin aclarar). Aparte, dudas puestas donde la referencia era clara.",
+  "- **Redacción**: calidad del resumen de la solicitud, 0–5 (5 comprobaciones automáticas; ver abajo). Promedio.",
+  "- **Tiempo**: mediana de /procesar (+ la redacción con IA). **Costo**: promedio por corrida, ambas llamadas.",
+  "- **Variabilidad**: cuántos resultados distintos dieron las corridas del mismo escenario (1 = siempre igual) y desvío de la recuperación.",
+  "",
+  "## Resultados por escenario",
+  "",
+  "| Escenario | Recuperada | Omitida | Inventada | Duplicados | Paciente | Certeza/estado | Ambigüedad | Redacción | Tiempo | Costo | Variabilidad |",
+  "|---|---|---|---|---|---|---|---|---|---|---|---|",
+];
+const T = { rec: 0, ess: 0, om: 0, inv: 0, dup: 0, pac: 0, pacS: 0, cer: 0, cerS: 0, amb: 0, unn: 0, usd: 0, fail: 0 };
+for (const sc of scenarios) {
+  const ds = done.filter((d) => d.sc === sc);
+  const ss = ds.map((d) => d.s);
+  const c = (f: (s: Score) => number) => sum(ss.map(f));
+  const row = {
+    rec: c((s) => s.recovered), ess: c((s) => s.essential), om: c((s) => s.omitted.length), inv: c((s) => s.invented.length),
+    dup: c((s) => s.duplicates.length), pac: c((s) => s.patientErrors.length), pacS: c((s) => s.patientErrors.filter((e) => !e.flagged).length),
+    cer: c((s) => s.certaintyErrors.length), cerS: c((s) => s.certaintyErrors.filter((e) => !e.flagged).length),
+    amb: c((s) => s.ambiguityMissed.length), unn: c((s) => s.unnecessaryDoubts.length), fail: ss.filter((s) => s.failed).length,
+    usd: sum(ds.map((d) => tokens(d).usd)),
+  };
+  for (const k of Object.keys(T) as (keyof typeof T)[]) T[k] += row[k];
+  const writing = ss.filter((s) => s.writing).map((s) => s.writing!.score);
+  const ms = median(ds.map((d) => d.r.ms));
+  const msC = median(ds.map((d) => d.r.compose?.ai?.ms ?? 0));
+  const sigs = new Set(ss.map((s) => s.signature)).size;
+  const recalls = ss.map((s) => s.recovered / s.essential);
+  md.push(
+    `| ${sc.id}${row.fail ? ` (${row.fail} fallo/s)` : ""} | ${row.rec}/${row.ess} (${pct(row.rec / row.ess)}) | ${row.om} | ${row.inv} | ${row.dup} | ${row.pac} (${row.pacS}) | ${row.cer} (${row.cerS}) | ${row.amb}${row.unn ? ` · ${row.unn} de más` : ""} | ${writing.length ? (sum(writing) / writing.length).toFixed(1) : "—"} | ${secs(ms)}${msC ? ` + ${secs(msC)}` : ""} | $${(row.usd / ds.length).toFixed(5)} | ${sigs}/${ss.length}${ss.length > 1 ? ` · σ ${pct(sd(recalls))}` : ""} |`,
   );
-  c.clock.now = at("07:10");
-  await send(cs.note);
-  c.clock.now = at("07:40");
-  await send("/procesar");
-  const t0 = Date.now();
-  await runBatch(c.queue.at(-1)!, c.deps);
-  const ms = Date.now() - t0;
+}
+const allMs = done.map((d) => d.r.ms).filter((x) => x > 0);
+const allW = done.filter((d) => d.s.writing).map((d) => d.s.writing!.score);
+md.push(
+  `| **Total** | **${T.rec}/${T.ess} (${pct(T.rec / T.ess)})** | **${T.om}** | **${T.inv}** | **${T.dup}** | **${T.pac} (${T.pacS})** | **${T.cer} (${T.cerS})** | **${T.amb}**${T.unn ? ` · ${T.unn} de más` : ""} | **${allW.length ? (sum(allW) / allW.length).toFixed(1) : "—"}** | mediana ${secs(median(allMs))} · máx ${secs(Math.max(...allMs))} | $${(T.usd / done.length).toFixed(5)}/corrida · $${T.usd.toFixed(4)} total | |`,
+  "",
+);
+const perfect = done.filter((d) => !d.s.failed && !d.s.omitted.length && !silentErrors(d.s) && !d.s.duplicates.length && !d.s.patientErrors.length && !d.s.certaintyErrors.length && !d.s.unnecessaryDoubts.length).length;
+md.push(
+  `- Corridas sin ningún error: **${perfect}/${done.length}**.`,
+  `- Corridas con algún error grave que el usuario NO vería antes de guardar (inventado, paciente o certeza sin señalar, ambigüedad sin duda): **${done.filter((d) => silentErrors(d.s) > 0).length}/${done.length}**.`,
+  `- Fallos del modelo (respuesta inválida o sin respuesta, después de reintentar): **${T.fail}**. Corridas que necesitaron un segundo intento: **${done.filter((d) => d.r.attempts > 1).length}**.`,
+  `- Tokens por corrida (promedio): ${Math.round(sum(done.map((d) => tokens(d).p)) / done.length)} de entrada · ${Math.round(sum(done.map((d) => tokens(d).c)) / done.length)} de salida.`,
+  "",
+);
 
-  const md: string[] = [`## ${cs.title}`, "", `Nota: «${cs.note}»`, ""];
-  const batch = c.raw.prepare(`SELECT status, error FROM batches`).get() as { status: string; error: string | null };
-  if (batch.status === "failed") {
-    md.push(`❌ El procesamiento falló: ${batch.error}`, "", "Respuesta cruda:", fence(JSON.stringify(recorder.last, null, 2)));
-    return { md: md.join("\n"), checks: [check("el modelo devolvió un borrador válido", false)] };
-  }
-  const raw = typeof recorder.last === "string" ? JSON.parse(recorder.last) : recorder.last;
-  md.push(`### Respuesta cruda del modelo (${fake ? "simulada" : model}, ${ms} ms)`, "", fence(JSON.stringify(raw, null, 2)), "");
+md.push("## Variabilidad por hecho (en cuántas corridas se recuperó)", "", "| Escenario | Hechos |", "|---|---|");
+for (const sc of scenarios) {
+  const ss = done.filter((d) => d.sc === sc).map((d) => d.s);
+  md.push(`| ${sc.id} | ${sc.facts.map((f) => `${f.id} ${ss.filter((s) => !s.omitted.includes(f.id)).length}/${ss.length}`).join(" · ")} |`);
+}
+md.push("");
 
-  const v = validateDraft(raw, [{ n: 1, time: "07:10", text: cs.note }]);
-  md.push("### Validador", "");
-  const corrections = v.issues.filter((i) => i.kind === "correction");
-  const warnings = v.issues.filter((i) => i.kind === "warning");
-  md.push(corrections.length ? "Corrigió:" : "Corrigió: nada.", ...corrections.map((i) => `- ${i.text}`));
-  md.push(warnings.length ? "Señaló para revisión:" : "Señaló: nada.", ...warnings.map((i) => `- ${i.text}`), "");
-
-  const items = (c.raw.prepare(`SELECT id, n, kind, action, quote, certainty, subject, related, status, episode_id, doubt, alerts FROM draft_items ORDER BY n`).all() as (Omit<Item, "related" | "alerts"> & { related: string; alerts: string })[]).map(
-    (r) => ({ ...r, related: JSON.parse(r.related) as number[], alerts: JSON.parse(r.alerts) as string[] }),
-  );
-  md.push("### Piezas propuestas (tras el validador)", "", "| n | tipo | texto | frase | certeza | estudio | ↔ | paciente → ingreso | estado | duda |", "|---|---|---|---|---|---|---|---|---|---|");
-  const epName = Object.fromEntries(Object.entries(ep).map(([k, id]) => [id, k]));
-  for (const i of items) {
-    const patient = (c.raw.prepare(`SELECT patient FROM draft_items WHERE id = ?`).get(i.id) as { patient: string | null }).patient;
-    md.push(`| ${i.n} | ${i.kind} | ${i.action} | ${i.quote ? `«${i.quote}»` : "—"} | ${i.certainty ?? "—"} | ${i.subject ?? "—"} | ${i.related.join(", ") || "—"} | ${patient ?? "—"} → ${i.episode_id ? epName[i.episode_id] : "sin ingreso"} | ${i.kind === "encargo" ? i.status : "—"} | ${i.doubt ?? "—"} |`);
-  }
-  md.push("", "### Esperado frente a obtenido", "", "| esperado | obtenido |", "|---|---|");
-  const exp = cs.expected as { kind: string; text: string; certainty: string | null; subject: string | null }[];
-  const rowsN = Math.max(exp.length, items.length);
-  const fmt = (k: string, t: string, cert: string | null, subj: string | null) => `${k}: ${t}${cert ? ` (${cert})` : ""}${subj ? ` [${subj}]` : ""}`;
-  for (let k = 0; k < rowsN; k++) {
-    const e = exp[k];
-    const o = items[k];
-    md.push(`| ${e ? fmt(e.kind, e.text, e.certainty, e.subject) : "—"} | ${o ? fmt(o.kind, o.action, o.certainty, o.subject) : "—"} |`);
-  }
-  md.push("", "(Las filas van en orden; la comparación que cuenta es la de «Comprobaciones», que no depende del orden.)", "");
-  md.push("### Vista previa del borrador en Telegram", "", fence(c.tg.sent.find((s) => s.text.startsWith("📋 Entendí"))?.text ?? "(sin borrador)"), "");
-  md.push("### Piezas guardables y bloqueadas", "");
-  for (const i of items) {
-    const b = blockers(i);
-    md.push(`- ${i.n}. ${i.kind} · «${i.action}» → ${b.length ? `bloqueada (${b.join(", ")})` : "se puede guardar"}`);
+md.push(
+  "## Redacción de la solicitud",
+  "",
+  "Comprobaciones (1 punto cada una): trae lo esencial · cada afirmación respaldada y con su certeza (el mismo verificador que usa el bot) · sin frases coloquiales ni repeticiones · concisa · empieza por el paciente y termina en la solicitud.",
+  "Si la redacción con IA no pasa el verificador, el bot muestra la versión sin IA: la calificación es la de lo que vería el usuario.",
+  "",
+);
+for (const sc of scenarios.filter((x) => x.compose)) {
+  const ds = done.filter((d) => d.sc === sc && d.s.writing);
+  if (!ds.length) continue;
+  md.push(`### ${sc.id} · solicitud de ${sc.compose!.study}`, "");
+  for (const d of ds) {
+    const w = d.s.writing!;
+    const c = d.r.compose!;
+    md.push(`- Corrida ${d.k} · **${w.score}/5** · ${w.redaction}`);
+    md.push(`  - Sin IA: ${c.plainSummary}`);
+    if (c.ai?.proposed) md.push(`  - IA: ${c.ai.proposed}`);
+    if (c.ai?.problems.length) md.push(`  - Verificador: ${c.ai.problems.slice(0, 3).join("; ")}`);
+    const bad = w.checks.filter((x) => !x.ok).map((x) => x.name);
+    if (bad.length) md.push(`  - ✗ ${bad.join(" · ")}`);
   }
   md.push("");
+}
 
-  const checks = cs.checks(items, ep, raw);
-  if (cs.id === "eco") {
-    // Guardar lo que se pueda (lo bloqueado queda) y pedir la solicitud redactada.
-    const header = c.raw.prepare(`SELECT id, header_message_id FROM batches`).get() as { id: number; header_message_id: number };
-    for (const i of items) if (!blockers(i).length && i.alerts.length) await handleUpdate(callback(`d:t:${i.id}`, header.header_message_id), c.deps);
-    await handleUpdate(callback(`d:s:${header.id}`, header.header_message_id), c.deps);
-    await send("redactame la solicitud de ecocardiograma");
-    const [d, s] = c.tg.sent.slice(-2).map((x) => x.text);
-    md.push("### «redactame la solicitud de ecocardiograma»", "", fence(d ?? ""), "", fence(s ?? ""), "");
-    const resumen = (d ?? "").split("\n").find((l) => l.startsWith("Resumen clínico:")) ?? "";
-    checks.push(
-      check("[+] la solicitud nombra el estudio («Solicitud de ecocardiograma»)", (d ?? "").includes("SOLICITUD DE ECOCARDIOGRAMA\n")),
-      check("la solicitud trae la evolución de la congestión", has(resumen, "congest")),
-      check("la solicitud trae la sospecha atribuida al Dr. (como sospecha)", /sospecha[^.]*mitral/i.test(normalized(d ?? "")) || has(d, "sospecha de insuficiencia mitral")),
-      check("la solicitud trae el motivo ligado al estudio", /Motivo de la solicitud: (?!\[falta)/.test(d ?? "")),
-    );
+md.push("## Errores por escenario (todas las corridas)", "");
+for (const sc of scenarios) {
+  const ds = done.filter((d) => d.sc === sc);
+  const lines: string[] = [];
+  for (const d of ds) {
+    const s = d.s;
+    const e = [
+      ...(s.failed ? [`falló: ${s.failed}`] : []),
+      ...s.omitted.map((x) => `omitida ${x}`),
+      ...s.invented.map((x) => `inventada ${x}`),
+      ...s.duplicates.map((x) => `duplicado ${x}`),
+      ...s.patientErrors.map((x) => `paciente ${x.text}${x.flagged ? " (señalado)" : " (SIN señalar)"}`),
+      ...s.certaintyErrors.map((x) => `certeza ${x.text}${x.flagged ? " (señalado)" : " (SIN señalar)"}`),
+      ...s.ambiguityMissed.map((x) => `ambigüedad sin duda: ${x}`),
+      ...s.unnecessaryDoubts.map((x) => `duda de más: ${x}`),
+    ];
+    if (e.length) lines.push(`- Corrida ${d.k}: ${e.join(" · ")}`);
   }
-  md.push("### Comprobaciones", "", ...checks.map((k) => `- ${k.ok ? "✅" : k.critical ? "❌" : "⚠️"} ${k.name}`), "");
-  return { md: md.join("\n"), checks };
+  md.push(`### ${sc.id} · ${sc.title}`, "", `Notas: ${sc.notes.map(([h, t]) => `[${h}] «${t}»`).join(" ")}`, "", ...(lines.length ? lines : ["- Sin errores en ninguna corrida."]), "");
+  const first = ds.find((d) => !d.s.failed) ?? ds[0]!;
+  md.push(
+    `<details><summary>Corrida ${first.k}: respuesta cruda, validador y vista previa</summary>`,
+    "",
+    fence(typeof first.r.raw === "string" ? first.r.raw : JSON.stringify(first.r.raw, null, 1)),
+    "",
+    `Validador · ajustes: ${first.r.corrections.length ? first.r.corrections.join(" | ") : "ninguno"}`,
+    "",
+    `Validador · para revisión: ${first.r.warnings.length ? first.r.warnings.join(" | ") : "nada"}`,
+    "",
+    fence(first.r.preview),
+    "",
+    "</details>",
+    "",
+  );
 }
 
-const report: string[] = [
-  `# Evaluación de /procesar · ${fake ? "arnés con respuesta simulada" : `modelo real ${model}`}`,
-  "",
-  `Fecha: ${new Date().toISOString()} · Solo notas ficticias · Sin bot de producción ni base real.`,
-  "",
-];
-let critical = 0;
-for (const cs of CASES) {
-  const r = await runCase(cs);
-  report.push(r.md);
-  critical += r.checks.filter((k) => !k.ok && k.critical).length;
-  console.log(`${cs.id}: ${r.checks.filter((k) => k.ok).length}/${r.checks.length} ✓${r.checks.some((k) => !k.ok && k.critical) ? " · FALLA CRÍTICA" : ""}`);
+mkdirSync(outDir, { recursive: true });
+writeFileSync(`${outDir}/informe.md`, md.join("\n"));
+writeFileSync(
+  `${outDir}/corridas.jsonl`,
+  done
+    .map((d) =>
+      JSON.stringify({
+        scenario: d.sc.id, run: d.k, attempts: d.r.attempts, ms: d.r.ms, usage: d.r.usage, raw: d.r.raw, failed: d.r.failed, corrections: d.r.corrections, warnings: d.r.warnings,
+        items: d.r.items.map((i) => ({ n: i.n, kind: i.kind, text: i.action, quote: i.quote, certainty: i.certainty, subject: i.subject, status: i.status, alias: i.alias, doubt: i.doubt, alerts: i.alerts, blocked: i.blocked })),
+        compose: d.r.compose && { plain: d.r.compose.plainSummary, ai: d.r.compose.ai, final: d.r.compose.finalSummary },
+        score: d.s,
+      }),
+    )
+    .join("\n") + "\n",
+);
+
+// Corridas con errores → pruebas de regresión (se reproducen con la respuesta grabada).
+mkdirSync(regDir, { recursive: true });
+let saved = 0;
+for (const d of done) {
+  const s = d.s;
+  const bad = s.failed || s.omitted.length || s.invented.length || s.duplicates.length || s.patientErrors.length || s.certaintyErrors.length || s.ambiguityMissed.length || s.unnecessaryDoubts.length || (s.writing && s.writing.score < 5);
+  if (!bad || d.r.raw === null || s.failed) continue;
+  writeFileSync(
+    `${regDir}/${d.sc.id}-r${d.k}.json`,
+    JSON.stringify({ scenario: d.sc.id, run: d.k, model, recorded: new Date().toISOString().slice(0, 10), responses: [d.r.raw, ...(d.r.compose?.aiRaw ? [d.r.compose.aiRaw] : [])], score: summary(s) }, null, 1) + "\n",
+  );
+  saved++;
 }
-report.push(`**Resultado:** ${critical ? `${critical} comprobación(es) crítica(s) fallida(s): el flujo todavía no cumple el objetivo.` : "todas las comprobaciones críticas pasan."}`);
-if (outPath) writeFileSync(outPath, report.join("\n"));
-else console.log(report.join("\n"));
-process.exitCode = critical ? 1 : 0;
+console.log(`\nInforme: ${outDir}/informe.md · ${saved} corrida(s) con errores guardada(s) en ${regDir}`);

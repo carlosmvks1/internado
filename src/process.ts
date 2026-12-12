@@ -99,7 +99,7 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
       // Fecha del plazo: solo si se escribió una hora (validada contra la nota). La referencia es
       // la nota más temprana que la origina. Si la hora ya había pasado al anotar, se pasa a
       // mañana y queda ⚠️ para que el usuario lo confirme.
-      const alerts = [...new Set(result.issues.filter((i) => i.task === t.n).map((i) => i.text))];
+      const alerts = [...new Set(result.issues.filter((i) => i.task === t.n && !i.silent).map((i) => i.text))];
       let due_at: string | null = null;
       if (t.due_time) {
         const sources = t.source_notes.map((n) => notes[n - 1]?.sent_at).filter((x): x is string => !!x).sort();

@@ -7,7 +7,9 @@ confirman, editan o descartan con botones.
 Desde v0.5 también es la libreta clínica del interno: pacientes con identidad estable, ingresos e historial de camas.
 Desde v0.5.1 `/procesar` separa cada nota en piezas (dato clínico, impresión del Dr con su certeza, motivo,
 indicación, resultado y encargos), cada una con su frase original, fecha, fuente e ingreso; y `/redactar` arma un
-borrador de solicitud con ese registro, mostrando de dónde salió cada frase y qué falta. Próximos: borradores de
+borrador de solicitud con ese registro, mostrando de dónde salió cada frase y qué falta. v0.5.2 agrega defensas
+que no dependen del modelo (normalización, duplicados, referencias vagas, negaciones), contexto de varios días y
+redacción con IA verificada frase por frase (`docs/v0.5-expediente.md` §5d; evaluación en `docs/eval/v0.5.2/`). Próximos: borradores de
 evolución (Forma Est. 0020) y de interconsulta. El sistema no decide ni prioriza: ver `docs/v0.5-expediente.md`.
 
 Corre en Cloudflare: Worker `ronda-md` + D1 `ronda-md` + cola `ronda-md-procesar` + Workers AI.

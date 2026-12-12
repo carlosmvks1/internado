@@ -157,8 +157,8 @@ test("E1 · ABC 5 → 8, DEF en 5, egreso y nuevo ingreso de ABC: cada dato en s
   (c.deps.ai as FakeAi).response = {
     tasks: [
       task(1, { patient: "5", action: "reclamar BH" }),
-      task(2, { patient: "5", category: "imagen", action: "Rx tórax" }),
-      task(3, { patient: "8", action: "EGO" }),
+      task(2, { patient: "5", category: "imagen", action: "Solicitar Rx tórax" }),
+      task(3, { patient: "8", action: "Tomar EGO" }),
     ],
     no_action: [],
   };
@@ -166,11 +166,11 @@ test("E1 · ABC 5 → 8, DEF en 5, egreso y nuevo ingreso de ABC: cada dato en s
   await runBatch(c.queue.at(-1)!, c.deps);
   const draft = c.tg.sent.at(-1)!.text;
   assert.match(draft, /5 → ABC · cama 8\n +1\. reclamar BH/);
-  assert.match(draft, /5 → DEF · cama 5\n +\d\. Rx tórax/);
-  assert.match(draft, /8 → ABC · cama 8\n +\d\. EGO/);
+  assert.match(draft, /5 → DEF · cama 5\n +\d\. Solicitar Rx tórax/);
+  assert.match(draft, /8 → ABC · cama 8\n +\d\. Tomar EGO/);
   await tap(c, cbOf(c, /^➕ Agregar/), c.tg.sent.at(-1)!.id);
-  assert.deepEqual(tasksOf(c, abc1.id), ["llevar IC a cardiología", "reclamar BH", "EGO"]);
-  assert.deepEqual(tasksOf(c, def.id), ["Rx tórax"]);
+  assert.deepEqual(tasksOf(c, abc1.id), ["llevar IC a cardiología", "reclamar BH", "Tomar EGO"]);
+  assert.deepEqual(tasksOf(c, def.id), ["Solicitar Rx tórax"]);
   check("procesar");
 
   // 08:00 · Egreso de ABC: se libera la cama 8; nada se borra.
@@ -184,8 +184,8 @@ test("E1 · ABC 5 → 8, DEF en 5, egreso y nuevo ingreso de ABC: cada dato en s
   assert.match(c.tg.sent.at(-1)!.text, /^No hay nadie en la cama «8»/);
   // Sus tareas siguen siendo suyas y se ven como «ABC · egresado».
   await send(c, "/pendientes");
-  assert.match(c.tg.sent.at(-1)!.text, /ABC · egresado · EGO/);
-  assert.match(c.tg.sent.at(-1)!.text, /DEF · cama 5 · Rx tórax/);
+  assert.match(c.tg.sent.at(-1)!.text, /ABC · egresado · Tomar EGO/);
+  assert.match(c.tg.sent.at(-1)!.text, /DEF · cama 5 · Solicitar Rx tórax/);
   check("egreso");
 
   // 09:00 · ABC vuelve: «Ya existe ABC» → es la misma persona → nuevo ingreso en cama 3.
@@ -212,7 +212,7 @@ test("E1 · ABC 5 → 8, DEF en 5, egreso y nuevo ingreso de ABC: cada dato en s
   ]);
   assert.deepEqual(entriesOf(c, def.id).map((e) => [e.kind, e.text]), [["resultado", "Hb 9.1"]]);
   assert.deepEqual(entriesOf(c, abc2.id), []);
-  assert.deepEqual(tasksOf(c, abc1.id), ["llevar IC a cardiología", "reclamar BH", "EGO"]);
+  assert.deepEqual(tasksOf(c, abc1.id), ["llevar IC a cardiología", "reclamar BH", "Tomar EGO"]);
   assert.deepEqual(tasksOf(c, abc2.id), []);
   // El texto original de lo anotado en la ficha queda como nota del ingreso.
   const linked = c.raw.prepare(`SELECT text FROM notes WHERE episode_id = ? ORDER BY id`).all(abc1.id) as { text: string }[];
@@ -400,7 +400,7 @@ test("V1 · /vincular: nunca asigna solo; sugiere si hay un único candidato y p
 });
 
 test("V2 · en /procesar, «B» con dos pacientes B queda sin vincular y se resuelve después", async () => {
-  const c = make({ tasks: [task(1, { patient: "B", action: "BH control" })], no_action: [] });
+  const c = make({ tasks: [task(1, { patient: "B", action: "Tomar BH control" })], no_action: [] });
   await send(c, "/nuevo B 10");
   await send(c, "/nuevo B 11");
   await tap(c, cbOf(c, "🆕 Es otra persona"));
@@ -410,7 +410,7 @@ test("V2 · en /procesar, «B» con dos pacientes B queda sin vincular y se resu
   await runBatch(c.queue.at(-1)!, c.deps);
   // Ambiguo: no se asigna; queda ⚠️ y se pide elegir. Tocar ⚠️ no alcanza para guardarla.
   const draft = c.tg.sent.at(-1)!;
-  assert.match(draft.text, /B → 🔗 sin vincular \(después: \/vincular\)\n ⚠️ 1\. BH control\n +⚠️ ¿De qué paciente es\? «B» coincide con 2 ingresos/);
+  assert.match(draft.text, /B → 🔗 sin vincular \(después: \/vincular\)\n ⚠️ 1\. Tomar BH control\n +⚠️ ¿De qué paciente es\? «B» coincide con 2 ingresos/);
   cbOf(c, /^➕ Agregar 0 \(revisá las ⚠️\)/);
   await tap(c, cbOf(c, "1 ⚠️"), draft.id);
   assert.match(lastScreen(c).text, /^⚠️ Para poder guardarla falta: elegir el paciente/);
@@ -432,7 +432,7 @@ test("V2 · en /procesar, «B» con dos pacientes B queda sin vincular y se resu
   await tap(c, `t:e:${id}::t1`);
   await tap(c, cbOf(c, "🛏 Paciente"));
   await tap(c, cbOf(c, "B · cama 10"));
-  assert.match(lastScreen(c).text, /^✓ Vinculada a B · cama 10\n\n🛏 B · cama 10\nBH control/);
+  assert.match(lastScreen(c).text, /^✓ Vinculada a B · cama 10\n\n🛏 B · cama 10\nTomar BH control/);
 });
 
 // ───────────── Sin bloqueos ni borrados ─────────────

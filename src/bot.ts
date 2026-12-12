@@ -57,6 +57,8 @@ export interface BotConfig {
   timeZone: string;
   /** Minutos de anticipación del recordatorio de plazo (por defecto 15). */
   reminderLeadMin?: number;
+  /** Redacción de solicitudes: «ia» (verificada, con respaldo sin IA) o «plain». Sin valor: plain. */
+  narrative?: "ia" | "plain";
 }
 
 export interface Deps {

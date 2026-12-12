@@ -68,7 +68,7 @@ export const DRAFT_JSON_SCHEMA = z.toJSONSchema(ModelDraft, { target: "draft-7" 
  * Lo que acepta el validador: igual que el del modelo, pero tolerante con campos ausentes
  * (y con el formato anterior { tasks: [...] }, que se lee como encargos).
  */
-const PieceSchema = z.object({
+export const PieceSchema = z.object({
   n: z.number().int().min(1),
   patient: z.string().min(1).nullable(),
   kind: z.enum(PIECE_KINDS).default("encargo"),

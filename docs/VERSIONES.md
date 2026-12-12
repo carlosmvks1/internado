@@ -18,6 +18,7 @@ sobre una base migrada más nueva, salvo lo indicado.
 | v0.4.3 | `2f8e973` | `v0.4.3` | `ae89e98c` | 0001–0005 | UX 2.0, incremento 2: deshacer, editar en palabras, nota original |
 | v0.5.0 | (rama `claude/intelligent-mayer-2uoh2h`) | — | **sin desplegar** | 0001–0006 | Paciente / ingreso / cama, 📝 Anotar, egreso, corrección y reingreso, /vincular; sin prioridades (docs/v0.5-expediente.md) |
 | v0.5.1 | (rama `claude/intelligent-mayer-2uoh2h`) | — | **sin desplegar** | 0001–0006 (ampliada) | /procesar por piezas relacionadas, con frase, certeza y procedencia; /redactar solicitud con procedencia (docs/v0.5-expediente.md §5–5b, docs/v0.5-flujo-piezas.md) |
+| v0.5.2 | (rama `claude/intelligent-mayer-2uoh2h`) | — | **sin desplegar** | 0001–0006 (sin cambios) | Normalización de piezas, duplicados semánticos, referencias vagas con duda obligatoria, negaciones, contexto de varios días en la solicitud, redacción con IA verificada; evaluación de 24 escenarios × 5 (docs/v0.5-expediente.md §5d, docs/eval/v0.5.2/) |
 
 Volver de v0.4.1 a v0.4 sobre una base con 0005: funciona (las columnas nuevas se ignoran), pero el
 índice `reminders_once` ya no cuenta los avisos fallidos, así que la v0.4 podría reprogramar una

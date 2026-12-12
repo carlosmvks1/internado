@@ -14,6 +14,8 @@ export interface Env {
   ALLOWED_USER_ID: string;
   TIME_ZONE: string;
   REMINDER_LEAD_MIN?: string;
+  /** «plain»: la solicitud se arma sin IA. Por defecto se redacta con IA y se verifica. */
+  NARRATIVE?: string;
 }
 
 export const WEBHOOK_PATH = "/telegram/webhook";
@@ -106,6 +108,7 @@ export function makeDeps(env: Env): Deps {
       allowedUserId: Number(env.ALLOWED_USER_ID) || 0,
       timeZone: env.TIME_ZONE || "America/Tegucigalpa",
       reminderLeadMin: Number(env.REMINDER_LEAD_MIN) || undefined,
+      narrative: env.NARRATIVE === "plain" ? "plain" : "ia",
     },
     now: () => new Date(),
     ai: env.AI as unknown as Deps["ai"],
