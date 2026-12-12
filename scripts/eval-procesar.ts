@@ -5,13 +5,19 @@
  *
  *   NODE_USE_ENV_PROXY=1 CLOUDFLARE_ACCOUNT_ID=… [CLOUDFLARE_API_TOKEN=…] npx tsx scripts/eval-procesar.ts \
  *     [--runs 5] [--concurrency 4] [--only eco,ambigua] [--out docs/eval/v0.5.2] [--regressions test/fixtures/regresion]
+ *     [--max-neurons 5000] [--resume] [--report-only]
+ *
+ * La cuota gratuita de Workers AI (10.000 neuronas por día) es de la cuenta: la comparte el bot de
+ * producción. --max-neurons (por defecto 5000) deja de lanzar corridas al llegar a ese gasto, para no
+ * dejar al bot sin IA. Cada corrida se guarda apenas termina en <out>/corridas.jsonl; --resume
+ * retoma las que faltan (otro día) y --report-only rehace el informe sin llamar al modelo.
  *
  * Escribe:
  *   <out>/informe.md     tabla por escenario, variabilidad, ejemplos y redacciones
  *   <out>/corridas.jsonl una línea por corrida: respuesta cruda, piezas, validador, medición
  *   <regressions>/*.json las corridas con algún error, para test/regresion.test.ts
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { DEFAULT_MODEL, RestAiRunner, type AiRunner } from "../src/ai/interpreter";
 import { runScenario, type RunRecord } from "./eval/run";
 import { SCENARIOS, type Scenario } from "./eval/scenarios";
@@ -25,6 +31,10 @@ const only = opt("--only", "").split(",").filter(Boolean);
 const outDir = opt("--out", "docs/eval/v0.5.2");
 const regDir = opt("--regressions", "test/fixtures/regresion");
 const model = process.env.EVAL_MODEL ?? DEFAULT_MODEL;
+const maxNeurons = Number(opt("--max-neurons", "5000"));
+const resume = args.includes("--resume") || args.includes("--report-only");
+const reportOnly = args.includes("--report-only");
+const jsonl = `${outDir}/corridas.jsonl`;
 
 /** Precio del catálogo de Workers AI (API /ai/models/search, consultado el 2026-12-12). */
 const PRICE = { input: 0.35, output: 0.75 }; // USD por millón de tokens
@@ -57,25 +67,50 @@ interface Done {
 }
 
 const scenarios = SCENARIOS.filter((s) => !only.length || only.includes(s.id));
-const jobs = scenarios.flatMap((sc) => Array.from({ length: runs }, (_, k) => ({ sc, k: k + 1 })));
+mkdirSync(outDir, { recursive: true });
 const done: Done[] = [];
-const ai = runner();
+// Corridas ya guardadas (de un día anterior): se vuelven a medir con el código actual.
+if (resume && existsSync(jsonl)) {
+  for (const line of readFileSync(jsonl, "utf8").split("\n").filter(Boolean)) {
+    const x = JSON.parse(line) as { scenario: string; run: number; record: RunRecord };
+    const sc = scenarios.find((s) => s.id === x.scenario);
+    if (sc && x.record && !x.record.failed) done.push({ sc, k: x.run, r: x.record, s: scoreRun(sc, x.record) });
+  }
+} else if (!reportOnly) writeFileSync(jsonl, "");
+const jobs = reportOnly
+  ? []
+  : scenarios.flatMap((sc) => Array.from({ length: runs }, (_, k) => ({ sc, k: k + 1 }))).filter((j) => !done.some((d) => d.sc === j.sc && d.k === j.k));
+const ai = reportOnly ? null : runner();
 let next = 0;
+let neurons = 0;
+let stopped = "";
+const neuronsOf = (r: RunRecord) => ((r.usage as { neurons?: number } | null)?.neurons ?? 0) + ((r.compose?.ai?.usage as { neurons?: number } | null)?.neurons ?? 0);
 async function worker() {
-  while (next < jobs.length) {
+  while (next < jobs.length && !stopped) {
+    if (neurons >= maxNeurons) {
+      stopped = `se alcanzó el tope de ${maxNeurons} neuronas`;
+      break;
+    }
     const { sc, k } = jobs[next++]!;
     let r: RunRecord;
     try {
-      r = await runScenario(sc, model, ai);
+      r = await runScenario(sc, model, ai!);
     } catch (e) {
       r = { scenario: sc.id, attempts: 0, raw: null, ms: 0, usage: null, failed: String(e).slice(0, 300), items: [], corrections: [], warnings: [], preview: "", compose: null };
     }
+    if (/daily free allocation|4006/.test(r.failed ?? "")) {
+      stopped = "se agotó la cuota diaria gratuita de Workers AI";
+      break;
+    }
+    neurons += neuronsOf(r);
     const s = scoreRun(sc, r);
     done.push({ sc, k, r, s });
-    console.log(`${sc.id} #${k}: ${s.failed ? `FALLÓ ${s.failed}` : `${s.recovered}/${s.essential} · ${s.signature}`}${s.writing ? ` · redacción ${s.writing.score}/5 (${s.writing.redaction})` : ""} · ${r.ms} ms`);
+    appendFileSync(jsonl, JSON.stringify({ scenario: sc.id, run: k, record: r }) + "\n");
+    console.log(`${sc.id} #${k}: ${s.failed ? `FALLÓ ${s.failed}` : `${s.recovered}/${s.essential} · ${s.signature}`}${s.writing ? ` · redacción ${s.writing.score}/5 (${s.writing.redaction})` : ""} · ${r.ms} ms · ${Math.round(neuronsOf(r))} neuronas`);
   }
 }
 await Promise.all(Array.from({ length: concurrency }, worker));
+if (stopped) console.log(`\nDetenida: ${stopped}. Faltan ${jobs.length - next} corrida(s); retomar con --resume.`);
 done.sort((a, b) => scenarios.indexOf(a.sc) - scenarios.indexOf(b.sc) || a.k - b.k);
 
 // ───────────── Informe ─────────────
@@ -100,7 +135,8 @@ const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const md: string[] = [
   `# Evaluación de /procesar y de la solicitud redactada · v0.5.2`,
   "",
-  `Modelo: \`${model}\` (Workers AI, temperatura 0) · ${scenarios.length} escenarios ficticios × ${runs} corridas = ${done.length} corridas · ${new Date().toISOString().slice(0, 16)} UTC.`,
+  `Modelo: \`${model}\` (Workers AI, temperatura 0) · ${scenarios.length} escenarios ficticios × ${runs} corridas: **${done.length} de ${scenarios.length * runs} completas** · ${new Date().toISOString().slice(0, 16)} UTC.`,
+  `Neuronas de Workers AI usadas por corrida (promedio): ${done.length ? Math.round(done.reduce((a, d) => a + neuronsOf(d.r), 0) / done.length) : 0} (la cuota gratuita es de 10.000 por día y la comparte el bot).`,
   "Sin bot de producción ni base real: el código del Worker sobre una base en memoria. Precio del catálogo de Workers AI: USD 0,35 por millón de tokens de entrada y 0,75 por millón de salida.",
   "",
   "## Cómo leer la tabla",
@@ -225,22 +261,7 @@ for (const sc of scenarios) {
   );
 }
 
-mkdirSync(outDir, { recursive: true });
 writeFileSync(`${outDir}/informe.md`, md.join("\n"));
-writeFileSync(
-  `${outDir}/corridas.jsonl`,
-  done
-    .map((d) =>
-      JSON.stringify({
-        scenario: d.sc.id, run: d.k, attempts: d.r.attempts, ms: d.r.ms, usage: d.r.usage, raw: d.r.raw, failed: d.r.failed, corrections: d.r.corrections, warnings: d.r.warnings,
-        items: d.r.items.map((i) => ({ n: i.n, kind: i.kind, text: i.action, quote: i.quote, certainty: i.certainty, subject: i.subject, status: i.status, alias: i.alias, doubt: i.doubt, alerts: i.alerts, blocked: i.blocked })),
-        compose: d.r.compose && { plain: d.r.compose.plainSummary, ai: d.r.compose.ai, final: d.r.compose.finalSummary },
-        score: d.s,
-      }),
-    )
-    .join("\n") + "\n",
-);
-
 // Corridas con errores → pruebas de regresión (se reproducen con la respuesta grabada).
 mkdirSync(regDir, { recursive: true });
 let saved = 0;

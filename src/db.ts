@@ -1238,8 +1238,8 @@ export class Repo {
   async resolveLabel(chatId: number, label: string, at: Date): Promise<number[]> {
     // «cama 1 ABC» o «ABC cama 1»: cama y siglas juntas. Vale solo si las dos coinciden en un ingreso;
     // si apuntan a ingresos distintos, se devuelven ambos (queda para que el usuario elija).
-    const bedFirst = /^\s*(?:cama\s*)?(\d+[a-z]?)\s*[,·:-]?\s*([A-Za-zÑñ]{2,4})\s*$/i.exec(label);
-    const aliasFirst = /^\s*([A-Za-zÑñ]{2,4})\s*[,·:-]?\s*cama\s*(\d+[a-z]?)\s*$/i.exec(label);
+    const bedFirst = /^\s*(?:cama\s*|c)?(\d+[a-z]?)\s*[,·:-]?\s*([A-Za-zÑñ]{2,4})\s*$/i.exec(label);
+    const aliasFirst = /^\s*([A-Za-zÑñ]{2,4})\s*[,·:-]?\s*(?:cama\s*|c)(\d+[a-z]?)\s*$/i.exec(label);
     const pair = bedFirst ? { bed: bedFirst[1]!, alias: bedFirst[2]! } : aliasFirst ? { bed: aliasFirst[2]!, alias: aliasFirst[1]! } : null;
     if (pair && !/^cama$/i.test(pair.alias)) {
       const a = await this.resolveLabel(chatId, pair.bed, at);
@@ -1247,6 +1247,16 @@ export class Repo {
       const common = a.filter((x) => b.includes(x));
       return common.length ? common : [...new Set([...a, ...b])];
     }
+    // «C3» = cama 3 (si no hay una cama llamada «C3»).
+    const cBed = /^\s*c(\d+[a-z]?)\s*$/i.exec(label);
+    if (cBed) {
+      const asIs = await this.resolveExact(chatId, label, at);
+      return asIs.length ? asIs : this.resolveExact(chatId, cBed[1]!, at);
+    }
+    return this.resolveExact(chatId, label, at);
+  }
+
+  private async resolveExact(chatId: number, label: string, at: Date): Promise<number[]> {
     const t = at.toISOString();
     const byBed = await this.db
       .prepare(

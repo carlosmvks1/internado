@@ -54,7 +54,7 @@ function supportOf(notes: string[]): Set<string> {
     for (const s of findStudies(n)) add(s.name);
   }
   // Siglas frecuentes de diagnósticos.
-  for (const [k, v] of Object.entries({ icc: "insuficiencia cardiaca congestiva", ivu: "infeccion de vias urinarias", ira: "insuficiencia lesion renal aguda", iam: "infarto agudo de miocardio" })) {
+  for (const [k, v] of Object.entries({ icc: "insuficiencia cardiaca congestiva", ivu: "infeccion de vias tracto urinarias urinario", ira: "insuficiencia lesion renal aguda", iam: "infarto agudo de miocardio" })) {
     if (set.has(k)) add(v);
   }
   return set;

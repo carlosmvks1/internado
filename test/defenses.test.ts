@@ -125,6 +125,8 @@ test("D6 · «cama 1 ABC»: se vincula si cama y siglas coinciden; si no, queda 
   assert.deepEqual(await c.deps.repo.resolveLabel(42, "cama 1 ABC", t), [abc]);
   assert.deepEqual(await c.deps.repo.resolveLabel(42, "ABC cama 1", t), [abc]);
   assert.deepEqual((await c.deps.repo.resolveLabel(42, "cama 2 ABC", t)).sort(), [abc, def]);
+  assert.deepEqual(await c.deps.repo.resolveLabel(42, "C1 ABC", t), [abc]);
+  assert.deepEqual(await c.deps.repo.resolveLabel(42, "C2", t), [def]);
 });
 
 /** Ingreso con notas de dos días: el contexto de ayer entra en la solicitud de hoy. */
