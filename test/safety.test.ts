@@ -31,8 +31,10 @@ test("certezas distintas: no se presta la certeza de otra frase", async () => {
   const ok = await run("certezas", icc, neum);
   assert.equal(clean(scoreRun(sc("certezas"), ok)), true);
   const bad = await run("certezas", { ...icc, certainty: "descartada" }, neum);
-  assert.equal(bad.items[0]?.certainty, "sospecha");
+  // v0.5.3: se conserva la certeza propuesta y se bloquea (antes se cambiaba a «sospecha»).
+  assert.equal(bad.items[0]?.certainty, "descartada");
   assert.ok(bad.items[0]?.blocked.includes("doubt"));
+  assert.match(bad.items[0]?.doubt ?? "", /probable ICC.*\(probable\).*«descartada»/);
   assert.equal(critical(scoreRun(sc("certezas"), bad)), 1);
   const neg = validate("ABC no se confirmó ICC", { ...icc, quote: "ICC", certainty: "confirmada" });
   assert.ok(neg.draft.pieces[0]?.doubt);
@@ -42,8 +44,14 @@ test("multi_camas: la cama omitida requiere revisión y no se inventa una orden"
   const bh = piece(1, "1", "Solicitar BH", { quote: "BH de control" });
   const ego = piece(3, "3", "Reclamar EGO");
   const missing = await run("multi_camas", bh, ego);
-  assert.equal(missing.items.length, 2);
-  assert.match(missing.items[0]!.doubt!, /retirar sonda/);
+  // v0.5.3: el tramo sin pieza se agrega bloqueado con su cama tal como está escrita; las piezas
+  // correctas no se bloquean (antes: duda en todas las piezas de la nota).
+  assert.equal(missing.items.length, 3);
+  assert.equal(missing.items[0]!.doubt, null);
+  assert.equal(missing.items[1]!.doubt, null);
+  assert.match(missing.items[2]!.doubt!, /cama 2 retirar sonda/);
+  assert.equal(missing.items[2]!.patient, "cama 2");
+  // Lo que agrega el validador no cuenta como recuperado: la sonda sigue omitida por la IA.
   assert.deepEqual(scoreRun(sc("multi_camas"), missing).omitted, ["sonda"]);
   const ok = await run("multi_camas", bh, piece(2, "2", "retirar sonda vesical"), ego);
   assert.deepEqual(

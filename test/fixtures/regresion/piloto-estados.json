@@ -1,0 +1,29 @@
+{
+ "scenario": "estados",
+ "run": 1,
+ "source": "piloto 2026-12-12, @cf/openai/gpt-oss-120b (respuesta real, notas ficticias)",
+ "responses": [
+  "{\n  \"pieces\": [\n    {\n      \"n\": 1,\n      \"patient\": \"ABC\",\n      \"kind\": \"resultado\",\n      \"text\": \"Hb 9.8\",\n      \"quote\": \"la BH ya salió, Hb 9.8\",\n      \"certainty\": null,\n      \"subject\": \"BH\",\n      \"related_to\": [],\n      \"source\": \"pase\",\n      \"category\": null,\n      \"status\": null,\n      \"due_time\": null,\n      \"due_kind\": null,\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1]\n    ,\n    \"doubt\": null\n    },\n    {\n      \"n\": 2,\n      \"patient\": \"ABC\",\n      \"kind\": \"encargo\",\n      \"text\": \"Solicitar EGO\",\n      \"quote\": \"EGO ya solicitado, esperar resultado\",\n      \"certainty\": null,\n      \"subject\": \"EGO\",\n      \"related_to\": [],\n      \"source\": \"pase\",\n      \"category\": \"laboratorio\",\n      \"status\": \"en_espera\",\n      \"due_time\": null,\n      \"due_kind\": null,\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1],\n      \"doubt\": null\n    }\n  ]\n  \n  ,\n  \"no_action\": []\n}"
+ ],
+ "score": {
+  "recovered": 2,
+  "omitted": 0,
+  "wrongPatient": 0,
+  "invented": 0,
+  "duplicates": 0,
+  "patient": 0,
+  "patientUnflagged": 0,
+  "certainty": 0,
+  "certaintyUnflagged": 0,
+  "negation": 0,
+  "condition": 0,
+  "time": 0,
+  "ambiguityMissed": 0,
+  "unnecessaryDoubts": 0,
+  "extraPending": 0,
+  "unnecessaryBlocks": 0,
+  "piecesWithErrors": 0,
+  "interventions": 0,
+  "writing": null
+ }
+}

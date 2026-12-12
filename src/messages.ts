@@ -10,7 +10,7 @@ export function formatTime(iso: string | Date, timeZone: string): string {
   }).format(d);
 }
 
-export const HELP = `Ronda MD · v0.5.2
+export const HELP = `Ronda MD · v0.5.3
 
 Durante el pase escribí lo que dice el Dr y tus pendientes como mensajes normales. Cada nota guardada recibe 👍; si no ves el 👍, la nota todavía no llegó.
 

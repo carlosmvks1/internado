@@ -1,0 +1,29 @@
+{
+ "scenario": "fragmentada",
+ "run": 1,
+ "source": "piloto 2026-12-12, @cf/openai/gpt-oss-120b (respuesta real, notas ficticias)",
+ "responses": [
+  "{\n  \"pieces\": [\n    {\n      \"n\": 1,\n      \"patient\": \"2\",\n      \"kind\": \"encargo\",\n      \"text\": \"Llevar hemocultivo #2 a microbiología\",\n      \"quote\": \"llevarlo a micro a las 10\",\n      \"certainty\": null,\n      \"subject\": \"hemocultivo\",\n      \"related_to\": [],\n      \"source\": \"pase\",\n      \"category\": \"laboratorio\",\n      \"status\": \"pendiente\",\n      \"due_time\": \"10:00\",\n      \"due_kind\": \"a_las\",\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1, 2, 3]\n   \n    , \n    \"doubt\": null\n    }\n  ]\n  \n  ,\n  \"no_action\": []\n}"
+ ],
+ "score": {
+  "recovered": 1,
+  "omitted": 0,
+  "wrongPatient": 0,
+  "invented": 0,
+  "duplicates": 0,
+  "patient": 0,
+  "patientUnflagged": 0,
+  "certainty": 0,
+  "certaintyUnflagged": 0,
+  "negation": 0,
+  "condition": 0,
+  "time": 0,
+  "ambiguityMissed": 0,
+  "unnecessaryDoubts": 0,
+  "extraPending": 0,
+  "unnecessaryBlocks": 0,
+  "piecesWithErrors": 0,
+  "interventions": 0,
+  "writing": null
+ }
+}

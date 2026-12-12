@@ -1,9 +1,23 @@
-import { condition, localEvidence, lostSafeguard, missingBeds } from "./fidelity";
+import {
+  certaintyProblem,
+  conditionKey,
+  conditionProblem,
+  contentStems,
+  dayProblem,
+  labelsBefore,
+  negationProblem,
+  patientSegments,
+  pieceClause,
+  revocationProblem,
+  supportsCertainty,
+  tentativeProblem,
+  type KnownPatients,
+  type Problem,
+} from "./fidelity";
 import { DraftSchema, PieceSchema, type Draft, type Piece } from "./schema";
 import type { PromptNote } from "./prompt";
 import {
   clauseOf,
-  findStudies,
   namesObject,
   negatedWords,
   normalizeOrderText,
@@ -26,7 +40,24 @@ export interface Issue {
   text: string;
   /** Ajuste de forma (p. ej. quitar «sospecha» del texto): queda en el informe, no pide revisión. */
   silent?: boolean;
-  code?: "uncovered";
+  /** uncovered: nota sin interpretar. block: la pieza queda bloqueada hasta que el usuario la revise.
+   *  identity: conflicto de paciente; la referencia se conserva y el vínculo queda manual. */
+  code?: "uncovered" | "block" | "identity";
+  /** Solo en block: incorrecta (la nota dice otra cosa), ambigua o sin respaldo. */
+  cls?: Problem["cls"];
+}
+
+const CLASS_LABEL: Record<Problem["cls"], string> = {
+  incorrecta: "No coincide con la nota",
+  ambigua: "Ambigua",
+  sin_respaldo: "Sin respaldo en la nota",
+};
+
+/** Bloquea la pieza sin cambiar lo que propuso la IA: la duda lleva la frase de la nota. */
+function blockPiece(issues: Issue[], t: Piece, pr: Problem): void {
+  const text = `${CLASS_LABEL[pr.cls]}: ${pr.text}`;
+  t.doubt ??= text;
+  issues.push({ kind: "warning", task: t.n, text, code: "block", cls: pr.cls });
 }
 
 export interface Validated {
@@ -51,12 +82,7 @@ const WAITING_EVIDENCE = /(?<![\p{L}\d])(ya\s+(solicitad[oa]s?|pedid[oa]s?|envia
 const LEADING_PATIENT = /^\s*([A-Z]{1,2}\d{0,3}|cama\s*\d+)(?=[\s,:.-])/i;
 /** Abreviaturas que pueden abrir una nota sin ser un paciente. */
 const NOT_PATIENT = /^(IC|RX|USG|BH|EGO|SV|QS|PFH|HMG|TAC|ECG|PX|R\d|EL|LA|LO|LE|UN|DR|SE|YA|NO|SI|SÍ|HOY|Y|A|O|E)$/i;
-/** Palabras que respaldan cada certeza de una impresión (por defecto: sospecha). */
-const CERTAINTY_EVIDENCE = {
-  probable: /(?<![\p{L}])(probable|probablemente)(?![\p{L}])/iu,
-  confirmada: /(?<![\p{L}])(confirmad[oa]s?|confirm[oó]|confirma)(?![\p{L}])/iu,
-  descartada: /(?<![\p{L}])(descartad[oa]s?|descart[oó]|no\s+es)(?![\p{L}])/iu,
-} as const;
+// La certeza de una impresión se compara por cláusula en fidelity.ts (certaintyProblem).
 /** Lenguaje de impresión: si aparece en una pieza «clínica» o «encargo», quizá era una impresión. */
 const TENTATIVE = /(?<![\p{L}])(sospech\p{L}*|d\/c|descartar|posible|probable|impresi[oó]n)(?![\p{L}])/iu;
 /** "falta firma", "falta la crea": algo que sigue pendiente. */
@@ -66,7 +92,7 @@ const MISSING = /(?<![\p{L}\d])faltan?\s+(?:(?:el|la|los|las)\s+)?([\p{L}\d]+)/g
  * Validación determinista de lo que propone la IA. Solo aplica correcciones
  * conservadoras (volver a "pendiente"); todo lo demás se señala para revisión.
  */
-export function validateDraft(raw: unknown, notes: PromptNote[]): Validated {
+export function validateDraft(raw: unknown, notes: PromptNote[], known?: KnownPatients): Validated {
   const issues: Issue[] = [];
   let input = raw;
   if (typeof raw === "string") {
@@ -117,7 +143,7 @@ export function validateDraft(raw: unknown, notes: PromptNote[]): Validated {
     taskNs.add(t.n);
   }
 
-  normalizePieces(draft, notes, issues);
+  normalizePieces(draft, notes, issues, known);
   taskNs.clear();
   for (const t of draft.pieces) taskNs.add(t.n);
 
@@ -129,35 +155,30 @@ export function validateDraft(raw: unknown, notes: PromptNote[]): Validated {
     if (t.quote !== null && !normalized(sourceText).includes(normalized(t.quote))) {
       warn(`${label}: la frase «${t.quote}» no está tal cual en la nota. Revisá que no se haya cambiado el sentido.`, t.n);
     }
-    // Sin frase citada se mira el texto de la pieza (no toda la nota: otra parte puede ser una sospecha).
-    const local = localEvidence(sourceText, t);
+    // Cada comprobación mira la cláusula de la pieza, no toda la nota: otra parte puede ser una sospecha,
+    // una negación o una condición de otra cosa. Nada se reemplaza: si no coincide, la pieza se bloquea.
+    const located = pieceClause(sourceText, t);
+    const clause = located?.text ?? null;
     const evidence = t.quote ?? t.text;
-    const hold = (reason: string) => {
-      const message = reason + " · Revisá la nota original antes de guardar.";
-      t.doubt ??= message;
-      warn(message, t.n);
-    };
-    if (local && (t.kind === "clinico" || t.kind === "resultado") &&
-        /\b(sin|niega|no presenta)\s+/i.test(local) && !/\b(sin|niega|no|ausencia)\b/i.test(t.text))
-      hold("Posible negación clínica perdida");
-    const risk = lostSafeguard(local, t);
-    if (risk) hold(risk);
-    // Una impresión es sospecha salvo que la nota diga otra cosa. Nunca se sube sola.
+    for (const check of [negationProblem, tentativeProblem, conditionProblem, dayProblem] as const) {
+      const pr = check(clause, t);
+      if (pr) blockPiece(issues, t, pr);
+    }
+    const revoked = t.doubt ? null : revocationProblem(sourceText, clause, t);
+    if (revoked) blockPiece(issues, t, revoked);
+    if (!clause && !revoked && (t.kind === "encargo" || t.kind === "indicacion")) {
+      // Sin cláusula ubicada: si la nota niega algo que la pieza nombra, no se puede saber a qué se refiere.
+      const mine = contentStems(t.text);
+      const neg = t.source_notes.flatMap((s) => negatedWords(byN.get(s)?.text ?? "")).find((w) => w.length >= 2 && mine.some((x) => x === (/^\d/.test(w) ? w : w.slice(0, 4))));
+      if (neg && !/^(no|sin|suspender|cancelar)\b/.test(normalized(t.text)))
+        blockPiece(issues, t, { cls: "ambigua", text: `La nota dice «no … ${neg}» y no encontré la frase de esta pieza para saber si es lo mismo.` });
+    }
+    // Una impresión es sospecha si la IA no dio certeza. La certeza propuesta nunca se cambia por otra:
+    // si la cláusula no la respalda o dice otra cosa, la pieza queda bloqueada con la frase original.
     if (t.kind === "impresion") {
-      const c = t.certainty ?? "sospecha";
-      const explicit = (Object.keys(CERTAINTY_EVIDENCE) as (keyof typeof CERTAINTY_EVIDENCE)[])
-        .filter(k => CERTAINTY_EVIDENCE[k].test(local));
-      if (/\bno (?:se )?(?:confirm|descart)/iu.test(local) || explicit.length > 1) {
-        hold("Certeza ambigua o negada");
-        t.certainty = "sospecha";
-      } else if (c !== "sospecha" && !explicit.includes(c)) {
-        hold("Certeza sin respaldo en la frase");
-        issues.push({ kind: "correction", task: t.n, text: `${label}: la IA la propuso como «${c}», pero la nota no lo dice; quedó como sospecha.` });
-        t.certainty = "sospecha";
-      } else {
-        if (explicit.length && c === "sospecha") hold("La certeza difiere de la frase");
-        t.certainty = c;
-      }
+      t.certainty = t.certainty ?? "sospecha";
+      const pr = certaintyProblem(clause, t.certainty, t.text);
+      if (pr) blockPiece(issues, t, pr);
     } else if (t.certainty !== null) {
       t.certainty = null;
     }
@@ -172,7 +193,7 @@ export function validateDraft(raw: unknown, notes: PromptNote[]): Validated {
     const unknown = t.source_notes.filter((s) => !byN.has(s));
     if (unknown.length) warn(`${label}: cita notas inexistentes (${unknown.join(", ")}).`, t.n);
     const sources = sourceText;
-    const statusSource = local || (t.quote ? "" : sources);
+    const statusSource = clause ?? (t.quote ? "" : sources);
 
     // Un estado distinto de "pendiente" debe estar respaldado por el texto; si no, vuelve a pendiente.
     if (t.status === "hecha" && !DONE_EVIDENCE.test(statusSource)) {
@@ -207,6 +228,47 @@ export function validateDraft(raw: unknown, notes: PromptNote[]): Validated {
     }
   }
 
+  // Nota con varios pacientes: un tramo sin ninguna pieza se agrega como propuesta bloqueada
+  // (con su paciente tal como está escrito), para confirmarla o descartarla. Las demás no se tocan.
+  for (const note of notes) {
+    for (const seg of patientSegments(note.text, known)) {
+      if (!contentStems(seg.body).length) continue;
+      // También las piezas que citan notas inexistentes: la IA a veces numera las oraciones como notas.
+      const mine = draft.pieces.filter((t) => t.source_notes.includes(note.n) || t.source_notes.every((x) => !byN.has(x)));
+      const inSegment = (t: Piece) => {
+        if (samePatient(t.patient, seg.label)) return true;
+        const q = (t.quote ?? "").trim();
+        const at = q ? note.text.toLowerCase().indexOf(q.toLowerCase()) : -1;
+        if (at >= 0) return at >= seg.start && at < seg.end;
+        const c = pieceClause(note.text, t);
+        return !!c && note.text.indexOf(c.text) >= seg.start && note.text.indexOf(c.text) < seg.end;
+      };
+      if (mine.some(inSegment)) continue;
+      const n = Math.max(0, ...draft.pieces.map((x) => x.n)) + 1;
+      const isOrder = orderVerb(seg.body) !== null;
+      draft.pieces.push({
+        n,
+        patient: seg.label,
+        kind: isOrder ? "encargo" : "clinico",
+        text: seg.body[0]!.toLocaleUpperCase("es") + seg.body.slice(1),
+        quote: seg.body,
+        certainty: null,
+        subject: null,
+        related_to: [],
+        source: "pase",
+        category: isOrder ? "logistica" : null,
+        status: "pendiente",
+        due_time: null,
+        due_kind: null,
+        due_text: null,
+        depends_on: null,
+        source_notes: [note.n],
+        doubt: `La IA no interpretó esta parte de la nota: «${seg.label} ${seg.body}». Revisá el texto y el tipo, o descartala.`,
+      });
+      issues.push({ kind: "warning", task: n, code: "block", cls: "sin_respaldo", text: `Tarea ${n}: la IA no recogió «${seg.label} ${seg.body}»; la agregué para que la revises o la descartes.` });
+    }
+  }
+
   const covered = new Set<number>([
     ...draft.pieces.flatMap((t) => t.source_notes),
     ...draft.no_action.map((x) => x.note),
@@ -223,14 +285,6 @@ export function validateDraft(raw: unknown, notes: PromptNote[]): Validated {
 
   for (const note of notes) {
     const citing = draft.pieces.filter((t) => t.kind === "encargo" && t.source_notes.includes(note.n));
-    for (const part of missingBeds(note.text, citing)) {
-      const message = `No encontré un encargo para «${part}». Verificá la nota completa antes de guardar.`;
-      warn(message);
-      for (const t of draft.pieces.filter(p => p.source_notes.includes(note.n))) {
-        t.doubt ??= message;
-        warn(message, t.n);
-      }
-    }
     for (const m of note.text.matchAll(MISSING)) {
       const word = m[1]!.toLowerCase();
       const stem = word.slice(0, Math.max(4, Math.min(word.length, 5)));
@@ -271,7 +325,7 @@ function samePatient(a: string | null, b: string | null): boolean {
  * 5. Negaciones: un encargo de algo que la nota niega queda para revisión.
  * 6. Paciente: si la frase está después de otro paciente en la misma nota, queda para revisión.
  */
-function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[]): void {
+function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[], known?: KnownPatients): void {
   const byN = new Map(notes.map((n) => [n.n, n]));
   const silent = (task: number, text: string) => issues.push({ kind: "correction", task, text, silent: true });
   const warn = (task: number, text: string) => issues.push({ kind: "warning", task, text });
@@ -286,7 +340,8 @@ function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[]): vo
       if (m) {
         const word = normalized(m[0]).match(/confirm|descart|probable|posible|sospecha/)![0];
         const certainty = word === "confirm" ? "confirmada" : word === "descart" ? "descartada" : word === "probable" ? "probable" : "sospecha";
-        const evidence = certainty === "sospecha" || CERTAINTY_EVIDENCE[certainty].test(localEvidence(noteText(t), t));
+        const dxText = stripCertainty(m[0]).replace(/\s+(confirmad[oa]s?|descartad[oa]s?)$/iu, "");
+        const evidence = supportsCertainty(pieceClause(noteText(t), t)?.text ?? null, certainty, dxText);
         if (evidence) {
           const dx = stripCertainty(m[0]).replace(/\s+(confirmad[oa]s?|descartad[oa]s?)$/iu, "");
           silent(t.n, `Pieza ${t.n}: «${t.text}» era una impresión con certeza «${certainty}»; se guarda «${dx}» como impresión ${certainty}.`);
@@ -371,9 +426,10 @@ function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[]): vo
     for (let j = i + 1; j < draft.pieces.length; j++) {
       const a = draft.pieces[i]!;
       const b = draft.pieces[j]!;
-      if (!a.patient || !b.patient || normalized(a.patient) !== normalized(b.patient) || condition(a.text) !== condition(b.text) ||
-          condition(a.quote ?? "") !== condition(b.quote ?? "") || a.depends_on !== b.depends_on ||
-          a.due_kind !== b.due_kind || timing(a) !== timing(b)) continue;
+      // Mismo paciente («cama 1 ABC» = «ABC»), misma condición, dependencia y plazo. Sin paciente no se
+      // fusiona: dos piezas sin paciente pueden ser de personas distintas.
+      if (!a.patient || !b.patient || !samePatient(a.patient, b.patient) || conditionKey(a.text) !== conditionKey(b.text) ||
+          a.depends_on !== b.depends_on || a.due_kind !== b.due_kind || timing(a) !== timing(b)) continue;
       let pair: [Piece, Piece] | null = null;
       if (a.kind === "encargo" && b.kind === "encargo") {
         const va = orderVerb(a.text);
@@ -452,19 +508,7 @@ function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[]): vo
     }
   }
 
-  // 5. Negaciones.
-  for (const t of draft.pieces.filter((x) => x.kind === "encargo")) {
-    const text = normalized(t.text);
-    if (/^(no|sin|suspender|cancelar)\b/.test(text)) continue;
-    for (const s of t.source_notes) {
-      const neg = negatedWords(byN.get(s)?.text ?? "").find((w) => w.length >= 2 && text.split(" ").some((x) => stem(x) === stem(w)));
-      if (neg) {
-        t.doubt ??= "Posible negación perdida. Verificá la acción.";
-        warn(t.n, `${describe(t)}: la nota dice «no … ${neg}». Revisá que esta tarea no sea lo contrario de lo anotado.`);
-        break;
-      }
-    }
-  }
+  // 5. Negaciones: se miran por cláusula en validateDraft.
 
   // 6. Paciente según la posición de la frase en la nota.
   for (const t of draft.pieces) {
@@ -474,39 +518,22 @@ function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[]): vo
       const at = text.toLowerCase().indexOf(t.quote.toLowerCase());
       if (at < 0) continue;
       const prefix = t.quote.match(/^(?:(?:cama\s*|C)\d+[a-z]?\b|[A-Z]{2,4}(?=\s*:))/u)?.[0] ?? "";
-      const before = patientLabelsBefore(text.slice(0, at + prefix.length));
+      const before = labelsBefore(text, at + prefix.length, known);
       const isBed = /^(cama\s*|c)?\d+[a-z]?$/i.test(t.patient.trim());
       const isBoth = /\d/.test(t.patient) && /[a-z]{2}/i.test(t.patient.replace(/cama/i, ""));
       const group = isBoth ? [...before.beds, ...before.siglas] : isBed ? before.beds : before.siglas;
       if (group.length && !group.some((g) => samePatient(g, t.patient))) {
-        warn(t.n, `${describe(t)}: en la nota, la frase viene después de «${isBed ? `cama ${group.at(-1)}` : group.at(-1)}», no de «${t.patient}». Revisá el paciente.`);
-        t.patient = null;
+        // Se conserva la referencia de la IA y el vínculo queda manual.
+        issues.push({
+          kind: "warning",
+          task: t.n,
+          code: "identity",
+          text: `${describe(t)}: en la nota, la frase viene después de «${isBed ? `cama ${group.at(-1)}` : group.at(-1)}», no de «${t.patient}». Vinculá el paciente a mano.`,
+        });
       }
       break;
     }
   }
-}
-
-/** Últimos pacientes nombrados antes de una posición: el grupo «ABC y DEF» cuenta entero. */
-function patientLabelsBefore(text: string): { beds: string[]; siglas: string[] } {
-  const re = /(?<![\p{L}\d])(?:(?:[Cc]ama\s*|C)(\d+[a-z]?)|([A-Z]{2,4}))(?![\p{L}\d])/gu;
-  const found: { bed?: string; sigla?: string; start: number; end: number }[] = [];
-  for (const m of text.matchAll(re)) {
-    if (m[2] && (NOT_PATIENT.test(m[2]) || findStudies(m[2]).length || /^(VO|IV|IM|SC|PO|UCI|HB|HTA|DM|ICC|IRA|IVU|EPOC|ERC)$/.test(m[2]))) continue;
-    found.push({ bed: m[1], sigla: m[2], start: m.index!, end: m.index! + m[0].length });
-  }
-  const group = (pick: (f: (typeof found)[number]) => string | undefined) => {
-    const xs = found.filter((f) => pick(f));
-    if (!xs.length) return [];
-    const out = [xs.at(-1)!];
-    for (let k = xs.length - 2; k >= 0; k--) {
-      const gap = text.slice(xs[k]!.end, out[0]!.start);
-      if (!/^\s*(?:cama\s*\d+[a-z]?)?\s*(?:,|y|e|\/)?\s*(?:cama\s*\d+[a-z]?)?\s*$/i.test(gap)) break;
-      out.unshift(xs[k]!);
-    }
-    return out.map((f) => pick(f)!);
-  };
-  return { beds: group((f) => f.bed), siglas: group((f) => f.sigla) };
 }
 
 function describe(t: Piece): string {

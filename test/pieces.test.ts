@@ -402,9 +402,10 @@ test("P5 · la certeza nunca sube sola y lo indicado no pasa solo a hecho", () =
     },
     notes,
   );
-  assert.equal(v.draft.pieces[0]!.certainty, "sospecha");
+  // v0.5.3: la certeza propuesta no se reemplaza por otra; queda bloqueada con la frase de la nota.
+  assert.equal(v.draft.pieces[0]!.certainty, "confirmada");
+  assert.match(v.draft.pieces[0]!.doubt ?? "", /No coincide con la nota: .*sospecha insuficiencia mitral.*\(sospecha\).*«confirmada»/);
   assert.equal(v.draft.pieces[1]!.status, "pendiente");
-  assert.ok(v.issues.some((i) => i.task === 1 && /quedó como sospecha/.test(i.text)));
   // Una cita que no está en la nota se señala.
   const w = validateDraft({ pieces: [piece(1, { patient: "1", kind: "clinico", text: "x", quote: "dijo algo distinto" })], no_action: [] }, notes);
   assert.ok(w.issues.some((i) => /no está tal cual en la nota/.test(i.text)));

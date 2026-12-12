@@ -24,7 +24,10 @@ interface Fixture {
 }
 
 /** Más es peor. */
-const WORSE_IF_HIGHER = ["condition", "negation", "time", "unmatched", "omitted", "invented", "duplicates", "patient", "patientUnflagged", "certainty", "certaintyUnflagged", "ambiguityMissed", "unnecessaryDoubts"] as const;
+const WORSE_IF_HIGHER = [
+  "omitted", "wrongPatient", "invented", "duplicates", "patient", "patientUnflagged", "certainty", "certaintyUnflagged",
+  "negation", "condition", "time", "ambiguityMissed", "unnecessaryDoubts", "extraPending", "unnecessaryBlocks", "piecesWithErrors",
+] as const;
 
 for (const f of files) {
   test(`regresión · ${f}`, async () => {

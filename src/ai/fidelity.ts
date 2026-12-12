@@ -1,54 +1,424 @@
+/**
+ * Fidelidad de cada pieza respecto de la nota, mirada en su cláusula (v0.5.3).
+ *
+ * Principios (docs/v0.5-expediente.md §5e):
+ * - Nada se sustituye: si la certeza, la negación, la condición o el plazo de una pieza no coinciden
+ *   con su cláusula, la pieza conserva lo que propuso la IA y queda bloqueada con la frase original.
+ * - Tres clases de problema: «incorrecta» (la cláusula dice otra cosa), «ambigua» (la cláusula admite
+ *   más de una lectura) y «sin respaldo» (no se encontró la frase que la sostiene).
+ * - Las comparaciones admiten paráfrasis: raíces de palabras, sinónimos de dirección (">", «mayor de»,
+ *   «superior a») y números; no se exige el mismo texto.
+ */
 import type { Piece } from "./schema";
-import { normalized } from "./terms";
+import { normalized, orderVerb, stem, studyOf } from "./terms";
 
-// No usar una certeza, hora o condición de otra oración de la misma nota.
-export function localEvidence(source: string, p: Piece): string {
-  const parts = source.split(/[;\n]|[.!?](?!\d)|,\s+(?=(?:ya |se )?(?:descart|confirm|probable|sospech|cama |C\d))/iu);
-  const key = normalized(p.quote || p.text);
-  const matches = parts.filter((x) => key && normalized(x).includes(key));
-  if (matches.length === 1) return matches[0]!;
-  return parts.length === 1 ? source : "";
+export type ProblemClass = "incorrecta" | "ambigua" | "sin_respaldo";
+export interface Problem {
+  cls: ProblemClass;
+  text: string;
 }
 
-export function condition(text: string) {
-  // No perder la dirección de una desigualdad al normalizar.
-  const phrase = text.match(/\b(?:si|cuando|seg[uú]n|salvo que|en caso de)\b[^;\n]*/iu)?.[0] ?? "";
-  return normalized(
-    phrase
-      .replace(/>=|≥/g, " mayor o igual a ")
-      .replace(/<=|≤/g, " menor o igual a ")
-      .replace(/>/g, " mayor de ")
-      .replace(/</g, " menor de "),
-  );
+/** Pacientes registrados (siglas y camas de los ingresos activos), para no confundirlos con abreviaturas. */
+export interface KnownPatients {
+  siglas: string[];
+  beds: string[];
 }
 
-export function lostSafeguard(source: string, p: Piece): string | null {
-  if (p.kind !== "encargo" && p.kind !== "indicacion") return null;
-  const original = normalized(source);
-  const action = normalized(p.text);
-  if (/\b(valorar|considerar|evaluar si|posible)\b/.test(original) && !/\b(valorar|considerar|evaluar si|posible)\b/.test(action))
-    return "Se perdió el carácter tentativo";
-  if (condition(source) !== condition(p.text) && (source || condition(p.text))) return "Revisá la condición";
-  if (/\bmanana\b/.test(original) && !/\bmanana\b/.test(normalized(p.text + " " + (p.due_text ?? "")))) return "Falta el plazo de mañana";
+// ───────────── Cláusulas ─────────────
+
+export interface Clause {
+  text: string;
+  start: number;
+  end: number;
+}
+
+/** Minúsculas y sin tildes, conservando la longitud (para ubicar una frase en la nota). */
+function fold(s: string): string {
+  let out = "";
+  for (const ch of s) out += (ch.normalize("NFD")[0] ?? ch).toLowerCase();
+  return out;
+}
+
+const CONDITION_START = /^(?:solo\s+)?(?:si|cuando|en\s+caso\s+de|salvo\s+que|siempre\s+que|seg[uú]n)\b/iu;
+
+/**
+ * Cláusulas de una nota: oraciones, separadas además por comas, «:» de etiqueta y «y/e/pero» seguidos
+ * de un infinitivo («tomar BH y avisar si…»). Una subordinada condicional que abre con «si …,» queda
+ * unida a la cláusula que gobierna.
+ */
+export function clauses(note: string): Clause[] {
+  const cuts: number[] = [0];
+  const re = /[.;!?\n](?!\d)|,\s*|:(?!\d)|\s+(?:y|e|pero|luego)\s+(?=[\p{L}]+(?:ar|er|ir)(?:lo|la|los|las|le|les|se)?\b)/giu;
+  for (const m of note.matchAll(re)) {
+    // «Dr.», «c/6h», decimales: el punto pegado a una abreviatura corta no corta la oración.
+    if (m[0] === "." && /(?:^|\s)(?:dr|dra|lic|sr|sra|no)$/i.test(note.slice(Math.max(0, m.index! - 4), m.index!))) continue;
+    cuts.push(m.index!, m.index! + m[0].length);
+  }
+  cuts.push(note.length);
+  const raw: Clause[] = [];
+  for (let i = 0; i + 1 < cuts.length; i += 2) {
+    const start = cuts[i]!;
+    const end = cuts[i + 1]!;
+    const text = note.slice(start, end);
+    const lead = text.length - text.trimStart().length;
+    if (text.trim()) raw.push({ text: text.trim(), start: start + lead, end: start + lead + text.trim().length });
+  }
+  const out: Clause[] = [];
+  for (const c of raw) {
+    const prev = out.at(-1);
+    if (prev && CONDITION_START.test(prev.text) && !/[.;!?\n]/.test(note.slice(prev.end, c.start))) {
+      out[out.length - 1] = { text: note.slice(prev.start, c.end), start: prev.start, end: c.end };
+    } else out.push(c);
+  }
+  return out;
+}
+
+const STOP = new Set(
+  "de del la el los las un una unos unas y o a al en con por para que se le lo su sus es esta este ya hoy dr dra paciente pte".split(" "),
+);
+/** Raíces de las palabras con contenido. */
+export function contentStems(s: string): string[] {
+  return normalized(s)
+    .split(" ")
+    .filter((w) => w.length > 1 && !STOP.has(w))
+    .map((w) => (/^\d/.test(w) ? w : w.slice(0, 4)));
+}
+
+/**
+ * Cláusula (o cláusulas contiguas) de la nota que contiene la frase de la pieza. Si la frase no está
+ * tal cual, la cláusula con más raíces en común (al menos 60 %), solo si es una. null = sin ubicar.
+ */
+export function pieceClause(note: string, p: Pick<Piece, "quote" | "text">): { text: string; how: "literal" | "aproximada" } | null {
+  const cs = clauses(note);
+  if (!cs.length) return null;
+  const q = (p.quote ?? "").trim().replace(/[.;,]+$/, "");
+  if (q) {
+    const at = fold(note).indexOf(fold(q));
+    if (at >= 0) {
+      const end = at + q.length;
+      const hit = cs.filter((c) => c.start < end && c.end > at);
+      if (hit.length) return { text: note.slice(hit[0]!.start, hit.at(-1)!.end), how: "literal" };
+    }
+  }
+  const want = [...new Set(contentStems(q || p.text))];
+  if (!want.length) return null;
+  const scored = cs.map((c) => {
+    const have = new Set(contentStems(c.text));
+    return { c, n: want.filter((w) => have.has(w)).length };
+  });
+  const best = Math.max(...scored.map((x) => x.n));
+  const top = scored.filter((x) => x.n === best);
+  if (best === 0 || best / want.length < 0.6 || top.length > 1) return null;
+  return { text: top[0]!.c.text, how: "aproximada" };
+}
+
+// ───────────── Certeza ─────────────
+
+export type Certainty = "sospecha" | "probable" | "confirmada" | "descartada";
+type Marker = Certainty | "no_confirmada";
+
+const CERTAINTY_MARKERS: [Marker, RegExp][] = [
+  // Primero las negadas: «no se descarta» mantiene la sospecha; «no se confirma» no dice qué es.
+  ["sospecha", /\b(?:no\s+(?:se\s+)?(?:descarta|descartad[oa]s?|puede\s+descartar)|sin\s+descartar)\b/giu],
+  ["no_confirmada", /\b(?:no\s+(?:se\s+)?(?:confirma|confirmad[oa]s?|confirm[oó])|sin\s+confirmar)\b/giu],
+  ["descartada", /\b(?:descartad[oa]s?|(?:se\s+)?descart[oó])\b/giu],
+  ["confirmada", /\b(?:confirmad[oa]s?|(?:se\s+)?confirm[oó]|confirma)\b/giu],
+  ["probable", /\b(?:probable|probablemente)\b/giu],
+  ["sospecha", /\b(?:sospech\p{L}*|posible|posiblemente|d\/c|descartar|impresi[oó]n\s+de|se\s+plantea|plantea)\b/giu],
+];
+
+/** Marcadores de certeza de una cláusula con su posición (en palabras). */
+function certaintyMarkers(clause: string): { m: Marker; at: number }[] {
+  const found: { m: Marker; start: number; end: number }[] = [];
+  const f = fold(clause);
+  for (const [m, re] of CERTAINTY_MARKERS) {
+    for (const x of f.matchAll(new RegExp(re.source, re.flags))) {
+      const start = x.index!;
+      const end = start + x[0].length;
+      if (found.some((y) => start < y.end && end > y.start)) continue; // ya cubierto por una negada
+      found.push({ m, start, end });
+    }
+  }
+  const words = (i: number) => f.slice(0, i).split(/\s+/).filter(Boolean).length;
+  return found.map((x) => ({ m: x.m, at: words(x.start) }));
+}
+
+/**
+ * Certeza de una impresión frente a su cláusula. No cambia nada: devuelve el problema, si lo hay.
+ * Con varios marcadores en la cláusula vale el más cercano al diagnóstico (a 3 palabras o menos).
+ */
+export function certaintyProblem(clause: string | null, proposed: Certainty, dx: string): Problem | null {
+  if (clause === null) {
+    if (proposed === "sospecha") return null;
+    return { cls: "sin_respaldo", text: `La IA la propuso como «${proposed}» y no encontré la frase de la nota que lo diga.` };
+  }
+  const ms = certaintyMarkers(clause);
+  if (!ms.length) {
+    if (proposed === "sospecha") return null;
+    return { cls: "sin_respaldo", text: `La IA la propuso como «${proposed}», pero «${clause}» no dice esa certeza.` };
+  }
+  let relevant = [...new Set(ms.map((x) => x.m))];
+  if (relevant.length > 1) {
+    const dxStems = new Set(contentStems(dx));
+    const ws = fold(clause).split(/\s+/).filter(Boolean);
+    const dxAt = ws.map((w, i) => (dxStems.has(normalized(w).slice(0, 4)) ? i : -1)).filter((i) => i >= 0);
+    if (dxAt.length) {
+      const dist = (at: number) => Math.min(...dxAt.map((d) => (at >= d ? at - d - 1 : d - at - 1)));
+      const best = Math.min(...ms.map((x) => dist(x.at)));
+      const near = [...new Set(ms.filter((x) => dist(x.at) === best).map((x) => x.m))];
+      if (best <= 3 && near.length === 1) relevant = near;
+    }
+  }
+  if (relevant.length > 1)
+    return { cls: "ambigua", text: `«${clause}» tiene más de una certeza (${relevant.join(", ")}); la IA la propuso como «${proposed}».` };
+  const said = relevant[0]!;
+  if (said === proposed) return null;
+  if (said === "no_confirmada")
+    return proposed === "confirmada"
+      ? { cls: "incorrecta", text: `La nota dice «${clause}» (no confirmada) y la IA la propuso como «confirmada».` }
+      : { cls: "ambigua", text: `«${clause}» dice que no se confirmó, sin decir si sigue en sospecha o se descartó; la IA la propuso como «${proposed}».` };
+  return { cls: "incorrecta", text: `La nota dice «${clause}» (${said}) y la IA la propuso como «${proposed}».` };
+}
+
+/** Certeza de un dato clínico escrito como «X confirmada»: solo si la cláusula la respalda sin ambigüedad. */
+export function supportsCertainty(clause: string | null, c: Certainty, dx: string): boolean {
+  return clause !== null && certaintyProblem(clause, c, dx) === null;
+}
+
+// ───────────── Negación ─────────────
+
+const NEG = /(?<![\p{L}])(?:no|sin|niega|ausencia\s+de|ya\s+no|cancelar|suspender|cancelad[oa]|negativ[oa]\s+para)\s+((?:(?:es|era|hay|presenta|pedir|solicitar|hacer|mandar|tomar|repetir|hace\s+falta|el|la|los|las|un|una|a|al|de|por\s+ahora|datos\s+de|signos\s+de)\s+){0,3})([\p{L}\d][\p{L}\d-]*)/giu;
+const NEGATED_IN_TEXT = /(?<![\p{L}])(?:no|sin|niega|negad[oa]|ausencia|ausente|negativ[oa]|descart\p{L}*|suspend\p{L}*|cancel\p{L}*|retirar|retiro)(?![\p{L}])/iu;
+
+/** Palabras negadas en la cláusula que la pieza afirma sin negación. */
+export function negationProblem(clause: string | null, p: Pick<Piece, "text" | "kind">): Problem | null {
+  if (clause === null || NEGATED_IN_TEXT.test(p.text)) return null;
+  const mine = new Set(contentStems(p.text));
+  for (const m of clause.matchAll(NEG)) {
+    const w = normalized(m[2]!);
+    if (w.length < 2) continue;
+    if (mine.has(/^\d/.test(w) ? w : w.slice(0, 4)) || [...mine].some((x) => stem(x) === stem(w))) {
+      return { cls: "incorrecta", text: `La nota dice «${m[0].trim()}» y la pieza dice «${p.text}» sin la negación.` };
+    }
+  }
   return null;
 }
 
-// Una sola pieza de una cama no da por interpretadas las demás camas de la nota.
-export function missingBeds(text: string, pieces: Piece[]) {
-  const beds = [...text.matchAll(/\b(?:cama\s*|C)(\d+[a-z]?)\b/gi)];
-  if (beds.length < 2) return [];
-  return beds.flatMap((m, index) => {
-    const part = text.slice(m.index!, beds[index + 1]?.index ?? text.length).trim();
-    const body = part.slice(m[0].length).trim();
-    if (!body || /^(?:[,/]|y|e)$/i.test(body) || !/\b(?:retirar|quitar|solicitar|reclamar|pedir|tomar|avisar|llevar|repetir)\b/i.test(body))
-      return [];
-    const bed = m[1]!;
-    const found = pieces.some(
-      (p) =>
-        p.kind === "encargo" &&
-        (normalized(p.patient ?? "").replace(/^(cama *|c)/, "") === bed.toLowerCase() ||
-          (p.quote && normalized(body).includes(normalized(p.quote)) && !/\d/.test(p.patient ?? ""))),
-    );
-    return found ? [] : [part];
+/** Revocaciones: «no es Rx», «ya no», «no pedir», «cancelar», «suspender», «en vez de». Valen para toda la nota. */
+const REVOKE = /(?<![\p{L}])(?:no\s+(?:es|era|pedir|solicitar|hacer|mandar|tomar|repetir|hace\s+falta|va)|ya\s+no|cancelar|suspender|cancelad[oa]|suspendid[oa]|en\s+vez\s+de|en\s+lugar\s+de)\s+((?:(?:el|la|los|las|un|una|a|al|de|por\s+ahora)\s+){0,3})([\p{L}\d][\p{L}\d-]*)/giu;
+
+/**
+ * Una tarea que otra parte de la nota revoca o corrige («corrección: no es Rx, es USG»).
+ * incorrecta si la revocación viene después de la frase de la pieza; ambigua si no se sabe el orden.
+ */
+export function revocationProblem(note: string, clause: string | null, p: Pick<Piece, "text" | "kind">): Problem | null {
+  if ((p.kind !== "encargo" && p.kind !== "indicacion") || NEGATED_IN_TEXT.test(p.text)) return null;
+  const mine = contentStems(p.text).filter((w) => !orderVerb(w));
+  const clauseAt = clause ? note.indexOf(clause) : -1;
+  for (const m of note.matchAll(REVOKE)) {
+    if (clause && clauseAt >= 0 && m.index! >= clauseAt && m.index! < clauseAt + clause.length) continue; // la propia cláusula: negationProblem
+    const w = normalized(m[2]!);
+    if (w.length < 2 || !mine.some((x) => x === (/^\d/.test(w) ? w : w.slice(0, 4)) || stem(x) === stem(w))) continue;
+    if (clauseAt >= 0 && m.index! > clauseAt)
+      return { cls: "incorrecta", text: `Después, la nota dice «${m[0].trim()}»: revisá si esta tarea sigue vigente.` };
+    return { cls: "ambigua", text: `La nota también dice «${m[0].trim()}»: revisá si esta tarea sigue vigente.` };
+  }
+  return null;
+}
+
+// ───────────── Carácter tentativo ─────────────
+
+const TENTATIVE_VERB = /(?<![\p{L}])(?<!para\s)(valorar|considerar|evaluar\s+(?:si|la\s+posibilidad)|plantear|pensar\s+en)(?![\p{L}])/iu;
+const TENTATIVE_IN_TEXT = /(?<![\p{L}])(valorar|considerar|evaluar|plantear|posible|posiblemente|eventual|de\s+ser\s+necesario|si\s+es\s+necesario|seg[uú]n)(?![\p{L}])/iu;
+
+/** Una posibilidad («valorar alta», «posible cambio de antibiótico») convertida en orden directa. */
+export function tentativeProblem(clause: string | null, p: Pick<Piece, "text" | "kind">): Problem | null {
+  if (clause === null || (p.kind !== "encargo" && p.kind !== "indicacion") || TENTATIVE_IN_TEXT.test(p.text)) return null;
+  const verb = TENTATIVE_VERB.exec(clause);
+  if (verb) return { cls: "incorrecta", text: `La nota dice «${clause}»: es una posibilidad («${verb[1]}»), no una orden.` };
+  // «posible X»: solo si X es el objeto de la acción (no el diagnóstico que la motiva).
+  const mine = new Set(contentStems(p.text).filter((w) => !orderVerb(w)));
+  for (const m of clause.matchAll(/(?<![\p{L}])posibl(?:e|emente)\s+((?:[\p{L}\d]+\s+){0,2}[\p{L}\d]+)/giu)) {
+    if (contentStems(m[1]!).some((w) => mine.has(w)))
+      return { cls: "incorrecta", text: `La nota dice «${m[0]}»: es una posibilidad, no una orden.` };
+  }
+  return null;
+}
+
+// ───────────── Condiciones ─────────────
+
+type Direction = "mayor" | "mayor_igual" | "menor" | "menor_igual";
+export interface ConditionSig {
+  numbers: string[];
+  directions: Direction[];
+  stems: string[];
+}
+
+const COND = /(?<![\p{L}])(?:solo\s+)?(?:si|cuando|en\s+caso\s+de(?:\s+que)?|salvo\s+que|siempre\s+que|seg[uú]n|ante)(?![\p{L}])([^.;\n]*)/iu;
+const DIRECTIONS: [Direction, RegExp][] = [
+  ["mayor_igual", /≥|>=|mayor\s+o\s+igual|igual\s+o\s+mayor|al\s+menos/giu],
+  ["menor_igual", /≤|<=|menor\s+o\s+igual|igual\s+o\s+menor|como\s+m[aá]ximo/giu],
+  ["mayor", />|mayor(?:es)?\s+(?:de|a|que)|superior(?:es)?\s+a|m[aá]s\s+de|arriba\s+de|por\s+encima\s+de|sube\s+de|pasa\s+de/giu],
+  ["menor", /<|menor(?:es)?\s+(?:de|a|que)|inferior(?:es)?\s+a|menos\s+de|debajo\s+de|por\s+debajo\s+de|baja\s+de/giu],
+];
+
+/** Condición de un texto: números, dirección de la comparación y raíces de lo que se compara. */
+export function conditionOf(text: string): ConditionSig | null {
+  const m = COND.exec(text);
+  if (!m) return null;
+  let rest = m[1] ?? "";
+  const directions: Direction[] = [];
+  for (const [d, re] of DIRECTIONS) {
+    if (new RegExp(re.source, re.flags).test(rest)) directions.push(d);
+    rest = rest.replace(new RegExp(re.source, re.flags), " ");
+  }
+  // Solo números sueltos: «R1», «C4» no son umbrales.
+  const numbers = [...(m[1] ?? "").matchAll(/(?<![\p{L}\d.,])\d+(?:[.,]\d+)?(?![\p{L}\d])/gu)].map((x) => x[0].replace(",", ".")).sort();
+  return { numbers, directions: directions.sort(), stems: contentStems(rest).filter((w) => !/^\d/.test(w)) };
+}
+
+export function conditionKey(text: string): string {
+  const c = conditionOf(text);
+  return c ? `${c.numbers.join(",")}|${c.directions.join(",")}` : "";
+}
+
+/** Condición perdida, agregada o distinta (número o dirección) entre la cláusula y la pieza. */
+export function conditionProblem(clause: string | null, p: Pick<Piece, "text" | "kind">): Problem | null {
+  if (clause === null || (p.kind !== "encargo" && p.kind !== "indicacion")) return null;
+  const a = conditionOf(clause);
+  const b = conditionOf(p.text);
+  if (!a && !b) return null;
+  if (a && !b) return { cls: "incorrecta", text: `La nota pone una condición («${clause}») que la pieza no tiene.` };
+  if (!a && b) return { cls: "incorrecta", text: `La pieza agrega una condición que no está en la nota («${clause}»).` };
+  if (a!.numbers.join() !== b!.numbers.join() || a!.directions.join() !== b!.directions.join())
+    return { cls: "incorrecta", text: `La condición de la pieza no coincide con la nota («${clause}»): revisá el umbral y si es mayor o menor.` };
+  if (a!.stems.length && b!.stems.length && !a!.stems.some((w) => b!.stems.includes(w)) && !a!.numbers.length)
+    return { cls: "ambigua", text: `La condición de la pieza está redactada distinto de la nota («${clause}»); confirmá que es la misma.` };
+  return null;
+}
+
+// ───────────── Plazo de día ─────────────
+
+/** «mañana» como día (no «esta mañana», «por la mañana»). */
+const TOMORROW = /(?<![\p{L}])(?<!(?:la|esta|cada|en\s+la|por\s+la|de\s+la)\s)(pasado\s+)?mañana(?![\p{L}])/iu;
+
+const DAY_WORD = /(?<![\p{L}])(?:hoy|mañana|pasado\s+mañana|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)(?![\p{L}])/iu;
+
+/**
+ * Parte de una enumeración («TAC mañana y BH hoy») a la que se aplica un «mañana». En la parte de la
+ * pieza, sí; al principio o al final de la cláusula, a todas las partes que no tengan su propio día.
+ */
+function dayScope(clause: string, p: Pick<Piece, "text" | "quote">): string {
+  const parts = clause.split(/\s+(?:y|e)\s+/iu);
+  if (parts.length < 2) return clause;
+  const q = fold((p.quote ?? "").trim());
+  let mine = q ? parts.findIndex((x) => fold(x).includes(q) || q.includes(fold(x).trim())) : -1;
+  if (mine < 0) {
+    const want = new Set(contentStems(p.quote ?? p.text));
+    const score = parts.map((x) => contentStems(x).filter((w) => want.has(w)).length);
+    const best = Math.max(...score);
+    mine = best > 0 && score.filter((x) => x === best).length === 1 ? score.indexOf(best) : -1;
+  }
+  if (mine < 0) return clause; // no se sabe: se mira toda la cláusula (conservador)
+  if (DAY_WORD.test(parts[mine]!)) return parts[mine]!;
+  const first = TOMORROW.exec(parts[0]!);
+  const last = TOMORROW.exec(parts.at(-1)!);
+  if (first && first.index === parts[0]!.search(/\S/)) return `${first[0]} ${parts[mine]}`;
+  if (last && parts.at(-1)!.trimEnd().endsWith(last[0])) return `${parts[mine]} ${last[0]}`;
+  return parts[mine]!;
+}
+
+export function dayProblem(clause: string | null, p: Pick<Piece, "text" | "kind" | "due_text" | "quote">): Problem | null {
+  if (clause === null || p.kind !== "encargo") return null;
+  clause = dayScope(clause, p);
+  const inClause = TOMORROW.exec(clause);
+  const inPiece = TOMORROW.test(`${p.text} ${p.due_text ?? ""}`);
+  if (inClause && !inPiece) return { cls: "incorrecta", text: `La nota dice «${inClause[0]}» y la tarea quedó sin ese plazo.` };
+  if (!inClause && inPiece) return { cls: "incorrecta", text: `La tarea dice «mañana», pero su frase en la nota no («${clause}»).` };
+  return null;
+}
+
+// ───────────── Pacientes en la nota ─────────────
+
+/** Abreviaturas clínicas que nunca son un paciente, salvo que esas siglas estén registradas. */
+const CLINICAL_ABBREV =
+  /^(?:IC|RX|USG|BH|EGO|SV|QS|PFH|HMG|TAC|ECG|PX|EL|LA|LO|LE|UN|DR|SE|YA|NO|SI|HOY|VO|IV|IM|SC|PO|UCI|HB|HTA|DM|ICC|IRA|IVU|EPOC|ERC|TEP|TVP|ACV|IAM|NAC|SDRA|IRC|ERGE|HDA|HDB|FA|SCA|ITU|BNP|PCR|VIH|TB|LES|AR|CA|CX|PO2|SO2|FC|FR|TA|PA|GCS|NPO|IOT|VM|SNG|PVC|CVC|DX|TX|HX|RN|AB|OK)$/i;
+
+export interface Label {
+  bed?: string;
+  sigla?: string;
+  start: number;
+  end: number;
+}
+
+/**
+ * Identificadores de paciente de una nota. «cama N» siempre. «C5» y siglas («ABC») cuando están
+ * registrados o cuando están en posición de etiqueta: al empezar una oración y seguidos de «:», de
+ * otro identificador o de una acción («C5 reclamar…»), o en una lista «ABC y DEF:». Así un paciente
+ * nuevo («JKL: …») se reconoce aunque no tenga ficha, y «TEP», «C3 bajo» no se toman por pacientes.
+ */
+export function patientLabels(note: string, known?: KnownPatients): Label[] {
+  const re = /(?<![\p{L}\d])(?:(cama)\s*(\d+[a-z]?)|C(\d+[a-z]?)|([A-ZÑ]{2,4}))(?![\p{L}\d])/giu;
+  const knownSiglas = new Set((known?.siglas ?? []).map((s) => s.toUpperCase()));
+  const knownBeds = new Set((known?.beds ?? []).map((b) => b.toLowerCase()));
+  const out: Label[] = [];
+  for (const m of note.matchAll(re)) {
+    const start = m.index!;
+    const end = start + m[0].length;
+    const before = note.slice(0, start);
+    const after = note.slice(end);
+    const atStart = /(?:^|[.;\n]|:\s|,\s*|\s(?:y|e)\s|cama\s*\d+[a-z]?\s|(?<![\p{L}\d])C\d+[a-z]?\s)\s*(?:(?:solo|sólo|para|en)\s+)?$/iu.test(before);
+    const listNext = /^\s*(?:,|y|e|\/)\s*(?:cama\s*\d|C\d|[A-ZÑ]{2,4}(?![\p{L}]))/u.test(after);
+    const labelNext = /^\s*(?::|cama\s*\d|[A-ZÑ]{2,4}\s*:|\(|-\s)/u.test(after) || listNext;
+    const actionNext = orderVerb(normalized(after).split(" ")[0] ?? "") !== null;
+    if (m[1]) {
+      out.push({ bed: m[2]!, start, end });
+    } else if (m[3] !== undefined) {
+      if (!/^C/.test(m[0])) continue; // «c6h» (cada 6 h) no es una cama
+      const registered = knownBeds.has(m[3].toLowerCase()) || knownBeds.has(`c${m[3]}`.toLowerCase());
+      if (atStart && (labelNext || actionNext || (registered && /^\s+[A-ZÑ]{2,4}(?![\p{L}])/u.test(after)))) out.push({ bed: m[3], start, end });
+    } else {
+      const s = m[4]!;
+      if (s !== s.toUpperCase()) continue;
+      const registered = knownSiglas.has(s);
+      if (registered || (!CLINICAL_ABBREV.test(s) && !studyOf(s).key && atStart && labelNext)) out.push({ sigla: s, start, end });
+    }
+  }
+  return out;
+}
+
+/** Últimos pacientes nombrados antes de una posición: el grupo «ABC y DEF» o «cama 1 ABC» cuenta entero. */
+export function labelsBefore(note: string, pos: number, known?: KnownPatients): { beds: string[]; siglas: string[] } {
+  const found = patientLabels(note, known).filter((l) => l.end <= pos);
+  if (!found.length) return { beds: [], siglas: [] };
+  const group = [found.at(-1)!];
+  for (let k = found.length - 2; k >= 0; k--) {
+    const gap = note.slice(found[k]!.end, group[0]!.start);
+    if (!/^\s*(?:,|y|e|\/|·|-)?\s*$/i.test(gap)) break;
+    group.unshift(found[k]!);
+  }
+  return { beds: group.flatMap((l) => (l.bed ? [l.bed] : [])), siglas: group.flatMap((l) => (l.sigla ? [l.sigla] : [])) };
+}
+
+/**
+ * Tramos de una nota con varios pacientes: cada uno desde su identificador hasta el siguiente.
+ * Solo si la nota nombra al menos dos pacientes (camas o siglas) en posición de etiqueta.
+ */
+export function patientSegments(note: string, known?: KnownPatients): { label: string; body: string; start: number; end: number }[] {
+  const ls = patientLabels(note, known);
+  // Etiquetas contiguas («cama 1 ABC», «ABC y DEF») forman un solo grupo.
+  const groups: Label[][] = [];
+  for (const l of ls) {
+    const last = groups.at(-1)?.at(-1);
+    if (last && /^\s*(?:,|y|e|\/|·|-)?\s*$/i.test(note.slice(last.end, l.start))) groups.at(-1)!.push(l);
+    else groups.push([l]);
+  }
+  if (groups.length < 2) return [];
+  return groups.map((g, i) => {
+    const start = g[0]!.start;
+    const end = groups[i + 1]?.[0]!.start ?? note.length;
+    const label = note.slice(start, g.at(-1)!.end);
+    const body = note.slice(g.at(-1)!.end, end).replace(/^\s*[:,-]?\s*/, "").replace(/[\s.;,]+$/, "");
+    return { label, body, start, end };
   });
 }

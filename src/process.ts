@@ -91,7 +91,10 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
 
   try {
     const promptNotes = notes.map((n, i) => ({ n: i + 1, time: formatTime(n.sent_at, deps.config.timeZone), text: n.text }));
-    const result = await interpretNotes(deps.ai, promptNotes, model);
+    // Pacientes registrados: así «TEP» no se toma por siglas y «JKL:» (sin ficha) sí se reconoce como paciente.
+    const active = await repo.listEpisodes(batch.chat_id, "activo", 500);
+    const known = { siglas: active.map((e) => e.alias), beds: active.flatMap((e) => (e.bed ? [e.bed] : [])) };
+    const result = await interpretNotes(deps.ai, promptNotes, model, known);
     const noteId = (n: number) => notes[n - 1]?.id;
 
     const tz = deps.config.timeZone;
@@ -99,7 +102,10 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
       // Fecha del plazo: solo si se escribió una hora (validada contra la nota). La referencia es
       // la nota más temprana que la origina. Si la hora ya había pasado al anotar, se pasa a
       // mañana y queda ⚠️ para que el usuario lo confirme.
-      const alerts = [...new Set(result.issues.filter((i) => i.task === t.n && !i.silent).map((i) => i.text))];
+      // Un conflicto de paciente bloquea como «¿De qué paciente es?»: el vínculo queda manual.
+      const alerts = [
+        ...new Set(result.issues.filter((i) => i.task === t.n && !i.silent).map((i) => (i.code === "identity" ? `${PATIENT_ALERT} ${i.text}` : i.text))),
+      ];
       let due_at: string | null = null;
       if (t.due_time) {
         const sources = t.source_notes.map((n) => notes[n - 1]?.sent_at).filter((x): x is string => !!x).sort();
@@ -147,6 +153,7 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
     const hasEpisodes = (await repo.countEpisodes(batch.chat_id, "activo")) + (await repo.countEpisodes(batch.chat_id, "egresado")) > 0;
     for (const it of items) {
       let candidates = 0;
+      if (it.alerts.some((a) => a.startsWith(PATIENT_ALERT))) continue; // conflicto de paciente: vínculo manual
       if (it.patient) {
         const times = it.noteIds
           .map((id) => notes.find((n) => n.id === id)?.sent_at)
@@ -164,7 +171,10 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
             if (later.length !== 1 || later[0] !== ids[0]) { stable = false; break; }
           }
           if (stable) it.episode_id = ids[0]!;
-          else it.alerts.push("El ingreso no coincide en todas las notas. Verificá el paciente.");
+          else {
+            it.alerts.push(`${PATIENT_ALERT} «${it.patient}» corresponde a ingresos distintos en las notas de este lote (cambió de cama u ocupante). Elegilo (🛏 Paciente).`);
+            continue;
+          }
         }
       }
       if (it.episode_id !== null) continue;

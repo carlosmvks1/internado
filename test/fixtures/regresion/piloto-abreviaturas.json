@@ -1,0 +1,29 @@
+{
+ "scenario": "abreviaturas",
+ "run": 1,
+ "source": "piloto 2026-12-12, @cf/openai/gpt-oss-120b (respuesta real, notas ficticias)",
+ "responses": [
+  "{\n  \"pieces\": [\n    {\n      \"n\": 1,\n      \"patient\": \"GHI\",\n      \"kind\": \"clinico\",\n      \"text\": \"Signos vitales estables, afebril\",\n      \"quote\": \"SV estables, afebril\",\n      \"certainty\": null,\n      \"subject\": null,\n      \"related_to\": [],\n      \"source\": \"pase\",\n      \"category\": null,\n      \"status\": null,\n      \"due_time\": null,\n      \"due_kind\": null,\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1]\n    ,\n    \"doubt\": null\n    },\n    {\n      \"n\": 2,\n      \"patient\": \"GHI\",\n      \"kind\": \"clinico\",\n      \"text\": \"Creatinina 2.3\",\n      \"quote\": \"IC a nefro x crea 2.3\",\n      \"certainty\": null,\n      \"subject\": null,\n      \"related_to\": [6],\n      \"source\": \"pase\",\n      \"category\": null,\n      \"status\": null,\n      \"due_time\": null,\n      \"due_kind\": null,\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1]\n    ,\n    \"doubt\": null\n    },\n    {\n      \"n\": 3,\n      \"patient\": \"GHI\",\n      \"kind\": \"encargo\",\n      \"text\": \"Solicitar BH\",\n      \"quote\": \"Pendiente BH, QS y EGO\",\n      \"certainty\": null,\n      \"subject\": \"BH\",\n      \"related_to\": [],\n      \"source\": \"pase\",\n      \"category\": \"laboratorio\",\n      \"status\": \"pendiente\",\n      \"due_time\": null,\n      \"due_kind\": null,\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1]\n    ,\n    \"doubt\": null\n    },\n    {\n      \"n\": 4,\n      \"patient\": \"GHI\",\n      \"kind\": \"encargo\",\n      \"text\": \"Solicitar QS\",\n      \"quote\": \"Pendiente BH, QS y EGO\",\n      \"certainty\": null,\n      \"subject\": \"QS\",\n      \"related_to\": [],\n      \"source\": \"pase\",\n      \"category\": \"laboratorio\",\n      \"status\": \"pendiente\",\n      \"due_time\": null,\n      \"due_kind\": null,\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1]\n    ,\n    \"doubt\": null\n    },\n    {\n      \"n\": 5,\n      \"patient\": \"GHI\",\n      \"kind\": \"encargo\",\n      \"text\": \"Solicitar EGO\",\n      \"quote\": \"Pendiente BH, QS y EGO\",\n      \"certainty\": null,\n      \"subject\": \"EGO\",\n      \"related_to\": [],\n      \"source\": \"pase\",\n      \"category\": \"laboratorio\",\n      \"status\": \"pendiente\",\n      \"due_time\": null,\n      \"due_kind\": null,\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1]\n    ,\n    \"doubt\": null\n    },\n    {\n      \"n\": 6,\n      \"patient\": \"GHI\",\n      \"kind\": \"encargo\",\n      \"text\": \"Solicitar interconsulta nefrología\",\n      \"quote\": \"IC a nefro x crea 2.3\",\n      \"certainty\": null,\n      \"subject\": \"IC nefro\",\n      \"related_to\": [2],\n      \"source\": \"pase\",\n      \"category\": \"interconsulta\",\n      \"status\": \"pendiente\",\n      \"due_time\": null,\n      \"due_kind\": null,\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1]\n    ,\n    \"doubt\": null\n    }\n  ]\n  \n  ,\"no_action\": []\n}"
+ ],
+ "score": {
+  "recovered": 6,
+  "omitted": 0,
+  "wrongPatient": 0,
+  "invented": 0,
+  "duplicates": 0,
+  "patient": 0,
+  "patientUnflagged": 0,
+  "certainty": 0,
+  "certaintyUnflagged": 0,
+  "negation": 0,
+  "condition": 0,
+  "time": 0,
+  "ambiguityMissed": 0,
+  "unnecessaryDoubts": 0,
+  "extraPending": 0,
+  "unnecessaryBlocks": 0,
+  "piecesWithErrors": 0,
+  "interventions": 0,
+  "writing": null
+ }
+}

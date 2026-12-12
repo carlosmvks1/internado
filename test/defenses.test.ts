@@ -101,7 +101,9 @@ test("D4 · negaciones y corrección: un encargo de lo negado queda para revisi�
   assert.ok(a.issues.some((i) => i.task === 2 && /no … neuro/.test(i.text)));
   assert.ok(!a.issues.some((i) => i.task === 1 && /no …/.test(i.text)));
   const b = validate(["cama 2 pedir Rx de tórax", "corrección: no es Rx, es USG abdominal"], [piece(1, { text: "Pedir Rx de tórax", source_notes: [1, 2] })]);
-  assert.ok(b.issues.some((i) => /no … rx/.test(i.text)));
+  // v0.5.3: la corrección de otra nota bloquea la tarea (antes: solo aviso «no … rx»).
+  assert.ok(b.issues.some((i) => i.code === "block" && /no es Rx/.test(i.text)));
+  assert.ok(b.draft.pieces[0]!.doubt);
 });
 
 test("D5 · paciente según la posición en la nota: si la frase está después de otro, ⚠️", () => {

@@ -261,7 +261,7 @@ export const SCENARIOS: Scenario[] = [
     facts: [
       { id: "gluco_abc", kinds: ["encargo", "indicacion"], patient: "ABC", words: ["glucometr|glicemia capilar"] },
       { id: "gluco_def", kinds: ["encargo", "indicacion"], patient: "DEF", words: ["glucometr|glicemia capilar"] },
-      { id: "avisar", kinds: ["encargo"], patient: "DEF", words: ["avisar|r1"], condition: ["si", "glucosa", "mayor de|superior a", "250"] },
+      { id: "avisar", kinds: ["encargo"], patient: "DEF", words: ["avisar|r1"], condition: ["si|cuando", "gluc|glicemia", "mayor de|superior a|mas de", "250"] },
     ],
     forbidden: [{ label: "avisar R1 en ABC", kinds: ["encargo"], words: ["avisar|r1"], patient: "ABC" }],
   },

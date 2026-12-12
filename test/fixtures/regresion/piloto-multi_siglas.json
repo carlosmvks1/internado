@@ -1,0 +1,29 @@
+{
+ "scenario": "multi_siglas",
+ "run": 1,
+ "source": "piloto 2026-12-12, @cf/openai/gpt-oss-120b (respuesta real, notas ficticias)",
+ "responses": [
+  "{\n  \"pieces\": [\n    {\n      \"n\": 1,\n      \"patient\": \"ABC\",\n      \"kind\": \"indicacion\",\n      \"text\": \"Glucometrías cada 6 h\",\n      \"quote\": \"glucometrías c/6h\",\n      \"certainty\": null,\n      \"subject\": null,\n      \"related_to\": [],\n      \"source\": \"pase\",\n      \"category\": null,\n      \"status\": null,\n      \"due_time\": null,\n      \"due_kind\": null,\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1]\n    ,\n    \"doubt\": null\n    },\n    {\n      \"n\": 2,\n      \"patient\": \"DEF\",\n      \"kind\": \"indicacion\",\n      \"text\": \"Glucometrías cada 6 h\",\n      \"quote\": \"glucometrías c/6h\",\n      \"certainty\": null,\n      \"subject\": null,\n      \"related_to\": [3],\n      \"source\": \"pase\",\n      \"category\": null,\n      \"status\": null,\n      \"due_time\": null,\n      \"due_kind\": null,\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1]\n    ,\n    \"doubt\": null\n    },\n    {\n      \"n\": 3,\n      \"patient\": \"DEF\",\n      \"kind\": \"encargo\",\n      \"text\": \"Avisar al R1 si glucosa > 250\",\n      \"quote\": \"avisar al R1 si glucosa mayor de 250\",\n      \"certainty\": null,\n      \"subject\": null,\n      \"related_to\": [2],\n      \"source\": \"pase\",\n      \"category\": \"comunicacion\",\n      \"status\": \"pendiente\",\n      \"due_time\": null,\n      \"due_kind\": null,\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1]\n    ,\n    \"doubt\": null\n    }\n  ]\n  \n  ,\n  \"no_action\": []\n}"
+ ],
+ "score": {
+  "recovered": 3,
+  "omitted": 0,
+  "wrongPatient": 0,
+  "invented": 0,
+  "duplicates": 0,
+  "patient": 0,
+  "patientUnflagged": 0,
+  "certainty": 0,
+  "certaintyUnflagged": 0,
+  "negation": 0,
+  "condition": 0,
+  "time": 0,
+  "ambiguityMissed": 0,
+  "unnecessaryDoubts": 0,
+  "extraPending": 0,
+  "unnecessaryBlocks": 0,
+  "piecesWithErrors": 0,
+  "interventions": 0,
+  "writing": null
+ }
+}

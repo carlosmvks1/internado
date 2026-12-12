@@ -1,0 +1,29 @@
+{
+ "scenario": "dos_pacientes_hora",
+ "run": 1,
+ "source": "piloto 2026-12-12, @cf/openai/gpt-oss-120b (respuesta real, notas ficticias)",
+ "responses": [
+  "{\n  \"pieces\": [\n    {\n      \"n\": 1,\n      \"patient\": \"ABC\",\n      \"kind\": \"encargo\",\n      \"text\": \"Reclamar hemocultivos\",\n      \"quote\": \"ABC cama 1 y DEF cama 2: hemocultivos pendientes de reporte. Reclamarlos a las 2 pm\",\n      \"certainty\": null,\n      \"subject\": \"hemocultivos\",\n      \"related_to\": [],\n      \"source\": \"pase\",\n      \"category\": \"laboratorio\",\n      \"status\": \"pendiente\",\n      \"due_time\": \"14:00\",\n      \"due_kind\": \"a_las\",\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1]\n    ,\n    \"doubt\": null\n    },\n    {\n      \"n\": 2,\n      \"patient\": \"DEF\",\n      \"kind\": \"encargo\",\n      \"text\": \"Reclamar hemocultivos\",\n      \"quote\": \"ABC cama 1 y DEF cama 2: hemocultivos pendientes de reporte. Reclamarlos a las 2 pm\",\n      \"certainty\": null,\n      \"subject\": \"hemocultivos\",\n      \"related_to\": [],\n      \"source\": \"pase\",\n      \"category\": \"laboratorio\",\n      \"status\": \"pendiente\",\n      \"due_time\": \"14:00\",\n      \"due_kind\": \"a_las\",\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1],\n      \"doubt\": null\n    }\n  ]\n  \n  ,\n  \"no_action\": []\n}"
+ ],
+ "score": {
+  "recovered": 2,
+  "omitted": 0,
+  "wrongPatient": 0,
+  "invented": 0,
+  "duplicates": 0,
+  "patient": 0,
+  "patientUnflagged": 0,
+  "certainty": 0,
+  "certaintyUnflagged": 0,
+  "negation": 0,
+  "condition": 0,
+  "time": 0,
+  "ambiguityMissed": 0,
+  "unnecessaryDoubts": 0,
+  "extraPending": 0,
+  "unnecessaryBlocks": 0,
+  "piecesWithErrors": 0,
+  "interventions": 0,
+  "writing": null
+ }
+}

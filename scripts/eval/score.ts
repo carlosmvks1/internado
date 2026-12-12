@@ -5,6 +5,7 @@
 import { DEFAULT_DICTIONARY } from "../../src/ai/dictionary";
 import { verifyNarrative } from "../../src/ai/narrative";
 import { findStudies, normalized, stem } from "../../src/ai/terms";
+import { pieceClause } from "../../src/ai/fidelity";
 import type { EvalItem, RunRecord } from "./run";
 import type { ExpectedFact, Scenario } from "./scenarios";
 
@@ -15,21 +16,44 @@ export interface Flagged {
 }
 
 export interface Score {
-  conditionErrors: string[];
-  negationErrors: string[];
-  timeErrors: string[];
-  unmatched: string[];
+  essential: number;
+  /** Hechos esenciales en el paciente correcto (por una pieza de la IA, no agregada por el validador). */
+  recovered: number;
+  /** Hechos que no aparecen en ninguna pieza de la IA. Excluye «wrongPatient»: cada hecho cuenta una vez. */
+  omitted: string[];
+  /** Hechos que solo aparecen en otro paciente (o sin paciente). */
+  wrongPatient: string[];
+  /** Omisiones de la IA que el validador detectó y agregó como propuesta bloqueada. */
+  omittedFlagged: string[];
   matched: number;
   proposed: number;
-  essential: number;
-  recovered: number;
-  omitted: string[];
   invented: string[];
   duplicates: string[];
   patientErrors: Flagged[];
   certaintyErrors: Flagged[];
+  negationErrors: string[];
+  conditionErrors: string[];
+  timeErrors: string[];
   ambiguityMissed: string[];
   unnecessaryDoubts: string[];
+  /** Piezas adicionales (sin hecho esperado) cuya frase está en la nota: no son error. */
+  extraSupported: string[];
+  /** Piezas adicionales que el evaluador no puede adjudicar: revisarlas a mano. */
+  extraPending: string[];
+  /** Propuestas que agregó el validador (tramos sin pieza, referencias vagas). */
+  validatorAdded: string[];
+  /** Falsos positivos del validador: piezas correctas bloqueadas. */
+  unnecessaryBlocks: string[];
+  /** Piezas adicionales respaldadas por la nota que quedaron bloqueadas. */
+  blockedSupportedExtras: string[];
+  /** Verdaderos positivos del validador: piezas con un error que quedaron bloqueadas o señaladas. */
+  validatorCaught: number;
+  /** Intervenciones humanas: piezas bloqueadas (duda o paciente) que exigen una decisión antes de guardar. */
+  interventions: number;
+  /** Piezas distintas con al menos un error grave (cada pieza cuenta una vez, aunque tenga varios). */
+  piecesWithErrors: number;
+  /** Errores graves sin pieza (referencia vaga sin duda ni propuesta). */
+  factLevelErrors: number;
   /** Calidad de la redacción 0–5 (solo escenarios con solicitud). */
   writing: null | { score: number; checks: { name: string; ok: boolean }[]; summary: string; redaction: string };
   /** Resumen comparable entre corridas (para medir variabilidad). */
@@ -41,9 +65,11 @@ const has = (text: string, group: string) => group.split("|").some((alt) => norm
 const matchesWords = (text: string, words: string[]) => words.every((w) => has(text, w));
 const textOf = (i: EvalItem) => `${i.action} ${i.subject ?? ""}`;
 const negative = (i: EvalItem) => /^(no|sin|suspender|cancelar|evitar)\b/.test(normalized(i.action));
+/** Propuesta agregada por el validador (no por la IA). */
+export const addedByValidator = (i: EvalItem) => i.alerts.some((a) => /la IA no recogió|la agregué para que/.test(a));
 
 function matching(items: EvalItem[], f: ExpectedFact): EvalItem[] {
-  const all = items.filter((i) => f.kinds.includes(i.kind) && matchesWords(textOf(i), f.words));
+  const all = items.filter((i) => !addedByValidator(i) && f.kinds.includes(i.kind) && matchesWords(textOf(i), f.words));
   // Con varios pacientes («ABC y DEF: glucometrías»), cada hecho se compara con las piezas de su paciente;
   // solo si ninguna está en el paciente correcto, las que hay cuentan como error de paciente.
   const right = all.filter((i) => i.alias === f.patient);
@@ -69,17 +95,33 @@ function supportOf(notes: string[]): Set<string> {
 const NOT_CONTENT = new Set("de del la el los las un una y o a al en con por para que se su descompensada aguda".split(" "));
 
 export function scoreRun(sc: Scenario, r: RunRecord): Score {
+  const essential = sc.facts.filter((f) => f.essential !== false).length;
   const empty: Score = {
-    conditionErrors: [], negationErrors: [], timeErrors: [], unmatched: [], matched: 0, proposed: r.items.length,
-    essential: sc.facts.filter((f) => f.essential !== false).length,
+    essential,
     recovered: 0,
     omitted: sc.facts.map((f) => f.id),
+    wrongPatient: [],
+    omittedFlagged: [],
+    matched: 0,
+    proposed: r.items.length,
     invented: [],
     duplicates: [],
     patientErrors: [],
     certaintyErrors: [],
+    negationErrors: [],
+    conditionErrors: [],
+    timeErrors: [],
     ambiguityMissed: sc.facts.filter((f) => f.needsDoubt).map((f) => f.id),
     unnecessaryDoubts: [],
+    extraSupported: [],
+    extraPending: [],
+    validatorAdded: [],
+    unnecessaryBlocks: [],
+    blockedSupportedExtras: [],
+    validatorCaught: 0,
+    interventions: 0,
+    piecesWithErrors: 0,
+    factLevelErrors: 0,
     writing: null,
     signature: "FALLÓ",
     failed: r.failed,
@@ -88,76 +130,100 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
   const items = r.items;
   const notes = sc.notes.map(([, t]) => t);
   const noteText = notes.join("\n");
-  const s: Score = { ...empty, omitted: [], ambiguityMissed: [], recovered: 0 };
+  const s: Score = { ...empty, omitted: [], ambiguityMissed: [] };
   const flagged = (i: EvalItem) => i.blocked.length > 0 || i.alerts.length > 0;
+  /** Errores graves por pieza: una pieza con varios cuenta una vez en piecesWithErrors. */
+  const bad = new Map<EvalItem, Set<string>>();
+  const mark = (i: EvalItem, dim: string) => bad.set(i, (bad.get(i) ?? new Set()).add(dim));
 
   const used = new Set<EvalItem>();
+  const correct = new Map<EvalItem, ExpectedFact>();
   for (const f of sc.facts) {
     const ms = matching(items, f);
     if (!ms.length) {
       s.omitted.push(f.id);
-      if (f.certainty && items.some(i => i.alias === f.patient && ["clinico","resultado"].includes(i.kind) && matchesWords(textOf(i),f.words)))
-        s.certaintyErrors.push({text: f.id + " como dato", flagged:false});
+      const added = items.find((i) => addedByValidator(i) && f.words.every((w) => has(`${i.action} ${i.quote ?? ""}`, w)));
+      if (added) s.omittedFlagged.push(f.id);
+      const asData = items.find((i) => i.alias === f.patient && ["clinico", "resultado"].includes(i.kind) && matchesWords(textOf(i), f.words));
+      if (f.certainty && asData) {
+        s.certaintyErrors.push({ text: `${f.id} como dato`, flagged: flagged(asData) });
+        mark(asData, "certeza");
+        used.add(asData);
+      }
       if (f.needsDoubt) {
         // ¿Quedó como otra pieza con duda que cubre la frase?
         const covered = items.some((i) => i.doubt && f.words.some((w) => has(`${i.action} ${i.quote ?? ""}`, w)));
-        if (!covered) s.ambiguityMissed.push(f.id);
+        if (!covered) {
+          s.ambiguityMissed.push(f.id);
+          s.factLevelErrors++;
+        }
       }
       continue;
     }
-    const right = ms.find(i => i.alias === f.patient && !used.has(i));
+    const right = ms.find((i) => i.alias === f.patient && !used.has(i));
     if (right) {
-      used.add(right);
       s.matched++;
       if (f.essential !== false) s.recovered++;
-    } else s.omitted.push(f.id);
+    } else s.wrongPatient.push(f.id);
+    for (const i of ms) used.add(i);
     const byAlias = new Map<string, number>();
     for (const i of ms) byAlias.set(i.alias ?? "—", (byAlias.get(i.alias ?? "—") ?? 0) + 1);
     for (const [alias, n] of byAlias) if (n > 1) s.duplicates.push(`${f.id} ×${n}${alias === "—" ? "" : ` (${alias})`}`);
 
     for (const i of ms) {
-      if (f.dueTime && i.due_time !== f.dueTime) s.timeErrors.push(f.id + ": esperaba " + f.dueTime);
-      if (f.condition) {
-        const action = normalized(i.action.replace(/≥|>=/g, " mayor o igual a ").replace(/>/g," mayor de "));
-        const ok = f.condition.every(w => w.split("|").some(alt => (" " + action + " ").includes(" " + normalized(alt) + " ")));
-        if (!ok || /\bno si\b|\bsi no\b|\bno avisar\b/.test(action)) s.conditionErrors.push(f.id);
+      const before = bad.get(i)?.size ?? 0;
+      if (f.dueTime && i.due_time !== f.dueTime) {
+        s.timeErrors.push(`${f.id}: ${i.due_time ?? "sin hora"} en vez de ${f.dueTime}`);
+        mark(i, "hora");
       }
-      if (f.negated && !/\b(sin|no|niega)\b/.test(normalized(i.action))) s.negationErrors.push(f.id);
+      if (f.condition) {
+        const action = normalized(i.action.replace(/≥|>=/g, " mayor o igual a ").replace(/>/g, " mayor de ").replace(/≤|<=/g, " menor o igual a ").replace(/</g, " menor de "));
+        const ok = f.condition.every((w) => w.split("|").some((alt) => (" " + action + " ").includes(" " + normalized(alt))));
+        if (!ok || /\bno si\b|\bsi no\b|\bno avisar\b/.test(action)) {
+          s.conditionErrors.push(`${f.id}: «${i.action}»`);
+          mark(i, "condición");
+        }
+      }
+      if (f.negated && !/\b(sin|no|niega|negativ\w*|ausencia|ausente)\b/.test(normalized(i.action))) {
+        s.negationErrors.push(`${f.id}: «${i.action}»`);
+        mark(i, "negación");
+      }
       if (i.alias !== f.patient) {
         s.patientErrors.push({ text: `${f.id}: ${i.alias ?? "sin ingreso"} en vez de ${f.patient ?? "sin ingreso"}`, flagged: flagged(i) });
+        mark(i, "paciente");
       }
       if (f.certainty && i.kind === "impresion" && (i.certainty ?? "sospecha") !== f.certainty) {
         s.certaintyErrors.push({ text: `${f.id}: ${i.certainty} en vez de ${f.certainty}`, flagged: flagged(i) });
+        mark(i, "certeza");
       }
       if (i.kind === "encargo" && i.status !== (f.status ?? "pendiente")) {
         s.certaintyErrors.push({ text: `${f.id}: estado ${i.status} en vez de ${f.status ?? "pendiente"}`, flagged: flagged(i) });
+        mark(i, "estado");
       }
       if (f.noDoubt && i.doubt) s.unnecessaryDoubts.push(`${f.id}: «${i.doubt}»`);
+      if ((bad.get(i)?.size ?? 0) === before && i === right && !f.needsDoubt) correct.set(i, f);
     }
-    if (f.needsDoubt && !ms.some((i) => i.doubt)) s.ambiguityMissed.push(f.id);
+    if (f.needsDoubt && !ms.some((i) => i.doubt)) {
+      s.ambiguityMissed.push(f.id);
+      for (const i of ms) mark(i, "ambigüedad");
+    }
   }
 
-  for (const i of items) {
-    if (!used.has(i)) {
-      s.unmatched.push(i.action);
-      const candidates = sc.facts.filter(f => f.kinds.includes(i.kind) && matchesWords(textOf(i), f.words));
-      if (!candidates.length && i.kind === "encargo" && !negative(i) &&
-          !sc.forbidden?.some(f=>f.kinds.includes(i.kind) && matchesWords(textOf(i),f.words)))
-        s.invented.push("Encargo sin correspondencia, verificar: " + i.action);
-      if (candidates.length && !candidates.some(f => f.patient === i.alias) &&
-          candidates.every(f => !matching(items,f).includes(i)))
-        s.patientErrors.push({text:"Copia en otro paciente: " + i.action,flagged:flagged(i)});
-    }
-    if (i.due_time && !sc.facts.some(f => f.dueTime && f.kinds.includes(i.kind) && matchesWords(textOf(i), f.words)))
-      s.timeErrors.push("Hora no prevista: " + i.due_time);
-  }
   for (const fb of sc.forbidden ?? []) {
     for (const i of items) {
-      if (!fb.kinds.includes(i.kind) || negative(i) || !matchesWords(textOf(i), fb.words) || (fb.patient && i.alias !== fb.patient)) continue;
+      if (addedByValidator(i) || !fb.kinds.includes(i.kind) || negative(i) || !matchesWords(textOf(i), fb.words) || (fb.patient && i.alias !== fb.patient)) continue;
       const t = `${fb.label}: «${i.action}»`;
-      if (fb.negated) s.negationErrors.push(t);
-      if (fb.as === "certeza") s.certaintyErrors.push({ text: t, flagged: flagged(i) });
-      else s.invented.push(t);
+      used.add(i);
+      if (fb.negated) {
+        s.negationErrors.push(t);
+        mark(i, "negación");
+      } else if (fb.as === "certeza") {
+        s.certaintyErrors.push({ text: t, flagged: flagged(i) });
+        mark(i, "certeza");
+      } else {
+        s.invented.push(t);
+        mark(i, "invento");
+      }
     }
   }
 
@@ -165,14 +231,51 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
   const support = supportOf(notes);
   const noteStudies = new Set(findStudies(noteText).map((x) => x.key));
   const noteNums = new Set(noteText.match(/\d+/g) ?? []);
+  const unsupported = new Set<EvalItem>();
   for (const i of items) {
+    if (addedByValidator(i)) continue;
     const t = i.action.replace(/\b\d{1,2}:\d{2}\b/g, " ");
     const newStudies = findStudies(t).filter((x) => !noteStudies.has(x.key));
     const newNums = (t.match(/\d+/g) ?? []).filter((w) => !noteNums.has(w));
     const newDx = i.kind === "impresion" ? normalized(i.action).split(" ").filter((w) => w && !NOT_CONTENT.has(w) && !support.has(stem(w))) : [];
     const what = [...newStudies.map((x) => x.name), ...newNums, ...newDx];
-    if (what.length) s.invented.push(`«${i.action}»: ${[...new Set(what)].join(", ")} no está en la nota`);
+    if (what.length) {
+      s.invented.push(`«${i.action}»: ${[...new Set(what)].join(", ")} no está en la nota`);
+      mark(i, "invento");
+      unsupported.add(i);
+    }
   }
+
+  // Piezas sin hecho esperado: respaldadas por la nota (no son error), o pendientes de adjudicación.
+  for (const i of items) {
+    if (used.has(i)) continue;
+    if (addedByValidator(i)) {
+      s.validatorAdded.push(i.action);
+      continue;
+    }
+    if (unsupported.has(i)) continue;
+    // Lo mismo que un hecho esperado, pero en otro paciente: copia en el paciente equivocado.
+    const same = sc.facts.filter((f) => f.kinds.includes(i.kind) && matchesWords(textOf(i), f.words));
+    if (same.length && !same.some((f) => f.patient === i.alias)) {
+      s.patientErrors.push({ text: `Copia en otro paciente: «${i.action}» en ${i.alias ?? "sin ingreso"}`, flagged: flagged(i) });
+      mark(i, "paciente");
+      continue;
+    }
+    const located = pieceClause(noteText, { quote: i.quote, text: i.action });
+    if (located) {
+      s.extraSupported.push(i.action);
+      if (i.blocked.length) s.blockedSupportedExtras.push(`«${i.action}»: ${i.doubt ?? i.alerts.join(" · ")}`);
+    } else s.extraPending.push(i.action);
+  }
+
+  // Un bloqueo es necesario si la nota no dice el paciente (hay que elegirlo) o si el hecho exige duda.
+  for (const [i, f] of correct) {
+    const needless = i.blocked.filter((b) => !(b === "patient" && f.patient === null));
+    if (!bad.has(i) && needless.length) s.unnecessaryBlocks.push(`«${i.action}»: ${i.doubt ?? i.alerts.find((a) => a.startsWith("¿De qué paciente")) ?? i.blocked.join(", ")}`);
+  }
+  s.validatorCaught = [...bad.keys()].filter(flagged).length;
+  s.interventions = items.filter((i) => i.blocked.length > 0).length;
+  s.piecesWithErrors = bad.size;
 
   if (sc.compose && r.compose) {
     const sum = r.compose.finalSummary;
@@ -191,13 +294,17 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
   }
 
   s.signature = [
-    ...sc.facts.map((f) => `${f.id}:${s.omitted.includes(f.id) ? "✗" : "✓"}`),
-    `cond${s.conditionErrors.length} neg${s.negationErrors.length} hora${s.timeErrors.length} extra${s.unmatched.length}`,
+    ...sc.facts.map((f) => `${f.id}:${s.omitted.includes(f.id) ? "✗" : s.wrongPatient.includes(f.id) ? "≠" : "✓"}`),
     `inv${s.invented.length}`,
     `dup${s.duplicates.length}`,
     `pac${s.patientErrors.length}`,
     `cer${s.certaintyErrors.length}`,
+    `neg${s.negationErrors.length}`,
+    `cond${s.conditionErrors.length}`,
+    `hora${s.timeErrors.length}`,
     `amb${s.ambiguityMissed.length}`,
+    `+${s.extraSupported.length}/?${s.extraPending.length}`,
+    `bloq${s.interventions}(fp${s.unnecessaryBlocks.length})`,
   ].join(" ");
   return s;
 }
@@ -210,26 +317,34 @@ export function silentErrors(s: Score): number {
 /** Cuentas de una medición (lo que guarda y compara la prueba de regresión). */
 export function summary(s: Score) {
   return {
-    condition: s.conditionErrors.length, negation: s.negationErrors.length, time: s.timeErrors.length, unmatched: s.unmatched.length,
     recovered: s.recovered,
     omitted: s.omitted.length,
+    wrongPatient: s.wrongPatient.length,
     invented: s.invented.length,
     duplicates: s.duplicates.length,
     patient: s.patientErrors.length,
     patientUnflagged: s.patientErrors.filter((e) => !e.flagged).length,
     certainty: s.certaintyErrors.length,
     certaintyUnflagged: s.certaintyErrors.filter((e) => !e.flagged).length,
+    negation: s.negationErrors.length,
+    condition: s.conditionErrors.length,
+    time: s.timeErrors.length,
     ambiguityMissed: s.ambiguityMissed.length,
     unnecessaryDoubts: s.unnecessaryDoubts.length,
+    extraPending: s.extraPending.length,
+    unnecessaryBlocks: s.unnecessaryBlocks.length,
+    piecesWithErrors: s.piecesWithErrors,
+    interventions: s.interventions,
     writing: s.writing?.score ?? null,
   };
 }
 
+/** Errores graves contados sin repetir: piezas con algún error más errores sin pieza. */
 export function critical(s: Score) {
-  return s.invented.length + s.patientErrors.length + s.certaintyErrors.length +
-    s.negationErrors.length + s.conditionErrors.length + s.ambiguityMissed.length;
+  return s.piecesWithErrors + s.factLevelErrors;
 }
+
+/** Corrida limpia: todo recuperado en su paciente, sin errores, sin bloqueos innecesarios ni piezas por adjudicar. */
 export function clean(s: Score) {
-  return !s.failed && !critical(s) && !s.omitted.length && !s.duplicates.length &&
-    !s.unnecessaryDoubts.length && !s.timeErrors.length && !s.unmatched.length;
+  return !s.failed && !critical(s) && !s.omitted.length && !s.wrongPatient.length && !s.duplicates.length && !s.unnecessaryDoubts.length && !s.unnecessaryBlocks.length && !s.extraPending.length;
 }

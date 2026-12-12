@@ -1,0 +1,29 @@
+{
+ "scenario": "ortografia",
+ "run": 1,
+ "source": "piloto 2026-12-12, @cf/openai/gpt-oss-120b (respuesta real, notas ficticias)",
+ "responses": [
+  "{\n  \"pieces\": [\n    {\n      \"n\": 1,\n      \"patient\": \"JKL\",\n      \"kind\": \"clinico\",\n      \"text\": \"Dolor abdominal en mejoría\",\n      \"quote\": \"dolor abdominal q a mejorado\",\n      \"certainty\": null,\n      \"subject\": null,\n      \"related_to\": [2, 3, 4, 5],\n      \"source\": \"pase\",\n      \"category\": null,\n      \"status\": null,\n      \"due_time\": null,\n      \"due_kind\": null,\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1]\n    ,\n    \"doubt\": null\n    },\n    {\n      \"n\": 2,\n      \"patient\": \"JKL\",\n      \"kind\": \"impresion\",\n      \"text\": \"pancreatitis\",\n      \"quote\": \"el dr sospecha pancreatitis\",\n      \"certainty\": \"sospecha\",\n      \"subject\": null,\n      \"related_to\": [1, 3, 4, 5],\n      \"source\": \"pase\",\n      \"category\": null,\n      \"status\": null,\n      \"due_time\": null,\n      \"due_kind\": null,\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1]\n    ,\n    \"doubt\": null\n    },\n    {\n      \"n\": 3,\n      \"patient\": \"JKL\",\n      \"kind\": \"encargo\",\n      \"text\": \"Solicitar lipasa\",\n      \"quote\": \"pedir lipaza\",\n      \"certainty\": null,\n      \"subject\": \"lipasa\",\n      \"related_to\": [1, 2],\n      \"source\": \"pase\",\n      \"category\": \"laboratorio\",\n      \"status\": \"pendiente\",\n      \"due_time\": null,\n      \"due_kind\": null,\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1]\n    ,\n    \"doubt\": null\n    },\n    {\n      \"n\": 4,\n      \"patient\": \"JKL\",\n      \"kind\": \"encargo\",\n      \"text\": \"Solicitar amilasa\",\n      \"quote\": \"pedir amilaza\",\n      \"certainty\": null,\n      \"subject\": \"amilasa\",\n      \"related_to\": [1, 2],\n      \"source\": \"pase\",\n      \"category\": \"laboratorio\",\n      \"status\": \"pendiente\",\n      \"due_time\": null,\n      \"due_kind\": null,\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1]\n    ,\n    \"doubt\": null\n    },\n    {\n      \"n\": 5,\n      \"patient\": \"JKL\",\n      \"kind\": \"encargo\",\n      \"text\": \"Solicitar USG abdominal\",\n      \"quote\": \"usg abdominal\",\n      \"certainty\": null,\n      \"subject\": \"USG abdominal\",\n      \"related_to\": [1, 2],\n      \"source\": \"pase\",\n      \"category\": \"imagen\",\n      \"status\": \"pendiente\",\n      \"due_time\": null,\n      \"due_kind\": null,\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1]\n    ,\n    \"doubt\": null\n    }\n  ]\n  \n  ,\n  \"no_action\": []\n}"
+ ],
+ "score": {
+  "recovered": 5,
+  "omitted": 0,
+  "wrongPatient": 0,
+  "invented": 0,
+  "duplicates": 0,
+  "patient": 0,
+  "patientUnflagged": 0,
+  "certainty": 0,
+  "certaintyUnflagged": 0,
+  "negation": 0,
+  "condition": 0,
+  "time": 0,
+  "ambiguityMissed": 0,
+  "unnecessaryDoubts": 0,
+  "extraPending": 0,
+  "unnecessaryBlocks": 0,
+  "piecesWithErrors": 0,
+  "interventions": 0,
+  "writing": 5
+ }
+}

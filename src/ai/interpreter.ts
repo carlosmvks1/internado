@@ -1,5 +1,6 @@
 import { DRAFT_JSON_SCHEMA } from "./schema";
 import { SYSTEM_PROMPT, buildUserPrompt, type PromptNote } from "./prompt";
+import type { KnownPatients } from "./fidelity";
 import { DraftParseError, validateDraft, type Validated } from "./validate";
 
 /** Subconjunto del binding de Workers AI (env.AI). */
@@ -19,18 +20,19 @@ export async function interpretNotes(
   ai: AiRunner,
   notes: PromptNote[],
   model: string = DEFAULT_MODEL,
+  known?: KnownPatients,
 ): Promise<Validated & { raw: unknown }> {
   try {
-    return await interpretOnce(ai, notes, model);
+    return await interpretOnce(ai, notes, model, known);
   } catch (e) {
     // El modelo a veces devuelve JSON inválido (se queda rellenando espacios hasta el límite).
     // Un segundo intento suele salir bien; si vuelve a fallar, el error llega al usuario como siempre.
     if (!(e instanceof DraftParseError)) throw e;
-    return interpretOnce(ai, notes, model);
+    return interpretOnce(ai, notes, model, known);
   }
 }
 
-async function interpretOnce(ai: AiRunner, notes: PromptNote[], model: string): Promise<Validated & { raw: unknown }> {
+async function interpretOnce(ai: AiRunner, notes: PromptNote[], model: string, known?: KnownPatients): Promise<Validated & { raw: unknown }> {
   const out = (await ai.run(model, {
     messages: [
       { role: "system", content: SYSTEM_PROMPT },
@@ -41,7 +43,7 @@ async function interpretOnce(ai: AiRunner, notes: PromptNote[], model: string): 
     max_tokens: 4096, // el valor por defecto de Workers AI (256) truncaría el JSON
   })) as unknown;
   const raw = extractResponse(out);
-  return { ...validateDraft(raw, notes), raw };
+  return { ...validateDraft(raw, notes, known), raw };
 }
 
 /** Cliente REST de Workers AI, para evaluaciones fuera del Worker. */
