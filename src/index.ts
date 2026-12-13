@@ -1,3 +1,4 @@
+import { miniApp } from "./miniApp";
 import { handleUpdate, type Deps } from "./bot";
 import { Repo } from "./db";
 import { runBatch, sweep } from "./process";
@@ -6,6 +7,7 @@ import { BOT_COMMANDS } from "./messages";
 import { HttpTelegramClient, type Update } from "./telegram";
 
 export interface Env {
+  MINI_APP_ENABLED?: string;
   DB: D1Database;
   AI: Ai;
   PROCESS_QUEUE: Queue<{ batchId: number }>;
@@ -26,6 +28,9 @@ export default {
     const url = new URL(request.url);
     if (!env.TELEGRAM_BOT_TOKEN) {
       return text("Falta el secreto TELEGRAM_BOT_TOKEN en Cloudflare.", 503);
+    }
+    if (env.MINI_APP_ENABLED === "1" && url.pathname === "/ronda") {
+      return miniApp(request, env.TELEGRAM_BOT_TOKEN, makeDeps(env));
     }
     if (url.pathname === SETUP_PATH && request.method === "GET") return setup(url, env);
     if (url.pathname !== WEBHOOK_PATH) return text("Not found", 404);

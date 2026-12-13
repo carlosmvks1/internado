@@ -565,7 +565,7 @@ export class Repo {
   }
 
   /** Cambia campos de una tarea y registra cada cambio en el historial. */
-  async updateTask(id: number, fields: Partial<TaskFields>, at: Date): Promise<boolean> {
+  async updateTask(id: number, fields: Partial<TaskFields>, at: Date, expected?: Task): Promise<boolean> {
     const current = await this.db.prepare(`SELECT * FROM tasks WHERE id = ?`).bind(id).first<Task>();
     if (!current) return false;
     const changed = Object.entries(fields).filter(
@@ -575,10 +575,14 @@ export class Repo {
     const now = at.toISOString();
     const extra =
       fields.status === undefined ? "" : fields.status === "hecha" ? ", completed_at = ?" : ", completed_at = NULL";
-    await this.db
-      .prepare(`UPDATE tasks SET ${changed.map(([k]) => `${k} = ?`).join(", ")}, updated_at = ?${extra} WHERE id = ?`)
-      .bind(...changed.map(([, v]) => v ?? null), now, ...(fields.status === "hecha" ? [now] : []), id)
+    // A stale Mini App view must not overwrite a newer Telegram edit.
+    const guard = expected ? " AND chat_id = ? AND updated_at = ? AND status = ? AND episode_id IS ?" : "";
+    const result = await this.db
+      .prepare(`UPDATE tasks SET ${changed.map(([k]) => `${k} = ?`).join(", ")}, updated_at = ?${extra} WHERE id = ?${guard}`)
+      .bind(...changed.map(([, v]) => v ?? null), now, ...(fields.status === "hecha" ? [now] : []), id,
+        ...(expected ? [expected.chat_id, expected.updated_at, expected.status, expected.episode_id] : []))
       .run();
+    if (!result.meta.changes) return false;
     for (const [k, v] of changed) {
       await this.db
         .prepare(`INSERT INTO task_events (task_id, at, field, old_value, new_value) VALUES (?, ?, ?, ?, ?)`)

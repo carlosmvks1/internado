@@ -106,9 +106,9 @@ export async function syncReminders(taskId: number, deps: Deps, opts: { reopened
 }
 
 /** Cambia una tarea y ajusta sus avisos. Usar en lugar de repo.updateTask. */
-export async function changeTask(taskId: number, fields: Partial<TaskFields>, deps: Deps): Promise<boolean> {
+export async function changeTask(taskId: number, fields: Partial<TaskFields>, deps: Deps, expected?: Task): Promise<boolean> {
   const before = await deps.repo.getTask(taskId);
-  const changed = await deps.repo.updateTask(taskId, fields, deps.now());
+  const changed = await deps.repo.updateTask(taskId, fields, deps.now(), expected);
   const reopened = before?.status === "hecha" && fields.status !== undefined && fields.status !== "hecha";
   await syncReminders(taskId, deps, { reopened: changed && reopened });
   return changed;
