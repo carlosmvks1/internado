@@ -139,6 +139,27 @@ function alertLine(a: string): string {
   return a.startsWith(CONTRADICTION_ALERT) || a.startsWith(RESOLVED_ALERT) ? a : `⚠️ ${a}`;
 }
 
+/** Valor actual de un campo en contradicción (lo que propuso la IA, si nadie lo cambió). */
+export function fieldValue(item: Pick<DraftItem, "certainty" | "due_text" | "due_time" | "action">, field: ContradictionField): string {
+  if (field === "certeza") return item.certainty ?? "sospecha";
+  if (field === "plazo") return item.due_text ?? item.due_time ?? "sin plazo";
+  return item.action;
+}
+
+/**
+ * La última decisión registrada de un campo no coincide con el valor actual (p. ej. un cambio
+ * hecho por otro camino). Se trata como contradicción abierta: no se guarda hasta volver a elegir.
+ */
+export function staleDecision(item: Pick<DraftItem, "alerts" | "kind" | "certainty" | "action" | "due_text" | "due_time">): ContradictionField | null {
+  for (const field of ["certeza", "texto", "plazo"] as const) {
+    const last = item.alerts.map(parseResolved).filter((r) => r?.field === field).at(-1);
+    if (!last) continue;
+    if (field === "certeza" && (item.kind !== "impresion" || !/^(sospecha|confirmada|descartada)$/.test(last.chosen))) continue;
+    if (last.chosen !== fieldValue(item, field)) return field;
+  }
+  return null;
+}
+
 export type Blocker = "patient" | "doubt" | "contradiction";
 
 /**
@@ -147,11 +168,16 @@ export type Blocker = "patient" | "doubt" | "contradiction";
  *   (se resuelve eligiendo el ingreso o, solo en encargos, «📋 Tarea general»).
  * - doubt: la IA no entendió qué hay que hacer (se resuelve corrigiendo el texto o con «✓ Ya está claro»).
  */
-export function blockers(item: Pick<DraftItem, "kind" | "episode_id" | "alerts" | "doubt">): Blocker[] {
+export function blockers(
+  item: Pick<DraftItem, "kind" | "episode_id" | "alerts" | "doubt"> & Partial<Pick<DraftItem, "certainty" | "action" | "due_text" | "due_time">>,
+): Blocker[] {
   const out: Blocker[] = [];
   if ((item.kind !== "encargo" && item.episode_id === null) || item.alerts.some((a) => a.startsWith(PATIENT_ALERT))) out.push("patient");
   if (item.doubt) out.push("doubt");
-  if (hasContradiction(item)) out.push("contradiction");
+  const stale =
+    item.action !== undefined &&
+    staleDecision({ ...item, certainty: item.certainty ?? null, action: item.action, due_text: item.due_text ?? null, due_time: item.due_time ?? null }) !== null;
+  if (hasContradiction(item) || stale) out.push("contradiction");
   return out;
 }
 
@@ -187,7 +213,7 @@ export function editText(
 ): string {
   const missing =
     f.kind && f.alerts && f.episode_id !== undefined
-      ? blockers({ kind: f.kind, episode_id: f.episode_id, alerts: f.alerts, doubt: f.doubt ?? null })
+      ? blockers({ ...f, kind: f.kind, episode_id: f.episode_id, alerts: f.alerts, doubt: f.doubt ?? null })
       : [];
   const top = missing.length ? `⚠️ Para poder guardarla falta: ${missing.map((b) => BLOCKER_TEXT[b]).join(" · ")}.\n` : "";
   const doubt = (f.doubt ? `\n❓ ${f.doubt}` : "") + contradictionLines(f.alerts ?? []);

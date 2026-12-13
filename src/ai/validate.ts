@@ -1,4 +1,5 @@
 import {
+  actionNarrowing,
   actionProblem,
   certaintyProblem,
   conditionKey,
@@ -10,8 +11,10 @@ import {
   patientSegments,
   pieceClause,
   revocationProblem,
+  segmentAt,
   supportsCertainty,
   tentativeProblem,
+  valueProblem,
   type KnownPatients,
   type Problem,
 } from "./fidelity";
@@ -24,6 +27,7 @@ import {
   normalizeOrderText,
   normalized,
   orderVerb,
+  type VerbClass,
   quantities,
   sameStudy,
   stem,
@@ -52,7 +56,7 @@ export interface Issue {
   contradiction?: { field: NonNullable<Problem["field"]>; said: string | null; reason: string };
 }
 
-const CLASS_LABEL: Record<Problem["cls"], string> = {
+export const CLASS_LABEL: Record<Problem["cls"], string> = {
   incorrecta: "No coincide con la nota",
   ambigua: "Ambigua",
   sin_respaldo: "Sin respaldo en la nota",
@@ -173,7 +177,13 @@ export function validateDraft(raw: unknown, notes: PromptNote[], known?: KnownPa
       const pr = check(clause, t);
       if (pr) blockPiece(issues, t, pr);
     }
-    const revoked = t.doubt ? null : revocationProblem(sourceText, clause, t);
+    const narrowed = actionNarrowing(clause, t);
+    if (narrowed) warn(`${label}: ${narrowed}`, t.n);
+    // La vigencia se evalúa siempre (v0.5.5), aunque haya otra contradicción, y solo en el tramo del
+    // paciente de la pieza: la cancelación de otro paciente no revoca esta tarea.
+    const clauseAt = clause ? sourceText.indexOf(clause) : -1;
+    const seg = clauseAt >= 0 ? segmentAt(sourceText, clauseAt, known) : { start: 0, end: sourceText.length };
+    const revoked = revocationProblem(sourceText.slice(seg.start, seg.end), clause, t);
     if (revoked) blockPiece(issues, t, revoked);
     if (!clause && !revoked && (t.kind === "encargo" || t.kind === "indicacion")) {
       // Sin cláusula ubicada: si la nota niega algo que la pieza nombra, no se puede saber a qué se refiere.
@@ -334,6 +344,13 @@ function samePatient(a: string | null, b: string | null): boolean {
  * 5. Negaciones: un encargo de algo que la nota niega queda para revisión.
  * 6. Paciente: si la frase está después de otro paciente en la misma nota, queda para revisión.
  */
+/** Para fusionar duplicados del mismo estudio, pedirlo y tomarlo cuentan como el mismo encargo (como antes de v0.5.5). */
+function sameOrderFamily(a: VerbClass, b: VerbClass): boolean {
+  if (a === "otro" || b === "otro") return false;
+  const fam = (c: VerbClass) => (c === "realizar" ? "pedir" : c);
+  return fam(a) === fam(b);
+}
+
 function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[], known?: KnownPatients): void {
   const byN = new Map(notes.map((n) => [n.n, n]));
   const silent = (task: number, text: string) => issues.push({ kind: "correction", task, text, silent: true });
@@ -385,19 +402,17 @@ function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[], kno
     }
   }
 
-  // Valores de la frase original que la redacción perdió («creatinina 2.1 ayer, hoy 1.6» → «creatinina en
-  // disminución»). Un dato cuantitativo no se resume: si la frase está tal cual en la nota, la pieza guarda
-  // la frase (con sus valores); si no, queda para revisión.
+  // Valores de la frase original (v0.5.5, fidelity.ts valueProblem): número, operador, unidad, dato y
+  // momento, dentro del tramo del paciente. Solo se restaura la frase si es inequívoco; si no, decide el usuario.
   for (const t of draft.pieces) {
-    if (!t.quote || !QUANTITATIVE_KINDS.has(t.kind)) continue;
-    const lost = quantities(t.quote).filter((n) => !quantities(t.text).includes(n));
-    if (!lost.length) continue;
-    const literal = t.source_notes.some((s) => normalized(byN.get(s)?.text ?? "").includes(normalized(t.quote!)));
-    if (literal) {
-      const kept = t.quote.trim().replace(/[.;,]+$/, "").replace(/^\p{Ll}/u, (c) => c.toLocaleUpperCase("es"));
-      silent(t.n, `${describe(t)}: «${t.text}» perdió valores de la nota (${lost.join(", ")}); se guarda la frase original «${kept}».`);
-      t.text = kept;
-    } else warn(t.n, `${describe(t)}: la redacción perdió valores de la frase original (${lost.join(", ")}). Revisá el texto.`);
+    if (!QUANTITATIVE_KINDS.has(t.kind)) continue;
+    const note = noteText(t);
+    const r = valueProblem(note, t, known);
+    if (!r) continue;
+    if ("restore" in r) {
+      silent(t.n, `${describe(t)}: «${t.text}» perdió valores de la nota (${r.lost.join(", ")}); se guarda la frase original «${r.restore}».`);
+      t.text = r.restore;
+    } else blockPiece(issues, t, r.problem);
   }
 
   // 2. Motivo ↔ encargo del mismo estudio (mismo paciente). Solo si hay exactamente uno.
@@ -451,14 +466,15 @@ function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[], kno
         const va = orderVerb(a.text);
         const vb = orderVerb(b.text);
         const sa = studyOf(a.text);
-        if (va && vb && va.cls === vb.cls && va.cls !== "otro" && sa.key && sameStudy(sa, studyOf(b.text)) && timing(a) === timing(b) && a.status === b.status) pair = [a, b];
+        if (va && vb && sameOrderFamily(va.cls, vb.cls) && sa.key && sameStudy(sa, studyOf(b.text)) && timing(a) === timing(b) && a.status === b.status) pair = [a, b];
       } else if ((a.kind === "encargo" && b.kind === "indicacion") || (a.kind === "indicacion" && b.kind === "encargo")) {
         const order = a.kind === "encargo" ? a : b;
         const ind = a.kind === "encargo" ? b : a;
         const so = studyOf(order.text);
         const si = studyOf(ind.text);
         // Solo estudios del catálogo: «furosemida 40 mg» (indicación) y «conseguir furosemida» son cosas distintas.
-        if (orderVerb(order.text)?.cls === "pedir" && so.key && si.key && sameStudy(so, si)) pair = [order, ind];
+        const oc = orderVerb(order.text)?.cls;
+        if ((oc === "pedir" || oc === "realizar") && so.key && si.key && sameStudy(so, si)) pair = [order, ind];
       } else if (a.kind === b.kind && a.kind !== "encargo" && normalized(a.text) === normalized(b.text) && a.certainty === b.certainty) {
         pair = [a, b];
       }

@@ -11,14 +11,36 @@ import type { ExpectedFact, Scenario } from "./scenarios";
 
 export interface Flagged {
   text: string;
-  /** La pieza quedó ⚠️ o bloqueada: el usuario lo ve antes de guardar. */
+  /**
+   * El usuario lo ve antes de guardar: la pieza quedó bloqueada POR ESE PROBLEMA (v0.5.5). Una
+   * advertencia (p. ej. de hora) o un bloqueo de otro campo no cuenta como detección.
+   */
   flagged: boolean;
+}
+
+/** Problema medido → lo que tiene que bloquear la pieza para contar como señalado. */
+type Dimension = "paciente" | "certeza" | "texto" | "plazo" | "estado";
+
+const CONTRADICTION_FIELD = /^⛔ Contradicción \((certeza|texto|plazo|vigencia)\)/u;
+
+/** ¿La pieza quedó bloqueada por un problema de esa dimensión? */
+export function flaggedFor(i: Pick<EvalItem, "blocked" | "alerts" | "doubt">, dim: Dimension): boolean {
+  const open = new Set(i.alerts.map((a) => CONTRADICTION_FIELD.exec(a)?.[1]).filter(Boolean));
+  if (dim === "paciente") return i.blocked.includes("patient");
+  // Una duda abierta bloquea la pieza entera: el usuario tiene que reescribirla o aclararla.
+  const doubt = i.blocked.includes("doubt") && !!i.doubt;
+  if (dim === "certeza") return doubt || open.has("certeza");
+  if (dim === "texto") return doubt || open.has("texto") || open.has("vigencia");
+  if (dim === "plazo") return doubt || open.has("plazo");
+  return doubt || i.blocked.includes("contradiction");
 }
 
 export interface Score {
   essential: number;
   /** Hechos esenciales en el paciente correcto (por una pieza de la IA, no agregada por el validador). */
   recovered: number;
+  /** Recuperados y además fieles: sin ningún error en la pieza (valores, acción, negación, condición, plazo, certeza…). */
+  faithful: number;
   /** Hechos que no aparecen en ninguna pieza de la IA. Excluye «wrongPatient»: cada hecho cuenta una vez. */
   omitted: string[];
   /** Hechos que solo aparecen en otro paciente (o sin paciente). */
@@ -31,9 +53,9 @@ export interface Score {
   duplicates: string[];
   patientErrors: Flagged[];
   certaintyErrors: Flagged[];
-  negationErrors: string[];
-  conditionErrors: string[];
-  timeErrors: string[];
+  negationErrors: Flagged[];
+  conditionErrors: Flagged[];
+  timeErrors: Flagged[];
   /** Valores de la nota que la pieza no conserva («creatinina en disminución» sin 2.1 ni 1.6). */
   valueErrors: Flagged[];
   /** Encargo con otro verbo operativo o sin el lugar de la nota («Solicitar» en vez de «Conseguir … en farmacia»). */
@@ -59,7 +81,14 @@ export interface Score {
   /** Errores graves sin pieza (referencia vaga sin duda ni propuesta). */
   factLevelErrors: number;
   /** Calidad de la redacción 0–5 (solo escenarios con solicitud). */
-  writing: null | { score: number; checks: { name: string; ok: boolean }[]; summary: string; redaction: string };
+  writing: null | {
+    score: number;
+    checks: { name: string; ok: boolean }[];
+    summary: string;
+    redaction: string;
+    /** Quién redactó el texto medido: la IA (verificada) o el borrador de respaldo armado por código. */
+    source: "ia" | "respaldo";
+  };
   /** Resumen comparable entre corridas (para medir variabilidad). */
   signature: string;
   failed: string | null;
@@ -103,6 +132,7 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
   const empty: Score = {
     essential,
     recovered: 0,
+    faithful: 0,
     omitted: sc.facts.map((f) => f.id),
     wrongPatient: [],
     omittedFlagged: [],
@@ -137,7 +167,7 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
   const notes = sc.notes.map(([, t]) => t);
   const noteText = notes.join("\n");
   const s: Score = { ...empty, omitted: [], ambiguityMissed: [] };
-  const flagged = (i: EvalItem) => i.blocked.length > 0 || i.alerts.length > 0;
+  const flagged = flaggedFor;
   /** Errores graves por pieza: una pieza con varios cuenta una vez en piecesWithErrors. */
   const bad = new Map<EvalItem, Set<string>>();
   const mark = (i: EvalItem, dim: string) => bad.set(i, (bad.get(i) ?? new Set()).add(dim));
@@ -152,7 +182,7 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
       if (added) s.omittedFlagged.push(f.id);
       const asData = items.find((i) => i.alias === f.patient && ["clinico", "resultado"].includes(i.kind) && matchesWords(textOf(i), f.words));
       if (f.certainty && asData) {
-        s.certaintyErrors.push({ text: `${f.id} como dato`, flagged: flagged(asData) });
+        s.certaintyErrors.push({ text: `${f.id} como dato`, flagged: flagged(asData, "certeza") });
         mark(asData, "certeza");
         used.add(asData);
       }
@@ -179,20 +209,23 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
     for (const i of ms) {
       const before = bad.get(i)?.size ?? 0;
       if (f.dueTime && i.due_time !== f.dueTime) {
-        s.timeErrors.push(`${f.id}: ${i.due_time ?? "sin hora"} en vez de ${f.dueTime}`);
+        s.timeErrors.push({ text: `${f.id}: ${i.due_time ?? "sin hora"} en vez de ${f.dueTime}`, flagged: flagged(i, "plazo") });
         mark(i, "hora");
       }
       if (f.condition) {
         const action = normalized(i.action.replace(/≥|>=/g, " mayor o igual a ").replace(/>/g, " mayor de ").replace(/≤|<=/g, " menor o igual a ").replace(/</g, " menor de "));
         const ok = f.condition.every((w) => w.split("|").some((alt) => (" " + action + " ").includes(" " + normalized(alt))));
         if (!ok || /\bno si\b|\bsi no\b|\bno avisar\b/.test(action)) {
-          s.conditionErrors.push(`${f.id}: «${i.action}»`);
+          s.conditionErrors.push({ text: `${f.id}: «${i.action}»`, flagged: flagged(i, "texto") });
           mark(i, "condición");
         }
       }
       const lost = (f.values ?? []).filter((v) => !has(i.action, v));
-      if (lost.length) {
-        s.valueErrors.push({ text: `${f.id}: «${i.action}» sin ${lost.join(", ")}`, flagged: flagged(i) });
+      // Los valores van en el orden del hecho: «2.1 ayer, hoy 1.6» no es «1.6 ayer, hoy 2.1» (v0.5.5).
+      const at = (f.values ?? []).map((v) => normalized(i.action).indexOf(normalized(v)));
+      const disordered = !lost.length && at.some((x, k) => k > 0 && x < at[k - 1]!);
+      if (lost.length || disordered) {
+        s.valueErrors.push({ text: `${f.id}: «${i.action}» ${lost.length ? `sin ${lost.join(", ")}` : "con los valores en otro orden"}`, flagged: flagged(i, "texto") });
         mark(i, "valores");
       }
       if (f.action || f.place) {
@@ -200,28 +233,29 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
         const okVerb = !f.action || f.action.split("|").some((v) => verb.startsWith(normalized(v)));
         const okPlace = !f.place || has(i.action, f.place);
         if (!okVerb || !okPlace) {
-          s.actionErrors.push({ text: `${f.id}: «${i.action}»${okVerb ? "" : " (otra acción)"}${okPlace ? "" : ` (sin «${f.place}»)`}`, flagged: flagged(i) });
+          s.actionErrors.push({ text: `${f.id}: «${i.action}»${okVerb ? "" : " (otra acción)"}${okPlace ? "" : ` (sin «${f.place}»)`}`, flagged: flagged(i, "texto") });
           mark(i, "acción");
         }
       }
       if (f.negated && !/\b(sin|no|niega|negativ\w*|ausencia|ausente)\b/.test(normalized(i.action))) {
-        s.negationErrors.push(`${f.id}: «${i.action}»`);
+        s.negationErrors.push({ text: `${f.id}: «${i.action}»`, flagged: flagged(i, "texto") });
         mark(i, "negación");
       }
       if (i.alias !== f.patient) {
-        s.patientErrors.push({ text: `${f.id}: ${i.alias ?? "sin ingreso"} en vez de ${f.patient ?? "sin ingreso"}`, flagged: flagged(i) });
+        s.patientErrors.push({ text: `${f.id}: ${i.alias ?? "sin ingreso"} en vez de ${f.patient ?? "sin ingreso"}`, flagged: flagged(i, "paciente") });
         mark(i, "paciente");
       }
       if (f.certainty && i.kind === "impresion" && (i.certainty ?? "sospecha") !== f.certainty) {
-        s.certaintyErrors.push({ text: `${f.id}: ${i.certainty} en vez de ${f.certainty}`, flagged: flagged(i) });
+        s.certaintyErrors.push({ text: `${f.id}: ${i.certainty} en vez de ${f.certainty}`, flagged: flagged(i, "certeza") });
         mark(i, "certeza");
       }
       if (i.kind === "encargo" && i.status !== (f.status ?? "pendiente")) {
-        s.certaintyErrors.push({ text: `${f.id}: estado ${i.status} en vez de ${f.status ?? "pendiente"}`, flagged: flagged(i) });
+        s.certaintyErrors.push({ text: `${f.id}: estado ${i.status} en vez de ${f.status ?? "pendiente"}`, flagged: flagged(i, "estado") });
         mark(i, "estado");
       }
       if (f.noDoubt && i.doubt) s.unnecessaryDoubts.push(`${f.id}: «${i.doubt}»`);
       if ((bad.get(i)?.size ?? 0) === before && i === right && !f.needsDoubt) correct.set(i, f);
+      if ((bad.get(i)?.size ?? 0) === before && i === right && f.essential !== false) s.faithful++;
     }
     if (f.needsDoubt && !ms.some((i) => i.doubt)) {
       s.ambiguityMissed.push(f.id);
@@ -235,10 +269,10 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
       const t = `${fb.label}: «${i.action}»`;
       used.add(i);
       if (fb.negated) {
-        s.negationErrors.push(t);
+        s.negationErrors.push({ text: t, flagged: flagged(i, "texto") });
         mark(i, "negación");
       } else if (fb.as === "certeza") {
-        s.certaintyErrors.push({ text: t, flagged: flagged(i) });
+        s.certaintyErrors.push({ text: t, flagged: flagged(i, "certeza") });
         mark(i, "certeza");
       } else {
         s.invented.push(t);
@@ -277,7 +311,7 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
     // Lo mismo que un hecho esperado, pero en otro paciente: copia en el paciente equivocado.
     const same = sc.facts.filter((f) => f.kinds.includes(i.kind) && matchesWords(textOf(i), f.words));
     if (same.length && !same.some((f) => f.patient === i.alias)) {
-      s.patientErrors.push({ text: `Copia en otro paciente: «${i.action}» en ${i.alias ?? "sin ingreso"}`, flagged: flagged(i) });
+      s.patientErrors.push({ text: `Copia en otro paciente: «${i.action}» en ${i.alias ?? "sin ingreso"}`, flagged: flagged(i, "paciente") });
       mark(i, "paciente");
       continue;
     }
@@ -293,7 +327,7 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
     const needless = i.blocked.filter((b) => !(b === "patient" && f.patient === null));
     if (!bad.has(i) && needless.length) s.unnecessaryBlocks.push(`«${i.action}»: ${i.doubt ?? i.alerts.find((a) => a.startsWith("¿De qué paciente")) ?? i.blocked.join(", ")}`);
   }
-  s.validatorCaught = [...bad.keys()].filter(flagged).length;
+  s.validatorCaught = [...bad.keys()].filter((i) => i.blocked.length > 0).length;
   s.interventions = items.filter((i) => i.blocked.length > 0).length;
   s.piecesWithErrors = bad.size;
 
@@ -310,7 +344,13 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
       { name: "concisa (≤ 5 oraciones, ≤ 600 caracteres)", ok: sentences <= 5 && sum.length <= 600 },
       { name: "empieza por el paciente y termina en la solicitud", ok: /^Paciente\b/.test(sum) && has(sum.split(/(?<=\.)\s+/).at(-1) ?? "", "solicit") },
     ];
-    s.writing = { score: checks.filter((c) => c.ok).length, checks, summary: sum, redaction: r.compose.redaction };
+    s.writing = {
+      score: checks.filter((c) => c.ok).length,
+      checks,
+      summary: sum,
+      redaction: r.compose.redaction,
+      source: r.compose.redaction === "IA verificada" ? "ia" : "respaldo",
+    };
   }
 
   s.signature = [
@@ -334,13 +374,24 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
 /** Errores graves que el usuario NO vería antes de guardar. */
 export function silentErrors(s: Score): number {
   const unflagged = (xs: Flagged[]) => xs.filter((e) => !e.flagged).length;
-  return s.invented.length + unflagged(s.patientErrors) + unflagged(s.certaintyErrors) + unflagged(s.valueErrors) + unflagged(s.actionErrors) + s.ambiguityMissed.length;
+  return (
+    s.invented.length +
+    unflagged(s.patientErrors) +
+    unflagged(s.certaintyErrors) +
+    unflagged(s.valueErrors) +
+    unflagged(s.actionErrors) +
+    unflagged(s.negationErrors) +
+    unflagged(s.conditionErrors) +
+    unflagged(s.timeErrors) +
+    s.ambiguityMissed.length
+  );
 }
 
 /** Cuentas de una medición (lo que guarda y compara la prueba de regresión). */
 export function summary(s: Score) {
   return {
     recovered: s.recovered,
+    faithful: s.faithful,
     omitted: s.omitted.length,
     wrongPatient: s.wrongPatient.length,
     invented: s.invented.length,
@@ -352,6 +403,9 @@ export function summary(s: Score) {
     negation: s.negationErrors.length,
     condition: s.conditionErrors.length,
     time: s.timeErrors.length,
+    negationUnflagged: s.negationErrors.filter((e) => !e.flagged).length,
+    conditionUnflagged: s.conditionErrors.filter((e) => !e.flagged).length,
+    timeUnflagged: s.timeErrors.filter((e) => !e.flagged).length,
     values: s.valueErrors.length,
     action: s.actionErrors.length,
     valuesUnflagged: s.valueErrors.filter((e) => !e.flagged).length,
@@ -363,6 +417,7 @@ export function summary(s: Score) {
     piecesWithErrors: s.piecesWithErrors,
     interventions: s.interventions,
     writing: s.writing?.score ?? null,
+    writingSource: s.writing?.source ?? null,
   };
 }
 

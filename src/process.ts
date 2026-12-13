@@ -11,7 +11,8 @@ import type { Deps } from "./bot";
 import type { DraftItem, NewDraftItem } from "./db";
 import { NO_PRIORITY } from "./db";
 import { interpretNotes, DEFAULT_MODEL } from "./ai/interpreter";
-import { DraftParseError } from "./ai/validate";
+import { CLASS_LABEL, DraftParseError } from "./ai/validate";
+import { certaintyProblem, pieceClause } from "./ai/fidelity";
 import { formatTime } from "./messages";
 import { syncReminders } from "./reminders";
 import { resolveDue } from "./time";
@@ -20,9 +21,11 @@ import {
   blockers,
   contradictionAlert,
   draftView,
+  fieldValue,
   itemText,
   needsReview,
   openAlerts,
+  openContradictions,
   parseContradiction,
   parseResolved,
   resolvedAlert,
@@ -267,46 +270,83 @@ export async function refreshPatientAlert(itemId: number, deps: Deps, chosen = f
   await releaseIfResolved(item.id, deps);
 }
 
-/** Valor actual de un campo en contradicción (lo que propuso la IA, si nadie lo cambió). */
-function fieldValue(item: DraftItem, field: ContradictionField): string {
-  if (field === "certeza") return item.certainty ?? "sospecha";
-  if (field === "plazo") return item.due_text ?? item.due_time ?? "sin plazo";
-  return item.action;
+export type ItemFields = Parameters<Deps["repo"]["updateItem"]>[1];
+
+/** Decisión del usuario sobre un campo: la traza se escribe junto con el valor elegido. */
+export interface Decision {
+  field: ContradictionField;
+  how: string;
+  /** Lo elegido, si no es el valor nuevo del campo (p. ej. «sin certeza» al dejar de ser impresión). */
+  chosen?: string;
 }
 
 /**
- * Resuelve las contradicciones abiertas de un campo con una elección explícita del usuario. Llamar
- * ANTES de cambiar el campo: la traza guarda lo que propuso la IA y lo elegido. Devuelve si había
- * alguna para resolver.
+ * Cambia campos de una propuesta y, en la MISMA escritura, deja la traza de cada decisión:
+ * - resuelve las contradicciones abiertas de ese campo (propuesta de la IA → elegido);
+ * - si ya estaba resuelta y el valor vuelve a cambiar, agrega otra traza, para que la última
+ *   decisión registrada sea siempre el valor que se guarda.
+ * Si la escritura falla, no cambia ni el campo ni la traza. Devuelve si se escribió y si había
+ * alguna contradicción abierta.
  */
-export async function resolveContradiction(
-  itemId: number,
-  field: ContradictionField,
-  chosen: string,
-  how: string,
+export async function updateItemTraced(
+  item: DraftItem,
+  fields: ItemFields,
+  decisions: Decision[],
   deps: Deps,
-): Promise<boolean> {
+): Promise<{ ok: boolean; resolved: boolean }> {
+  if (item.decision !== "pending") return { ok: false, resolved: false };
+  const next = { ...item, ...fields } as DraftItem;
+  let alerts = item.alerts;
+  let resolved = false;
+  for (const d of decisions) {
+    const chosen = d.chosen ?? fieldValue(next, d.field);
+    let found = false;
+    alerts = alerts.map((a) => {
+      const c = parseContradiction(a);
+      if (!c || c.field !== d.field) return a;
+      found = true;
+      return resolvedAlert({ ...c, proposed: fieldValue(item, d.field), chosen, how: d.how });
+    });
+    if (found) {
+      resolved = true;
+      continue;
+    }
+    const last = alerts.map(parseResolved).filter((r) => r?.field === d.field).at(-1);
+    if (last && last.chosen !== chosen) alerts = [...alerts, resolvedAlert({ ...last, chosen, how: `${d.how}, cambio posterior` })];
+  }
+  const ok = await deps.repo.updateItem(item.id, alerts === item.alerts ? fields : { ...fields, alerts });
+  return { ok, resolved };
+}
+
+/**
+ * Al volver a ser impresión, la certeza se compara otra vez con la frase de la nota, como al
+ * procesar: si la contradice queda ⛔ certeza abierta; si no la respalda, queda la duda.
+ */
+export async function revalidateCertainty(itemId: number, deps: Deps): Promise<void> {
   const item = await deps.repo.getItem(itemId);
-  if (!item || item.decision !== "pending") return false;
-  let found = false;
-  const alerts = item.alerts.map((a) => {
-    const c = parseContradiction(a);
-    if (!c || c.field !== field) return a;
-    found = true;
-    return resolvedAlert({ ...c, proposed: fieldValue(item, field), chosen, how });
-  });
-  if (found) await deps.repo.setItemAlerts(item.id, alerts);
-  return found;
+  if (!item || item.decision !== "pending" || item.kind !== "impresion") return;
+  const note = await deps.repo.itemNoteText(item.id);
+  const clause = pieceClause(note, { quote: item.quote, text: item.action })?.text ?? null;
+  const pr = certaintyProblem(clause, item.certainty ?? "sospecha", item.action);
+  if (!pr) return;
+  const text = `${CLASS_LABEL[pr.cls]}: ${pr.text}`;
+  if (pr.cls === "incorrecta") {
+    if (openContradictions(item).some((c) => c.field === "certeza")) return;
+    const alerts = [...item.alerts, contradictionAlert({ field: "certeza", said: pr.said ?? clause, reason: pr.text })];
+    await deps.repo.updateItem(item.id, { alerts });
+  } else if (!item.doubt) await deps.repo.updateItem(item.id, { doubt: text });
+  await deps.repo.setItemMark(item.id, "review");
 }
 
 /** Trazas ✔ de una propuesta, listas para el historial (task_events o record_events). */
 function resolutionEvents(item: DraftItem): { old_value: string; new_value: string }[] {
-  return item.alerts.flatMap((a) => {
-    const r = parseResolved(a);
-    if (!r) return [];
+  // «decision»: orden de la traza en la propuesta. Distingue decisiones sucesivas del mismo campo y
+  // mantiene idempotente el reintento (la misma traza no se copia dos veces).
+  const traces = item.alerts.map(parseResolved).filter((r): r is NonNullable<typeof r> => r !== null);
+  return traces.flatMap((r, decision) => {
     return [
       {
-        old_value: JSON.stringify({ id_propuesta: item.id, lote: item.batch_id, n: item.n, campo: r.field, propuesta: r.proposed, nota: r.said, motivo: r.reason }),
+        old_value: JSON.stringify({ id_propuesta: item.id, lote: item.batch_id, n: item.n, decision, campo: r.field, propuesta: r.proposed, nota: r.said, motivo: r.reason }),
         new_value: JSON.stringify({ elegido: r.chosen, como: r.how }),
       },
     ];

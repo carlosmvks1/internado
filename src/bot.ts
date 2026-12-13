@@ -40,7 +40,8 @@ import {
   refreshHeader,
   refreshPatientAlert,
   releaseIfResolved,
-  resolveContradiction,
+  updateItemTraced,
+  revalidateCertainty,
   saveDraft,
   startProcessing,
 } from "./process";
@@ -463,15 +464,22 @@ async function handleItemButton(
       const kind = KIND_CODE[arg ?? ""];
       if (!kind) return answer("Opción inválida.");
       const wasPiece = item.kind !== "encargo";
-      // Si deja de ser impresión, la certeza en contradicción deja de existir: queda la traza de la decisión.
-      if (kind !== "impresion" && item.kind === "impresion")
-        await resolveContradiction(item.id, "certeza", `sin certeza (tipo: ${kind})`, "el usuario cambió el tipo de pieza", deps);
-      await repo.updateItem(item.id, {
-        kind,
-        certainty: kind === "impresion" ? (item.certainty ?? "sospecha") : null,
-        category: kind === "encargo" ? (wasPiece ? "encargo" : item.category) : kind,
-        ...(kind !== "encargo" ? { status: "pendiente" as const } : {}),
-      });
+      // Si deja de ser impresión, la certeza en contradicción deja de existir: queda la traza de la decisión,
+      // escrita junto con el cambio de tipo.
+      const leaving = kind !== "impresion" && item.kind === "impresion";
+      await updateItemTraced(
+        item,
+        {
+          kind,
+          certainty: kind === "impresion" ? (item.certainty ?? "sospecha") : null,
+          category: kind === "encargo" ? (wasPiece ? "encargo" : item.category) : kind,
+          ...(kind !== "encargo" ? { status: "pendiente" as const } : {}),
+        },
+        leaving ? [{ field: "certeza", chosen: `sin certeza (tipo: ${kind})`, how: "el usuario cambió el tipo de pieza" }] : [],
+        deps,
+      );
+      // Al volver a impresión, la certeza se revisa otra vez contra la nota (v0.5.5).
+      if (kind === "impresion" && item.kind !== "impresion") await revalidateCertainty(item.id, deps);
       await refreshPatientAlert(item.id, deps);
       await show((await repo.getItem(item.id))!, "edit");
       return answer("Tipo actualizado");
@@ -480,8 +488,7 @@ async function handleItemButton(
       const certainty = CERTAINTY_CODE[arg ?? ""];
       if (!certainty || item.kind !== "impresion") return answer("Opción inválida.");
       // Elegir la certeza es la única forma de resolver una contradicción de certeza (con traza).
-      const resolved = await resolveContradiction(item.id, "certeza", certainty, "certeza elegida por el usuario", deps);
-      await repo.updateItem(item.id, { certainty });
+      const { resolved } = await updateItemTraced(item, { certainty }, [{ field: "certeza", how: "certeza elegida por el usuario" }], deps);
       await releaseIfResolved(item.id, deps);
       await show((await repo.getItem(item.id))!, "edit");
       return answer(resolved ? "Contradicción resuelta: certeza elegida" : "Certeza actualizada");
@@ -495,13 +502,9 @@ async function handleItemButton(
         await show(item, "edit");
         return answer("Esa contradicción ya no está abierta.");
       }
-      if (choice === "n") {
-        await resolveContradiction(item.id, field, c.said!, "el usuario usó la frase de la nota", deps);
-        await repo.updateItem(item.id, { action: c.said! });
-      } else {
-        const kept = field === "plazo" ? (item.due_text ?? item.due_time ?? "sin plazo") : item.action;
-        await resolveContradiction(item.id, field, kept, "el usuario mantuvo la propuesta", deps);
-      }
+      if (choice === "n") await updateItemTraced(item, { action: c.said! }, [{ field, how: "el usuario usó la frase de la nota" }], deps);
+      else
+        await updateItemTraced(item, {}, [{ field, how: "el usuario mantuvo la propuesta" }], deps);
       await releaseIfResolved(item.id, deps);
       await show((await repo.getItem(item.id))!, "edit");
       return answer("Contradicción resuelta");
@@ -824,9 +827,14 @@ async function applyInput(
     if (!item || item.chat_id !== chatId) return;
     // Reescribir la acción es aclarar qué hay que hacer: la duda de la IA queda resuelta, y también una
     // contradicción del texto (o del plazo, si se corrigió el plazo), con su traza.
-    if (item.decision === "pending" && prompt.field === "action") await resolveContradiction(item.id, "texto", value, "el usuario corrigió el texto", deps);
-    if (item.decision === "pending" && prompt.field === "due") await resolveContradiction(item.id, "plazo", value === "-" ? "sin plazo" : value, "el usuario corrigió el plazo", deps);
-    if (!(await repo.updateItem(item.id, prompt.field === "action" ? { ...fields, doubt: null } : fields))) {
+    // Campo y traza en una sola escritura.
+    const decisions =
+      prompt.field === "action"
+        ? [{ field: "texto" as const, how: "el usuario corrigió el texto" }]
+        : prompt.field === "due"
+          ? [{ field: "plazo" as const, how: "el usuario corrigió el plazo" }]
+          : [];
+    if (!(await updateItemTraced(item, prompt.field === "action" ? { ...fields, doubt: null } : fields, decisions, deps)).ok) {
       await tg.sendMessage(chatId, "Esa tarea ya fue confirmada o descartada; no se cambió.");
     } else {
       if ("patient" in fields) {

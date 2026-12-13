@@ -430,9 +430,11 @@ export class Repo {
   /** Edita una tarea propuesta mientras siga sin decidir. */
   async updateItem(
     id: number,
-    fields: Partial<TaskFields & Pick<NewDraftItem, "kind" | "certainty" | "doubt">>,
+    fields: Partial<TaskFields & Pick<NewDraftItem, "kind" | "certainty" | "doubt" | "alerts">>,
   ): Promise<boolean> {
-    const entries = Object.entries(fields);
+    // Las alertas van en la misma escritura que el campo: la traza de una decisión y el valor elegido
+    // nunca quedan a medias.
+    const entries = Object.entries(fields).map(([k, v]) => [k, k === "alerts" ? JSON.stringify(v) : v] as const);
     if (!entries.length) return false;
     const r = await this.db
       .prepare(
@@ -1325,6 +1327,15 @@ export class Repo {
       .bind(itemId)
       .first<{ at: string | null }>();
     return r?.at ? new Date(r.at) : null;
+  }
+
+  /** Texto de las notas de una propuesta, en orden. */
+  async itemNoteText(itemId: number): Promise<string> {
+    const r = await this.db
+      .prepare(`SELECT n.text FROM draft_item_notes l JOIN notes n ON n.id = l.note_id WHERE l.item_id = ? ORDER BY n.sent_at, n.id`)
+      .bind(itemId)
+      .all<{ text: string }>();
+    return r.results.map((x) => x.text).join("\n");
   }
 
   async setItemAlerts(itemId: number, alerts: string[]): Promise<void> {

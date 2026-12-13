@@ -12,6 +12,7 @@
  */
 import type { AiRunner } from "./interpreter";
 import { extractResponse } from "./interpreter";
+import { measures } from "./fidelity";
 import { normalized, quantities, stem } from "./terms";
 
 export interface Fact {
@@ -193,6 +194,20 @@ export function verifyNarrative(text: string, input: NarrativeInput): string[] {
     const said = new Set(where.flatMap((s) => quantities(s.replace(/\[\d+\]/g, " "))));
     const lost = quantities(f.text).filter((n) => !said.has(n));
     if (lost.length && where.length) problems.push(`perdió valores del hecho [${f.ref}] (${lost.join(", ")})`);
+    // Operador, unidad, momento y orden de los valores (v0.5.5): «2.1 ayer, hoy 1.6» no es «1.6 ayer y 2.1 hoy».
+    const fm = measures(f.text);
+    if (!fm.length || !where.length) continue;
+    const wm = measures(where.join(" ").replace(/\[\d+\]/g, " "));
+    for (const m of fm) {
+      const w = wm.find((x) => x.num === m.num);
+      if (!w) continue;
+      if (w.op !== m.op || (m.unit && w.unit && w.unit !== m.unit)) problems.push(`cambió el valor ${m.op}${m.num} del hecho [${f.ref}]`);
+      if (m.when && w.when && m.when !== w.when) problems.push(`cambió el momento de ${m.num} en el hecho [${f.ref}] («${m.when}» → «${w.when}»)`);
+    }
+    const order = (xs: { num: string }[]) => xs.map((x) => x.num).filter((n, i, a) => a.indexOf(n) === i);
+    const inText = order(wm).filter((n) => fm.some((m) => m.num === n));
+    const inFact = order(fm).filter((n) => inText.includes(n));
+    if (inText.join() !== inFact.join()) problems.push(`cambió el orden de los valores del hecho [${f.ref}]`);
   }
   return [...new Set(problems)];
 }
