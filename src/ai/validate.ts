@@ -10,8 +10,14 @@ import {
   patientSegments,
   pieceClause,
   revocationProblem,
+  notePatientText,
+  ownPatientText,
+  ownQuote,
+  samePatient,
+  segmentAt,
   supportsCertainty,
   tentativeProblem,
+  valueProblem,
   type KnownPatients,
   type Problem,
 } from "./fidelity";
@@ -24,6 +30,7 @@ import {
   normalizeOrderText,
   normalized,
   orderVerb,
+  type VerbClass,
   quantities,
   sameStudy,
   stem,
@@ -52,7 +59,7 @@ export interface Issue {
   contradiction?: { field: NonNullable<Problem["field"]>; said: string | null; reason: string };
 }
 
-const CLASS_LABEL: Record<Problem["cls"], string> = {
+export const CLASS_LABEL: Record<Problem["cls"], string> = {
   incorrecta: "No coincide con la nota",
   ambigua: "Ambigua",
   sin_respaldo: "Sin respaldo en la nota",
@@ -156,6 +163,7 @@ export function validateDraft(raw: unknown, notes: PromptNote[], known?: KnownPa
   taskNs.clear();
   for (const t of draft.pieces) taskNs.add(t.n);
 
+  const clauseOf = new Map<number, string | null>();
   for (const t of draft.pieces) {
     const label = describe(t);
     const sourceText = t.source_notes.map((s) => byN.get(s)?.text ?? "").join("\n");
@@ -168,12 +176,24 @@ export function validateDraft(raw: unknown, notes: PromptNote[], known?: KnownPa
     // una negación o una condición de otra cosa. Nada se reemplaza: si no coincide, la pieza se bloquea.
     const located = pieceClause(sourceText, t);
     const clause = located?.text ?? null;
+    clauseOf.set(t.n, clause);
     const evidence = t.quote ?? t.text;
     for (const check of [negationProblem, tentativeProblem, conditionProblem, dayProblem, actionProblem] as const) {
       const pr = check(clause, t);
       if (pr) blockPiece(issues, t, pr);
     }
-    const revoked = t.doubt ? null : revocationProblem(sourceText, clause, t);
+    // La vigencia se evalúa siempre (v0.5.5), aunque haya otra contradicción, y solo en el tramo del
+    // paciente de la pieza: la cancelación de otro paciente no revoca esta tarea.
+    // v0.5.6: en TODOS los tramos de ese paciente, en todas las notas de la pieza (los de otros pacientes
+    // quedan en blanco, sin mover posiciones).
+    const clauseAt = clause ? sourceText.indexOf(clause) : -1;
+    const own = ownPatientText(sourceText, clauseAt >= 0 ? { pos: clauseAt } : { label: t.patient }, known);
+    // v0.5.7: también las notas POSTERIORES del lote que el modelo no citó, en lo que dicen de este
+    // paciente (por cama o por siglas; la cama reutilizada por otro paciente no cuenta). Una nota sin
+    // paciente se incluye: no se sabe de quién es, así que se revisa.
+    const first = Math.min(...t.source_notes.filter((s) => byN.has(s)));
+    const later = notes.filter((n) => n.n > first && !t.source_notes.includes(n.n)).map((n) => notePatientText(n.text, t.patient, known));
+    const revoked = revocationProblem([own, ...later].join("\n"), clause, t);
     if (revoked) blockPiece(issues, t, revoked);
     if (!clause && !revoked && (t.kind === "encargo" || t.kind === "indicacion")) {
       // Sin cláusula ubicada: si la nota niega algo que la pieza nombra, no se puede saber a qué se refiere.
@@ -237,6 +257,21 @@ export function validateDraft(raw: unknown, notes: PromptNote[], known?: KnownPa
     }
   }
 
+  // «Usar la frase de la nota» cuando una frase abarca varias piezas (v0.5.7): cada una recibe solo su
+  // parte («tomar hemocultivo #1 ahora y hemocultivo #2 en 30 minutos»). Si no se puede repartir sin
+  // ambigüedad, no se ofrece la frase: el usuario edita esa pieza.
+  for (const i of issues) {
+    const c = i.contradiction;
+    if (!c || c.field !== "texto" || !c.said || i.task === undefined) continue;
+    const clause = clauseOf.get(i.task);
+    const siblings = draft.pieces.filter((x) => x.n !== i.task && clause && clauseOf.get(x.n) === clause);
+    const t = draft.pieces.find((x) => x.n === i.task);
+    if (!siblings.length || !t || !clause) continue;
+    const part = ownPart(clause, t, siblings);
+    c.said = part;
+    if (!part) c.reason += " La frase de la nota abarca varias tareas y no se puede repartir sin ambigüedad: editá esta pieza (✏️ Texto).";
+  }
+
   // Nota con varios pacientes: un tramo sin ninguna pieza se agrega como propuesta bloqueada
   // (con su paciente tal como está escrito), para confirmarla o descartarla. Las demás no se tocan.
   for (const note of notes) {
@@ -245,7 +280,7 @@ export function validateDraft(raw: unknown, notes: PromptNote[], known?: KnownPa
       // También las piezas que citan notas inexistentes: la IA a veces numera las oraciones como notas.
       const mine = draft.pieces.filter((t) => t.source_notes.includes(note.n) || t.source_notes.every((x) => !byN.has(x)));
       const inSegment = (t: Piece) => {
-        if (samePatient(t.patient, seg.label)) return true;
+        if (samePatient(t.patient, seg.label, known)) return true;
         const q = (t.quote ?? "").trim();
         const at = q ? note.text.toLowerCase().indexOf(q.toLowerCase()) : -1;
         if (at >= 0) return at >= seg.start && at < seg.end;
@@ -314,16 +349,6 @@ export function validateDraft(raw: unknown, notes: PromptNote[], known?: KnownPa
   };
 }
 
-/** Paciente comparable: «cama 1» = «1»; siglas sin mayúsculas. */
-function samePatient(a: string | null, b: string | null): boolean {
-  const k = (x: string | null) => (x ? normalized(x).replace(/^(?:cama\s*|c)(?=\d)/, "") : "");
-  if (k(a) === k(b)) return true;
-  // «cama 1 ABC» y «ABC» (o «1»): comparten una parte.
-  const parts = (x: string | null) => new Set(k(x).replace(/\bcama\b/g, " ").split(" ").filter(Boolean));
-  const pa = parts(a);
-  return !!a && !!b && [...parts(b)].some((w) => pa.has(w));
-}
-
 /**
  * Defensas que no dependen del modelo (v0.5.2):
  * 1. Forma: la certeza va aparte del diagnóstico; un encargo es «Verbo + estudio».
@@ -334,11 +359,52 @@ function samePatient(a: string | null, b: string | null): boolean {
  * 5. Negaciones: un encargo de algo que la nota niega queda para revisión.
  * 6. Paciente: si la frase está después de otro paciente en la misma nota, queda para revisión.
  */
+/** Para fusionar duplicados del mismo estudio, la acción tiene que ser la misma (v0.5.6: pedir ≠ tomar). */
+function sameOrderFamily(a: VerbClass, b: VerbClass): boolean {
+  return a === b && a !== "otro";
+}
+
+/**
+ * La parte de una frase coordinada («A y B», «A, B») que corresponde a una pieza: la única que contiene
+ * algo propio de esa pieza (que no dicen las otras piezas de la misma frase). Si la parte no trae verbo,
+ * hereda el de la frase («tomar hemocultivo #1 ahora y hemocultivo #2…» → «Tomar hemocultivo #2…»).
+ * null si no hay exactamente una.
+ */
+function ownPart(clause: string, t: Piece, siblings: Piece[]): string | null {
+  // Con los números de un dígito («#1», «#2»), que contentStems omite.
+  const stems = (x: string) => [...contentStems(x), ...(normalized(x).match(/(?<![\p{L}\d])\d(?![\p{L}\d])/gu) ?? [])];
+  const others = new Set(siblings.flatMap((x) => stems(x.text)));
+  const mine = stems(t.text).filter((w) => !others.has(w) && !orderVerb(w));
+  if (!mine.length) return null;
+  const parts = clause.split(/\s*,\s*|\s+(?:y|e)\s+/u).filter((x) => x.trim());
+  if (parts.length < 2) return null;
+  const hits = parts.filter((x) => stems(x).some((w) => mine.includes(w)));
+  if (hits.length !== 1) return null;
+  let part = hits[0]!.trim();
+  if (!orderVerb(part)) {
+    const verb = orderVerb(parts[0]!) ? parts[0]!.trim().split(/\s+/)[0]! : null;
+    if (!verb) return null;
+    part = `${verb} ${part}`;
+  }
+  return part.replace(/^\p{Ll}/u, (ch) => ch.toLocaleUpperCase("es"));
+}
+
 function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[], known?: KnownPatients): void {
   const byN = new Map(notes.map((n) => [n.n, n]));
   const silent = (task: number, text: string) => issues.push({ kind: "correction", task, text, silent: true });
   const warn = (task: number, text: string) => issues.push({ kind: "warning", task, text });
   const noteText = (t: Piece) => t.source_notes.map((s) => byN.get(s)?.text ?? "").join("\n");
+
+  // 0. Aislamiento (v0.5.6): la cita no puede abarcar a otro paciente. Se guarda solo la parte de este;
+  // la nota completa sigue vinculada a la pieza. Así lo de otro paciente no llega al registro ni a la
+  // solicitud redactada.
+  for (const t of draft.pieces) {
+    const own = ownQuote(noteText(t), t.quote, known);
+    if (own) {
+      silent(t.n, `${describe(t)}: la cita «${t.quote}» abarcaba a otro paciente; se guarda «${own}».`);
+      t.quote = own;
+    }
+  }
 
   // 1. Forma.
   for (const t of draft.pieces) {
@@ -385,24 +451,22 @@ function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[], kno
     }
   }
 
-  // Valores de la frase original que la redacción perdió («creatinina 2.1 ayer, hoy 1.6» → «creatinina en
-  // disminución»). Un dato cuantitativo no se resume: si la frase está tal cual en la nota, la pieza guarda
-  // la frase (con sus valores); si no, queda para revisión.
+  // Valores de la frase original (v0.5.5, fidelity.ts valueProblem): número, operador, unidad, dato y
+  // momento, dentro del tramo del paciente. Solo se restaura la frase si es inequívoco; si no, decide el usuario.
   for (const t of draft.pieces) {
-    if (!t.quote || !QUANTITATIVE_KINDS.has(t.kind)) continue;
-    const lost = quantities(t.quote).filter((n) => !quantities(t.text).includes(n));
-    if (!lost.length) continue;
-    const literal = t.source_notes.some((s) => normalized(byN.get(s)?.text ?? "").includes(normalized(t.quote!)));
-    if (literal) {
-      const kept = t.quote.trim().replace(/[.;,]+$/, "").replace(/^\p{Ll}/u, (c) => c.toLocaleUpperCase("es"));
-      silent(t.n, `${describe(t)}: «${t.text}» perdió valores de la nota (${lost.join(", ")}); se guarda la frase original «${kept}».`);
-      t.text = kept;
-    } else warn(t.n, `${describe(t)}: la redacción perdió valores de la frase original (${lost.join(", ")}). Revisá el texto.`);
+    if (!QUANTITATIVE_KINDS.has(t.kind)) continue;
+    const note = noteText(t);
+    const r = valueProblem(note, t, known);
+    if (!r) continue;
+    if ("restore" in r) {
+      silent(t.n, `${describe(t)}: «${t.text}» perdió valores de la nota (${r.lost.join(", ")}); se guarda la frase original «${r.restore}».`);
+      t.text = r.restore;
+    } else blockPiece(issues, t, r.problem);
   }
 
   // 2. Motivo ↔ encargo del mismo estudio (mismo paciente). Solo si hay exactamente uno.
   for (const m of draft.pieces.filter((x) => x.kind === "motivo")) {
-    const orders = draft.pieces.filter((x) => x.kind === "encargo" && samePatient(x.patient, m.patient));
+    const orders = draft.pieces.filter((x) => x.kind === "encargo" && samePatient(x.patient, m.patient, known));
     if (!m.subject) {
       const linked = orders.filter((o) => m.related_to.includes(o.n) || o.related_to.includes(m.n));
       if (linked.length === 1) {
@@ -444,21 +508,22 @@ function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[], kno
       const b = draft.pieces[j]!;
       // Mismo paciente («cama 1 ABC» = «ABC»), misma condición, dependencia y plazo. Sin paciente no se
       // fusiona: dos piezas sin paciente pueden ser de personas distintas.
-      if (!a.patient || !b.patient || !samePatient(a.patient, b.patient) || conditionKey(a.text) !== conditionKey(b.text) ||
+      if (!a.patient || !b.patient || !samePatient(a.patient, b.patient, known) || conditionKey(a.text) !== conditionKey(b.text) ||
           a.depends_on !== b.depends_on || a.due_kind !== b.due_kind || timing(a) !== timing(b)) continue;
       let pair: [Piece, Piece] | null = null;
       if (a.kind === "encargo" && b.kind === "encargo") {
         const va = orderVerb(a.text);
         const vb = orderVerb(b.text);
         const sa = studyOf(a.text);
-        if (va && vb && va.cls === vb.cls && va.cls !== "otro" && sa.key && sameStudy(sa, studyOf(b.text)) && timing(a) === timing(b) && a.status === b.status) pair = [a, b];
+        if (va && vb && sameOrderFamily(va.cls, vb.cls) && sa.key && sameStudy(sa, studyOf(b.text)) && timing(a) === timing(b) && a.status === b.status) pair = [a, b];
       } else if ((a.kind === "encargo" && b.kind === "indicacion") || (a.kind === "indicacion" && b.kind === "encargo")) {
         const order = a.kind === "encargo" ? a : b;
         const ind = a.kind === "encargo" ? b : a;
         const so = studyOf(order.text);
         const si = studyOf(ind.text);
         // Solo estudios del catálogo: «furosemida 40 mg» (indicación) y «conseguir furosemida» son cosas distintas.
-        if (orderVerb(order.text)?.cls === "pedir" && so.key && si.key && sameStudy(so, si)) pair = [order, ind];
+        const oc = orderVerb(order.text)?.cls;
+        if ((oc === "pedir" || oc === "realizar") && so.key && si.key && sameStudy(so, si)) pair = [order, ind];
       } else if (a.kind === b.kind && a.kind !== "encargo" && normalized(a.text) === normalized(b.text) && a.certainty === b.certainty) {
         pair = [a, b];
       }
@@ -538,7 +603,7 @@ function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[], kno
       const isBed = /^(cama\s*|c)?\d+[a-z]?$/i.test(t.patient.trim());
       const isBoth = /\d/.test(t.patient) && /[a-z]{2}/i.test(t.patient.replace(/cama/i, ""));
       const group = isBoth ? [...before.beds, ...before.siglas] : isBed ? before.beds : before.siglas;
-      if (group.length && !group.some((g) => samePatient(g, t.patient))) {
+      if (group.length && !group.some((g) => samePatient(g, t.patient, known))) {
         // Se conserva la referencia de la IA y el vínculo queda manual.
         issues.push({
           kind: "warning",

@@ -10,13 +10,14 @@ export function formatTime(iso: string | Date, timeZone: string): string {
   }).format(d);
 }
 
-export const HELP = `Ronda MD · v0.5.4
+export const HELP = `Ronda MD · v0.6
 
 Durante el pase escribí lo que dice el Dr y tus pendientes como mensajes normales. Cada nota guardada recibe 👍; si no ves el 👍, la nota todavía no llegó.
 
 /pase — abrir jornada y empezar a anotar
 /bandeja — ver las notas guardadas sin procesar
 /procesar — separar las notas en piezas del paciente y encargos (IA), para que las revisés
+/ronda — resumen de la jornada: vencidas, próximas, por paciente, en espera y generales
 /pendientes — tablero con todas tus tareas
 /nuevo ABC 5 — ingresar un paciente (siglas y cama)
 /paciente 5 — abrir a quien ocupa la cama 5 (o /paciente ABC)
@@ -30,7 +31,8 @@ Durante el pase escribí lo que dice el Dr y tus pendientes como mensajes normal
 Cómo funciona:
 1. Anotás durante el pase (cada nota recibe 👍).
 2. /procesar: separo cada nota en piezas: 🩺 dato clínico, 💭 lo que piensa el Dr (con su certeza: una sospecha sigue siendo sospecha), 🎯 motivo de un estudio, 💊 indicación, 🧪 resultado, y encargos para vos. Cada pieza guarda la frase original, la fecha y el ingreso. Si alguna sobra, tocá su número y no se guarda; ✏️ Corregir para cambiar texto, tipo o paciente. Si no está claro de qué paciente es, queda ⚠️ para que lo elijas. Después ➕ Guardar: las piezas van al registro del paciente y los encargos a pendientes (como pendientes: nada pasa solo a «solicitado» o «hecho»).
-3. /pendientes: tu tablero; arriba lo vencido y lo que tiene plazo más próximo. Tocá el número de una tarea y después ✓ Hecha: vuelve solo al tablero actualizado. Si te equivocaste, ↩ Deshacer (hasta 15 min).
+3. /ronda: al terminar el pase, cuántos pacientes y pendientes tenés, qué venció, qué tiene hora hoy, qué está en espera y qué es general. El orden sale solo de las horas que anotaste, no de una prioridad clínica.
+4. /pendientes: tu tablero; arriba lo vencido y lo que tiene plazo más próximo. Tocá el número de una tarea y después ✓ Hecha: vuelve solo al tablero actualizado. Si te equivocaste, ↩ Deshacer (hasta 15 min).
 
 Avisos: si escribís una hora ("Rx antes 11"), te aviso 15 min antes y otra vez si vence (🔴). Desde el aviso podés marcarla ✓ Hecha, posponer el aviso (el plazo no cambia) o cambiar el plazo. Sin hora escrita no hay aviso.
 Tareas en espera: al pasarla a ⏸ En espera elegí 🔔 1 h / 2 h / 4 h / próximas 7:00 y te pregunto si ya salió. Si Telegram falla, reintento varias horas; si un aviso no llega, te lo cuento cuando vuelva la conexión.

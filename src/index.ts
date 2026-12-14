@@ -8,6 +8,7 @@ import { HttpTelegramClient, type Update } from "./telegram";
 
 export interface Env {
   MINI_APP_ENABLED?: string;
+  MINI_APP_ORIGIN?: string;
   DB: D1Database;
   AI: Ai;
   PROCESS_QUEUE: Queue<{ batchId: number }>;
@@ -20,8 +21,8 @@ export interface Env {
   NARRATIVE?: string;
 }
 
-export const WEBHOOK_PATH = "/telegram/webhook";
-export const SETUP_PATH = "/telegram/setup";
+const WEBHOOK_PATH = "/telegram/webhook";
+const SETUP_PATH = "/telegram/setup";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -83,8 +84,8 @@ export default {
   },
 };
 
-export const REMINDERS_CRON = "* * * * *";
-export const MAINTENANCE_CRON = "*/15 * * * *";
+const REMINDERS_CRON = "* * * * *";
+const MAINTENANCE_CRON = "*/15 * * * *";
 
 /** Despacha cada cron a su tarea. Separado del handler para poder probarlo. */
 export async function runScheduled(cron: string, deps: Deps, heal: () => Promise<void> = async () => {}): Promise<void> {
@@ -105,12 +106,33 @@ export async function runScheduled(cron: string, deps: Deps, heal: () => Promise
   console.warn("cron desconocido", cron);
 }
 
+function miniUrl(env: Env) {
+  const origin = env.MINI_APP_ORIGIN;
+  if (env.MINI_APP_ENABLED !== "1" || !origin) return undefined;
+  try {
+    const url = new URL(origin);
+    if (url.protocol === "https:" && (origin === url.origin || origin === url.origin + "/")) {
+      return url.origin + "/ronda";
+    }
+  } catch { /* Invalid configuration keeps the launch button hidden. */ }
+  return undefined;
+}
+
+function commands(env: Env) {
+  return miniUrl(env) ? [
+    { command: "ronda", description: "Abrir mi jornada y las fichas" },
+    { command: "ic", description: "Preparar interconsulta · /ic 1" },
+    ...BOT_COMMANDS,
+  ] : BOT_COMMANDS;
+}
+
 export function makeDeps(env: Env): Deps {
   return {
     repo: new Repo(env.DB),
     tg: new HttpTelegramClient(env.TELEGRAM_BOT_TOKEN),
     config: {
       allowedUserId: Number(env.ALLOWED_USER_ID) || 0,
+      miniAppUrl: miniUrl(env),
       timeZone: env.TIME_ZONE || "America/Tegucigalpa",
       reminderLeadMin: Number(env.REMINDER_LEAD_MIN) || undefined,
       narrative: env.NARRATIVE === "plain" ? "plain" : "ia",
@@ -132,7 +154,7 @@ async function setup(url: URL, env: Env): Promise<Response> {
   const tg = new HttpTelegramClient(env.TELEGRAM_BOT_TOKEN);
   try {
     await tg.setWebhook(`${url.origin}${WEBHOOK_PATH}`, await webhookSecret(env.TELEGRAM_BOT_TOKEN));
-    await tg.setMyCommands(BOT_COMMANDS);
+    await tg.setMyCommands(commands(env));
   } catch (err) {
     return text(`❌ No se pudo conectar con Telegram: ${(err as Error).message}`, 502);
   }
@@ -140,7 +162,7 @@ async function setup(url: URL, env: Env): Promise<Response> {
 }
 
 /** Tipos de actualización que el bot necesita recibir. */
-export const ALLOWED_UPDATES = ["message", "edited_message", "callback_query"];
+const ALLOWED_UPDATES = ["message", "edited_message", "callback_query"];
 
 /**
  * Si Telegram quedó configurado sin alguno de los tipos que el bot usa (p. ej. sin
@@ -156,7 +178,7 @@ async function healWebhook(env: Env): Promise<void> {
   if (!allowed.length || ALLOWED_UPDATES.every((u) => allowed.includes(u))) return;
   console.log("webhook sin", ALLOWED_UPDATES.filter((u) => !allowed.includes(u)), "→ reconfigurando");
   await tg.setWebhook(info.url, await webhookSecret(env.TELEGRAM_BOT_TOKEN));
-  await tg.setMyCommands(BOT_COMMANDS);
+  await tg.setMyCommands(commands(env));
 }
 
 /** Secreto del webhook derivado del token: no hace falta guardar otro secreto. */

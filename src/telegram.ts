@@ -40,6 +40,7 @@ export type Keyboard = InlineButton[][];
 
 export interface SendOptions {
   replyTo?: number;
+  miniAppUrl?: string;
   keyboard?: Keyboard;
   /** Pide al usuario responder a este mensaje (abre el teclado en modo respuesta). */
   forceReply?: { placeholder?: string };
@@ -50,7 +51,7 @@ export interface TelegramClient {
   /** Devuelve el message_id del (último) mensaje enviado. */
   sendMessage(chatId: number, text: string, opts?: SendOptions): Promise<number>;
   /** Reemplaza texto y botones de un mensaje. Sin keyboard, quita los botones. */
-  editMessage(chatId: number, messageId: number, text: string, keyboard?: Keyboard): Promise<void>;
+  editMessage(chatId: number, messageId: number, text: string, keyboard?: Keyboard, miniAppUrl?: string): Promise<void>;
   answerCallback(callbackId: string, text?: string): Promise<void>;
   /** Borra un mensaje (en chats privados, del bot o del usuario, con menos de 48 h). */
   deleteMessage(chatId: number, messageId: number): Promise<void>;
@@ -68,6 +69,11 @@ export class TelegramApiError extends Error {
   ) {
     super(`Telegram ${method} → ${status}: ${description}`);
   }
+}
+
+function inlineKeyboard(rows: Keyboard = [], url?: string) {
+  const launch = url ? [[{ text: "Abrir Ronda MD", web_app: { url } }]] : [];
+  return { inline_keyboard: [...launch, ...rows] };
 }
 
 const MAX_MESSAGE_LENGTH = 4096;
@@ -112,8 +118,8 @@ export class HttpTelegramClient implements TelegramClient {
       const last = i === chunks.length - 1;
       const markup = !last
         ? undefined
-        : opts.keyboard
-          ? { inline_keyboard: opts.keyboard }
+        : opts.miniAppUrl || opts.keyboard
+          ? inlineKeyboard(opts.keyboard, opts.miniAppUrl)
           : opts.forceReply
             ? { force_reply: true, input_field_placeholder: opts.forceReply.placeholder }
             : undefined;
@@ -130,13 +136,13 @@ export class HttpTelegramClient implements TelegramClient {
     return id;
   }
 
-  async editMessage(chatId: number, messageId: number, text: string, keyboard?: Keyboard): Promise<void> {
+  async editMessage(chatId: number, messageId: number, text: string, keyboard?: Keyboard, miniAppUrl?: string): Promise<void> {
     try {
       await this.call("editMessageText", {
         chat_id: chatId,
         message_id: messageId,
         text: text.slice(0, MAX_MESSAGE_LENGTH),
-        reply_markup: { inline_keyboard: keyboard ?? [] },
+        reply_markup: inlineKeyboard(keyboard, miniAppUrl),
       });
     } catch (e) {
       // Tocar dos veces el mismo botón produce "message is not modified": no es un error.

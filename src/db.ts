@@ -167,6 +167,70 @@ const ACTIVE = "('queued', 'interpreting', 'draft')";
 export class Repo {
   constructor(private readonly db: Database) {}
 
+  /** La Mini App nunca necesita el texto completo de una nota de varias camas. */
+  async miniEntries(chat: number, episode: number) {
+    return (await this.db.prepare(
+      `SELECT id, kind, certainty, source, subject, text, observed_at FROM entries
+       WHERE chat_id = ? AND episode_id = ? ORDER BY id DESC LIMIT 301`
+    ).bind(chat, episode).all<Pick<Entry, "id"|"kind"|"certainty"|"source"|"subject"|"text"|"observed_at">>()).results;
+  }
+
+  /** Datos de seguimiento en bloque para no hacer dos consultas por tarea en cada refresco. */
+  async miniWaiting(chat: number) {
+    return (await this.db.prepare(
+      `SELECT t.id,
+        COALESCE((SELECT at FROM task_events WHERE task_id=t.id AND field='status' AND new_value='en_espera'
+          ORDER BY id DESC LIMIT 1),t.created_at) AS since,
+        (SELECT MIN(fire_at) FROM reminders WHERE task_id=t.id AND chat_id=t.chat_id AND status IN ('scheduled','sending')
+          AND (kind='followup' OR (kind='snooze' AND anchor LIKE 'followup:%'))) AS followup
+       FROM tasks t WHERE t.chat_id=? AND t.status='en_espera'
+       ORDER BY t.due_at IS NULL, t.due_at, t.created_at, t.id LIMIT 100`
+    ).bind(chat).all<{id:number;since:string;followup:string|null}>()).results;
+  }
+
+  async miniCounts(chat: number, startOfDay: string) {
+    return this.db.prepare(
+      `SELECT (SELECT COUNT(*) FROM tasks WHERE chat_id=? AND status='hecha' AND completed_at>=?) AS doneToday,
+        (SELECT COUNT(*) FROM draft_items d JOIN batches b ON b.id=d.batch_id
+          WHERE b.chat_id=? AND b.status='draft' AND d.decision='pending') AS draftUndecided`
+    ).bind(chat,startOfDay,chat).first<{doneToday:number;draftUndecided:number}>();
+  }
+
+  async miniTasks(chat: number, done: boolean, episode?: number) {
+    const scope = episode === undefined ? "" : " AND t.episode_id = ?";
+    const order = done ? "t.completed_at DESC, t.id DESC" : "t.due_at IS NULL, t.due_at, t.created_at, t.id";
+    return (await this.db.prepare(
+      `${TASK_SELECT} WHERE t.chat_id = ? AND t.status ${done ? "=" : "<>"} 'hecha'
+       AND (t.episode_id IS NULL OR (e.chat_id = t.chat_id AND p.chat_id = t.chat_id))${scope}
+       ORDER BY ${order} LIMIT ${done ? 31 : 101}`
+    ).bind(chat, ...(episode === undefined ? [] : [episode])).all<Omit<Task, "notes">>()).results;
+  }
+
+  // Compara y agrega en una sola sentencia. Un reintento con la misma versión no duplica.
+  async addFromMini(e: EpisodeView, lastId: number, text: string, at: Date,
+    item: { kind: "pendiente"; label: string } | { kind: "clinico"|"resultado"|"indicacion"|"motivo"; source: EntrySource }) {
+    const now = at.toISOString();
+    const task = item.kind === "pendiente";
+    const insert = task
+      ? `INSERT INTO tasks (chat_id, episode_id, patient, category, action, status, priority, created_at, updated_at)
+         SELECT e.chat_id, e.id, ?, 'encargo', ?, 'pendiente', ?, ?, ?`
+      : `INSERT INTO entries (chat_id, episode_id, kind, source, text, quote, observed_at, created_at)
+         SELECT e.chat_id, e.id, ?, ?, ?, ?, ?, ?`;
+    const values = task ? [item.label, text, NO_PRIORITY, now, now] : [item.kind, item.source, text, text, now, now];
+    const r = await this.db.prepare(`${insert}
+      FROM episodes e JOIN patients p ON e.patient_id = p.id AND p.chat_id = e.chat_id
+      WHERE e.id = ? AND e.chat_id = ? AND e.status = 'activo' AND e.bed IS ? AND p.alias = ?
+      AND (SELECT COALESCE(MAX(id),0) FROM ${task ? "tasks" : "entries"} WHERE episode_id=e.id AND chat_id=e.chat_id) = ?`)
+      .bind(...values, e.id, e.chat_id, e.bed, e.alias, lastId).run();
+    return r.meta.changes === 1;
+  }
+
+  async lastMiniTaskId(chat: number, episode: number) {
+    const row = await this.db.prepare("SELECT COALESCE(MAX(id),0) AS latest FROM tasks WHERE chat_id=? AND episode_id=?")
+      .bind(chat, episode).first<{latest:number}>();
+    return row!.latest;
+  }
+
   // ───────────── Notas ─────────────
 
   /** Guarda una nota. Devuelve false si ya existía (reintento de Telegram). */
@@ -430,9 +494,11 @@ export class Repo {
   /** Edita una tarea propuesta mientras siga sin decidir. */
   async updateItem(
     id: number,
-    fields: Partial<TaskFields & Pick<NewDraftItem, "kind" | "certainty" | "doubt">>,
+    fields: Partial<TaskFields & Pick<NewDraftItem, "kind" | "certainty" | "doubt" | "alerts">>,
   ): Promise<boolean> {
-    const entries = Object.entries(fields);
+    // Las alertas van en la misma escritura que el campo: la traza de una decisión y el valor elegido
+    // nunca quedan a medias.
+    const entries = Object.entries(fields).map(([k, v]) => [k, k === "alerts" ? JSON.stringify(v) : v] as const);
     if (!entries.length) return false;
     const r = await this.db
       .prepare(
@@ -576,11 +642,17 @@ export class Repo {
     const extra =
       fields.status === undefined ? "" : fields.status === "hecha" ? ", completed_at = ?" : ", completed_at = NULL";
     // A stale Mini App view must not overwrite a newer Telegram edit.
-    const guard = expected ? " AND chat_id = ? AND updated_at = ? AND status = ? AND episode_id IS ?" : "";
+    const guard = expected ? ` AND chat_id = ? AND updated_at = ? AND status = ? AND episode_id IS ?
+      AND patient IS ? AND action = ? AND due_at IS ? AND due_text IS ? AND due_time IS ? AND due_kind IS ?
+      AND (episode_id IS NULL OR EXISTS (SELECT 1 FROM episodes e JOIN patients p ON p.id = e.patient_id
+        WHERE e.id = tasks.episode_id AND e.chat_id = tasks.chat_id AND p.chat_id = e.chat_id
+          AND (CASE WHEN e.status = 'egresado' THEN p.alias || ' · egresado'
+          WHEN e.bed IS NULL THEN p.alias || ' · sin cama' ELSE p.alias || ' · cama ' || e.bed END) = ?))` : "";
     const result = await this.db
       .prepare(`UPDATE tasks SET ${changed.map(([k]) => `${k} = ?`).join(", ")}, updated_at = ?${extra} WHERE id = ?${guard}`)
       .bind(...changed.map(([, v]) => v ?? null), now, ...(fields.status === "hecha" ? [now] : []), id,
-        ...(expected ? [expected.chat_id, expected.updated_at, expected.status, expected.episode_id] : []))
+        ...(expected ? [expected.chat_id, expected.updated_at, expected.status, expected.episode_id,
+          expected.patient, expected.action, expected.due_at, expected.due_text, expected.due_time, expected.due_kind, expected.patient_label] : []))
       .run();
     if (!result.meta.changes) return false;
     for (const [k, v] of changed) {
@@ -1030,16 +1102,22 @@ export class Repo {
   }
 
   /** Cambia un dato de la ficha (del paciente o del ingreso) y lo registra. false si no cambió. */
-  async setRecordField(episodeId: number, field: TextField | "sex", value: string | null, at: Date): Promise<boolean> {
+  async setRecordField(episodeId: number, field: TextField | "sex", value: string | null, at: Date, expected?: EpisodeView): Promise<boolean> {
     const e = await this.getEpisode(episodeId);
     if (!e || e.status !== "activo") return false;
     const current = (e as unknown as Record<string, string | null>)[field] ?? null;
-    if (current === value) return false;
+    if (current === value || (expected && expected[field] !== current)) return false;
     const onPatient = field === "sex" || FIELDS[field as TextField]?.scope === "patient";
-    await this.db
-      .prepare(`UPDATE ${onPatient ? "patients" : "episodes"} SET ${field} = ?, updated_at = ? WHERE id = ?`)
-      .bind(value, at.toISOString(), onPatient ? e.patient_id : episodeId)
+    const guard = expected ? ` AND ${field} IS ? AND EXISTS (
+      SELECT 1 FROM episodes e JOIN patients p ON p.id = e.patient_id
+      WHERE e.id = ? AND e.patient_id = ? AND e.status = 'activo' AND e.chat_id = ? AND p.chat_id = e.chat_id
+        AND p.alias = ? AND e.bed IS ?)` : "";
+    const result = await this.db
+      .prepare(`UPDATE ${onPatient ? "patients" : "episodes"} SET ${field} = ?, updated_at = ? WHERE id = ?${guard}`)
+      .bind(value, at.toISOString(), onPatient ? e.patient_id : episodeId,
+        ...(expected ? [current, expected.id, expected.patient_id, expected.chat_id, expected.alias, expected.bed] : []))
       .run();
+    if (!result.meta.changes) return false;
     await this.event(e.patient_id, onPatient ? null : episodeId, field, current, value, at);
     return true;
   }
@@ -1331,6 +1409,15 @@ export class Repo {
     return r?.at ? new Date(r.at) : null;
   }
 
+  /** Texto de las notas de una propuesta, en orden. */
+  async itemNoteText(itemId: number): Promise<string> {
+    const r = await this.db
+      .prepare(`SELECT n.text FROM draft_item_notes l JOIN notes n ON n.id = l.note_id WHERE l.item_id = ? ORDER BY n.sent_at, n.id`)
+      .bind(itemId)
+      .all<{ text: string }>();
+    return r.results.map((x) => x.text).join("\n");
+  }
+
   async setItemAlerts(itemId: number, alerts: string[]): Promise<void> {
     await this.db
       .prepare(`UPDATE draft_items SET alerts = ? WHERE id = ? AND decision = 'pending'`)
@@ -1415,7 +1502,7 @@ export class Repo {
 }
 
 /** Ingreso con los datos de su paciente. */
-const EP_SELECT = `SELECT e.*, p.alias, p.sex, p.background FROM episodes e JOIN patients p ON p.id = e.patient_id`;
+const EP_SELECT = `SELECT e.*, p.alias, p.sex, p.background FROM episodes e JOIN patients p ON p.id = e.patient_id AND p.chat_id = e.chat_id`;
 
 /** Tareas con la etiqueta actual de su paciente ("ABC · cama 8") si están vinculadas. */
 const TASK_SELECT = `SELECT t.*, CASE WHEN e.id IS NULL THEN NULL

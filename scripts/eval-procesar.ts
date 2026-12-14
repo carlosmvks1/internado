@@ -1,5 +1,5 @@
 // Solo casos ficticios, SQLite en memoria y Telegram simulado. Ver docs/eval/seguridad.md.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Budget, dailyCapFor, FREE_DAILY_NEURONS, utcDay, usdOf as usd } from "./eval/budget";
 import { EVAL_SOURCE, evalCredentials, fetchAiUsage, hostsProductionWorker } from "./eval/cloudflare";
 import { parseArgs } from "node:util";
@@ -182,8 +182,9 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 const fence = (s: string) => "```\n" + s + "\n```";
 const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
+const pkgVersion = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version;
 const md: string[] = [
-  `# Evaluación de /procesar y de la solicitud redactada · v0.5.2`,
+  `# Evaluación de /procesar y de la solicitud redactada · v${pkgVersion}`,
   "",
   `Modelo: \`${model}\` (Workers AI, temperatura 0) · ${scenarios.length} escenarios ficticios × ${runs} corridas: **${complete} de ${scenarios.length * runs} completas** · ${new Date().toISOString().slice(0, 16)} UTC.`,
   `Neuronas de Workers AI usadas por corrida (promedio): ${done.length ? Math.round(done.reduce((a, d) => a + neuronsOf(d.r), 0) / done.length) : 0} (la cuota gratuita es de 10.000 por día y la comparte el bot).`,
@@ -199,7 +200,8 @@ const md: string[] = [
   "- **Certeza/estado**: sospecha guardada con otra certeza o como dato; encargo marcado hecho/en espera sin que la nota lo diga. Entre paréntesis, sin señalar.",
   "- **Ambigüedad**: referencia vaga que quedó sin duda (se podría guardar sin aclarar). Aparte, dudas puestas donde la referencia era clara.",
   "- **Valores / acción** (tabla de medición): piezas que perdieron un valor de la nota («creatinina en disminución» sin 2.1 ni 1.6) y encargos con otro verbo operativo o sin el lugar («Solicitar» en vez de «Conseguir … en farmacia»).",
-  "- **Redacción**: calidad del resumen de la solicitud, 0–5 (5 comprobaciones automáticas; ver abajo). Promedio.",
+  "- **Redacción**: calidad del resumen de la solicitud, 0–5 (5 comprobaciones automáticas; ver abajo). Promedio. Si la redacción de la IA no pasó la verificación se mide el borrador de respaldo (armado por código): eso no mide al modelo, así que debajo de la tabla se separan las dos.",
+  "- **Señalado**: la pieza quedó bloqueada por ESE problema (⛔ del campo o duda abierta). Una advertencia ⚠️ (p. ej. de hora) o un bloqueo de otro campo no cuenta.",
   "- **Tiempo**: mediana de /procesar (+ la redacción con IA). **Costo**: promedio por corrida, ambas llamadas.",
   "- **Variabilidad**: cuántos resultados distintos dieron las corridas del mismo escenario (1 = siempre igual) y desvío de la recuperación.",
   "",
@@ -251,7 +253,14 @@ md.push(
 const perfect = done.filter((d) => clean(d.s) && (!d.sc.compose || d.s.writing?.score === 5)).length;
 md.push(
   `- Corridas sin ningún error: **${perfect}/${done.length}**.`,
-  `- Corridas con algún error grave que el usuario NO vería antes de guardar (inventado; paciente, certeza, valores o acción sin señalar; ambigüedad sin duda): **${done.filter((d) => silentErrors(d.s) > 0).length}/${done.length}**.`,
+  `- Corridas con algún error grave que el usuario NO vería antes de guardar (inventado; paciente, certeza, valores, acción, negación, condición o plazo sin señalar; ambigüedad sin duda): **${done.filter((d) => silentErrors(d.s) > 0).length}/${done.length}**.`,
+  `- Hechos recuperados y además fieles (pieza sin ningún error): **${sum(done.map((d) => d.s.faithful))}/${T.ess}** (recuperados: ${T.rec}).`,
+  (() => {
+    const w = done.filter((d) => d.s.writing).map((d) => d.s.writing!);
+    const by = (src: "ia" | "respaldo") => w.filter((x) => x.source === src).map((x) => x.score);
+    const avg = (xs: number[]) => (xs.length ? (sum(xs) / xs.length).toFixed(1) : "—");
+    return `- Redacción: ${by("ia").length} de la IA verificada (promedio ${avg(by("ia"))}) · ${by("respaldo").length} del borrador de respaldo (promedio ${avg(by("respaldo"))}; armado por código, no mide al modelo).`;
+  })(),
   `- Fallos del modelo (respuesta inválida o sin respuesta, después de reintentar): **${T.fail}**. Corridas que necesitaron un segundo intento: **${done.filter((d) => d.r.attempts > 1).length}**.`,
   `- Tokens por corrida (promedio): ${Math.round(sum(done.map((d) => tokens(d).p)) / done.length)} de entrada · ${Math.round(sum(done.map((d) => tokens(d).c)) / done.length)} de salida.`,
   "",
@@ -259,11 +268,16 @@ md.push(
 
 const valid = done.filter((d) => !d.r.failed);
 const blocked = !!stopped || !!pending || done.some((d) => !clean(d.s) || (d.sc.compose && d.s.writing?.score !== 5));
+// El código de salida es más estricto que los criterios de aceptación documentados: cualquier corrida con
+// un error, una omisión, un bloqueo innecesario o una pieza por adjudicar lo pone en 2 (BLOQUEADO).
+// Los criterios (umbrales de recuperación y de bloqueos) se evalúan después, por una persona, con este
+// informe; un informe sin BLOQUEADO tampoco los da por cumplidos.
 if (blocked || stopped) process.exitCode = 2;
 md.push(
   "## Control de calidad",
   "",
   `**${blocked ? "BLOQUEADO" : "Sin fallos detectados en este subconjunto. Requiere revisión humana."}** · ${pending} pendientes · ${done.filter((d) => critical(d.s)).length} corridas con alertas críticas.`,
+  "BLOQUEADO es automático y más estricto que los criterios de aceptación: lo activa cualquier corrida con un error, una omisión, un bloqueo innecesario, una pieza por adjudicar o una redacción por debajo de 5/5. Los criterios (p. ej. recuperación ≥ 95 %, bloqueos innecesarios ≤ 5 %) los evalúa una persona con este informe.",
   `Versión del informe: ${JSON.stringify(v)}`,
   "Los identificadores exactos de cada ejecución están en corridas.jsonl. La precisión es una aproximación por palabras, tipo y paciente, con una pieza por hecho. Las piezas extra requieren revisión. Una coincidencia no demuestra fidelidad clínica.",
   "Los percentiles incluyen solo corridas completas. El costo bruto suma las llamadas registradas en el último intento de cada corrida, incluidas reservas sin confirmar. Consultá el libro de consumo para el gasto acumulado.",
@@ -351,9 +365,9 @@ for (const sc of scenarios) {
     const s = d.s;
     const e = [
       ...(s.failed ? [`falló: ${s.failed}`] : []),
-      ...s.conditionErrors.map((x) => "condición " + x),
-      ...s.negationErrors.map((x) => "negación " + x),
-      ...s.timeErrors.map((x) => "plazo " + x),
+      ...s.conditionErrors.map((x) => `condición ${x.text}${x.flagged ? " (señalado)" : ""}`),
+      ...s.negationErrors.map((x) => `negación ${x.text}${x.flagged ? " (señalado)" : ""}`),
+      ...s.timeErrors.map((x) => `plazo ${x.text}${x.flagged ? " (señalado)" : ""}`),
       ...s.valueErrors.map((x) => `valores ${x.text}${x.flagged ? " (señalado)" : ""}`),
       ...s.actionErrors.map((x) => `acción ${x.text}${x.flagged ? " (señalado)" : ""}`),
       ...s.extraPending.map((x) => "por adjudicar " + x),

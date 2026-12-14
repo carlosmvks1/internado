@@ -15,8 +15,8 @@ export const PAGE_SIZE = 6;
 /** Caracteres de la acción en el botón (el texto completo va en el cuerpo). */
 export const SHORT_NAME = 16;
 
-/** t = Todas (pendientes + en espera), w = En espera, d = Completadas. */
-export type BoardView = "t" | "w" | "d";
+/** t = Todas (pendientes + en espera), w = En espera, d = Completadas, r = /ronda (v0.6: la ficha vuelve ahí). */
+export type BoardView = "t" | "w" | "d" | "r";
 export interface BoardRef {
   view: BoardView;
   page: number;
@@ -24,7 +24,7 @@ export interface BoardRef {
 export const DEFAULT_REF: BoardRef = { view: "t", page: 1 };
 export const refCode = (r: BoardRef) => `${r.view}${r.page}`;
 export function parseRef(s: string | undefined): BoardRef | null {
-  const m = /^([twd])(\d{1,3})$/.exec(s ?? "");
+  const m = /^([twdr])(\d{1,3})$/.exec(s ?? "");
   return m ? { view: m[1] as BoardView, page: Math.max(1, Number(m[2])) } : null;
 }
 /** Qué estados muestra cada vista. */
@@ -32,6 +32,7 @@ export const VIEW_STATUSES: Record<BoardView, TaskStatus[]> = {
   t: ["pendiente", "en_espera"],
   w: ["en_espera"],
   d: ["hecha"],
+  r: ["pendiente", "en_espera"],
 };
 
 const btn = (text: string, data: string): InlineButton => ({ text, callback_data: data });
@@ -139,6 +140,7 @@ export function boardView(d: BoardData, ctx: TimeCtx): { text: string; keyboard:
     t: `📋 Todas las tareas · ${d.tasks.length}`,
     w: `⏸ En espera · ${d.tasks.length}`,
     d: `✅ Completadas · últimas ${d.tasks.length}`,
+    r: `📋 Todas las tareas · ${d.tasks.length}`,
   }[view];
   const lines: string[] = [];
   if (d.banner) lines.push(d.banner.text, "");
@@ -155,7 +157,7 @@ export function boardView(d: BoardData, ctx: TimeCtx): { text: string; keyboard:
 
   if (!shown.length) {
     lines.push(
-      { t: "No hay tareas pendientes.", w: "No hay tareas en espera.", d: "Todavía no hay tareas completadas." }[view],
+      { t: "No hay tareas pendientes.", w: "No hay tareas en espera.", d: "Todavía no hay tareas completadas.", r: "No hay tareas pendientes." }[view],
     );
   } else {
     shown.forEach((t, k) => {

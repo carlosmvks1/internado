@@ -101,9 +101,12 @@ export interface StudyRef {
 }
 
 /** Infinitivos que abren un encargo, agrupados por lo que hace el interno. */
-const VERB_CLASS: Record<string, "pedir" | "reclamar" | "llevar" | "avisar" | "conseguir" | "otro"> = {};
-for (const v of "solicitar pedir mandar tramitar tomar realizar hacer programar agendar repetir sacar ordenar enviar indicar".split(" ")) VERB_CLASS[v] = "pedir";
-for (const v of "reclamar buscar recoger retirar revisar ver verificar averiguar consultar seguir".split(" ")) VERB_CLASS[v] = "reclamar";
+const VERB_CLASS: Record<string, "pedir" | "realizar" | "reclamar" | "revisar" | "llevar" | "avisar" | "conseguir" | "otro"> = {};
+// v0.5.5: pedir (ordenar que se haga) ≠ realizar (hacerlo); reclamar (ir por algo) ≠ revisar (mirarlo).
+for (const v of "solicitar pedir mandar tramitar programar agendar repetir ordenar enviar indicar".split(" ")) VERB_CLASS[v] = "pedir";
+for (const v of "tomar realizar hacer sacar extraer".split(" ")) VERB_CLASS[v] = "realizar";
+for (const v of "reclamar buscar recoger retirar".split(" ")) VERB_CLASS[v] = "reclamar";
+for (const v of "revisar ver verificar averiguar consultar seguir".split(" ")) VERB_CLASS[v] = "revisar";
 for (const v of "llevar entregar subir bajar trasladar".split(" ")) VERB_CLASS[v] = "llevar";
 for (const v of "avisar comunicar informar reportar llamar preguntar comentar presentar notificar".split(" ")) VERB_CLASS[v] = "avisar";
 // Obtener algo que no está (un medicamento en farmacia, material): no es pedirlo ni ordenarlo (v0.5.4).

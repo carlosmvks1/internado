@@ -28,6 +28,8 @@ export interface Problem {
 export interface KnownPatients {
   siglas: string[];
   beds: string[];
+  /** Ingresos activos: qué siglas ocupan qué cama (v0.5.7). Resuelve «cama 1» ↔ «ABC» y la cama reutilizada. */
+  pairs?: { sigla: string; bed: string | null }[];
 }
 
 // ───────────── Cláusulas ─────────────
@@ -196,16 +198,41 @@ export function supportsCertainty(clause: string | null, c: Certainty, dx: strin
 const NEG = /(?<![\p{L}])(?:no|sin|niega|ausencia\s+de|ya\s+no|cancelar|suspender|cancelad[oa]|negativ[oa]\s+para)\s+((?:(?:es|era|hay|presenta|pedir|solicitar|hacer|mandar|tomar|repetir|hace\s+falta|el|la|los|las|un|una|a|al|de|por\s+ahora|datos\s+de|signos\s+de)\s+){0,3})([\p{L}\d][\p{L}\d-]*)/giu;
 const NEGATED_IN_TEXT = /(?<![\p{L}])(?:no|sin|niega|negad[oa]|ausencia|ausente|negativ[oa]|descart\p{L}*|suspend\p{L}*|cancel\p{L}*|retirar|retiro)(?![\p{L}])/iu;
 
-/** Palabras negadas en la cláusula que la pieza afirma sin negación. */
+/** Términos negados de un texto: «sin fiebre ni tos» → fiebre, tos (con la frase que los niega). */
+function negatedTerms(text: string): { word: string; said: string }[] {
+  const out: { word: string; said: string }[] = [];
+  for (const m of text.matchAll(NEG)) {
+    // «sin fiebre ni tos»: la negación alcanza a lo coordinado con «ni» (v0.5.5).
+    const rest = text.slice(m.index! + m[0].length).split(/(?<![\p{L}])(?:con|y|e|pero|aunque)(?![\p{L}])|[.;:]/u)[0] ?? "";
+    out.push({ word: m[2]!, said: m[0].trim() });
+    for (const x of rest.matchAll(/(?<![\p{L}])ni\s+(?:(?:el|la|los|las|un|una|de)\s+)?([\p{L}\d][\p{L}\d-]*)/giu))
+      out.push({ word: x[1]!, said: `${m[0].trim()}${rest.slice(0, x.index! + x[0].length)}` });
+  }
+  return out;
+}
+
+/**
+ * Palabras negadas en la cláusula que la pieza nombra sin negarlas (v0.5.6: término por término; antes,
+ * una pieza con alguna negación —«Sin fiebre, con tos»— no se revisaba).
+ */
 export function negationProblem(clause: string | null, p: Pick<Piece, "text" | "kind">): Problem | null {
-  if (clause === null || NEGATED_IN_TEXT.test(p.text)) return null;
-  const mine = new Set(contentStems(p.text));
-  for (const m of clause.matchAll(NEG)) {
-    const w = normalized(m[2]!);
+  if (clause === null) return null;
+  const own = negatedTerms(p.text);
+  // Negación por otra palabra («descartada», «suspender», «negativo») sin «no/sin» que se pueda comparar
+  // término por término: como antes, no se revisa.
+  if (!own.length && NEGATED_IN_TEXT.test(p.text)) return null;
+  const same = (a: string, b: string) => {
+    const x = normalized(a);
+    const y = normalized(b);
+    return (/^\d/.test(x) ? x === y : x.slice(0, 4) === y.slice(0, 4)) || stem(x) === stem(y);
+  };
+  const mine = contentStems(p.text);
+  for (const n of negatedTerms(clause)) {
+    const w = normalized(n.word);
     if (w.length < 2) continue;
-    if (mine.has(/^\d/.test(w) ? w : w.slice(0, 4)) || [...mine].some((x) => stem(x) === stem(w))) {
-      return { cls: "incorrecta", text: `La nota dice «${m[0].trim()}» y la pieza dice «${p.text}» sin la negación.` };
-    }
+    const named = mine.some((x) => x === (/^\d/.test(w) ? w : w.slice(0, 4)) || stem(x) === stem(w));
+    if (named && !own.some((o) => same(o.word, w)))
+      return { cls: "incorrecta", text: `La nota dice «${n.said}» y la pieza dice «${p.text}» sin la negación.` };
   }
   return null;
 }
@@ -243,9 +270,11 @@ export function tentativeProblem(clause: string | null, p: Pick<Piece, "text" | 
   const verb = TENTATIVE_VERB.exec(clause);
   if (verb) return { cls: "incorrecta", text: `La nota dice «${clause}»: es una posibilidad («${verb[1]}»), no una orden.` };
   // «posible X»: solo si X es el objeto de la acción (no el diagnóstico que la motiva).
-  const mine = new Set(contentStems(p.text).filter((w) => !orderVerb(w)));
+  // «posible egreso» y «dar alta» son la misma decisión (v0.5.5).
+  const same = (w: string) => (w === "egre" ? "alta" : w);
+  const mine = new Set(contentStems(p.text).filter((w) => !orderVerb(w)).map(same));
   for (const m of clause.matchAll(/(?<![\p{L}])posibl(?:e|emente)\s+((?:[\p{L}\d]+\s+){0,2}[\p{L}\d]+)/giu)) {
-    if (contentStems(m[1]!).some((w) => mine.has(w)))
+    if (contentStems(m[1]!).some((w) => mine.has(same(w))))
       return { cls: "incorrecta", text: `La nota dice «${m[0]}»: es una posibilidad, no una orden.` };
   }
   return null;
@@ -255,12 +284,16 @@ export function tentativeProblem(clause: string | null, p: Pick<Piece, "text" | 
 
 /** Lugares a los que va o de donde sale un encargo: «en farmacia», «a micro», «al laboratorio». */
 const DESTINATION =
-  /(?<![\p{L}])(?:en|a|al|a\s+la|del|de\s+la|desde)\s+(farmacia|laboratorio|lab|micro(?:biolog[ií]a)?|patolog[ií]a|banco\s+de\s+sangre|rayos\s*x|radiolog[ií]a|imagenolog[ií]a|imagen(?:es)?|archivo|admisi[oó]n|trabajo\s+social|emergencia|quir[oó]fano|uci|bodega|caja|almac[eé]n|central\s+de\s+equipos)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:en\s+(?:la|el)|en|a\s+la|al|a|del|de\s+la|desde)\s+(farmacia|laboratorio|lab|micro(?:biolog[ií]a)?|patolog[ií]a|banco\s+de\s+sangre|rayos\s*x|radiolog[ií]a|imagenolog[ií]a|imagen(?:es)?|archivo|admisi[oó]n|trabajo\s+social|emergencia|quir[oó]fano|uci|bodega|caja|almac[eé]n|central\s+de\s+equipos)(?![\p{L}])/iu;
 
-/** Clases de verbo que dicen lo mismo: ir a buscar algo es conseguirlo. */
-function sameAction(a: VerbClass, b: VerbClass): boolean {
-  if (a === b) return true;
-  const pair = new Set([a, b]);
+/**
+ * Clases de verbo compatibles, de la nota a la tarea: ir a buscar algo es conseguirlo. Solicitar,
+ * tomar/realizar, llevar, reclamar y revisar son etapas distintas (v0.5.6, decisión del usuario):
+ * «tomar hemocultivo» no es «Solicitar hemocultivo», en ningún sentido.
+ */
+function sameAction(note: VerbClass, task: VerbClass): boolean {
+  if (note === task) return true;
+  const pair = new Set([note, task]);
   return pair.has("conseguir") && pair.has("reclamar");
 }
 
@@ -282,9 +315,15 @@ function clauseVerbs(clause: string): { verb: string; cls: VerbClass }[] {
  * o de dónde, la tarea tiene que decirlo.
  */
 export function actionProblem(clause: string | null, p: Pick<Piece, "text" | "kind">): Problem | null {
-  if (clause === null || p.kind !== "encargo") return null;
+  if (clause === null || (p.kind !== "encargo" && p.kind !== "indicacion")) return null;
   const said = clause.trim().replace(/^\p{Ll}/u, (c) => c.toLocaleUpperCase("es"));
   const mine = orderVerb(p.text);
+  // v0.5.7: el verbo con que abre la frase de la nota, aunque no esté en la tabla («retirar sonda» no es
+  // «Colocar sonda»). Dos infinitivos distintos que la tabla no declara equivalentes: decide el usuario.
+  const lead = orderVerb(clause.replace(/^(?:[Cc]ama\s*\d+[a-z]?\s*)?(?:C\d+[a-z]?\s+)?(?:[A-ZÑ]{2,4}(?![\p{L}])\s*)?[:,-]?\s*/u, ""));
+  if (mine && lead && mine.verb !== lead.verb && !(mine.cls !== "otro" && lead.cls !== "otro" && sameAction(lead.cls, mine.cls)))
+    return { cls: "incorrecta", field: "texto", said, text: `La nota dice «${lead.verb}» («${clause.trim()}») y la ${p.kind === "encargo" ? "tarea" : "pieza"} dice «${mine.verb}»: no es la misma acción.` };
+  if (p.kind !== "encargo") return null;
   if (mine && mine.cls !== "otro") {
     const verbs = clauseVerbs(clause);
     if (verbs.length && !verbs.some((v) => sameAction(v.cls, mine.cls))) {
@@ -435,7 +474,13 @@ export function patientLabels(note: string, known?: KnownPatients): Label[] {
     } else if (m[3] !== undefined) {
       if (!/^C/.test(m[0])) continue; // «c6h» (cada 6 h) no es una cama
       const registered = knownBeds.has(m[3].toLowerCase()) || knownBeds.has(`c${m[3]}`.toLowerCase());
+      // v0.5.7: «C1 Hb 9. C2 Hb 14» sin «:». Al empezar una oración (no tras «:» ni «,», donde «C3 bajo»
+      // es el complemento), «C1» es una cama si está registrada o si otra oración de la nota empieza con
+      // otra «C<n>» (una lista de camas).
+      const sentenceStart = /(?:^|[.;\n])\s*$/u.test(before);
+      const otherBedStarts = [...note.matchAll(/(?:^|[.;\n])\s*C(\d+[a-z]?)(?![\p{L}\d])/gu)].some((x) => x[1] !== m[3]);
       if (atStart && (labelNext || actionNext || (registered && /^\s+[A-ZÑ]{2,4}(?![\p{L}])/u.test(after)))) out.push({ bed: m[3], start, end });
+      else if (sentenceStart && (registered || otherBedStarts)) out.push({ bed: m[3], start, end });
     } else {
       const s = m[4]!;
       if (s !== s.toUpperCase()) continue;
@@ -480,4 +525,385 @@ export function patientSegments(note: string, known?: KnownPatients): { label: s
     const body = note.slice(g.at(-1)!.end, end).replace(/^\s*[:,-]?\s*/, "").replace(/[\s.;,]+$/, "");
     return { label, body, start, end };
   });
+}
+
+// ───────────── Valores (v0.5.5) ─────────────
+// Un valor es un número con su operador («<0.01», «mayor de 250»), su unidad («40 mg»), el dato al que
+// pertenece («creatinina») y su momento («ayer», «hoy»). Se compara todo eso, no solo el número.
+
+export interface Measure {
+  num: string;
+  op: string;
+  unit: string;
+  /** Raíz del dato al que pertenece (la palabra anterior que no es momento, unidad ni enlace). */
+  analyte: string | null;
+  /** Momento más cercano sin cruzar otro valor («ayer», «hoy», «ingreso»…). */
+  when: string | null;
+  /** Raíces de las palabras con contenido entre el valor anterior y este (v0.5.7): cómo lo nombra el texto. */
+  ctx: string[];
+  /** Posición del valor en el texto. */
+  at: number;
+}
+
+const OP_WORDS: [RegExp, string][] = [
+  [/^(?:<=|≤|menor\s+o\s+igual\s+(?:a|de|que))$/iu, "≤"],
+  [/^(?:>=|≥|mayor\s+o\s+igual\s+(?:a|de|que))$/iu, "≥"],
+  [/^(?:<|menor(?:es)?\s+(?:de|a|que)|menos\s+de|inferior(?:es)?\s+a|por\s+debajo\s+de|debajo\s+de)$/iu, "<"],
+  [/^(?:>|mayor(?:es)?\s+(?:de|a|que)|m[aá]s\s+de|superior(?:es)?\s+a|por\s+encima\s+de|arriba\s+de)$/iu, ">"],
+];
+const MEASURE = new RegExp(
+  String.raw`(<=|>=|≤|≥|<|>|menor\s+o\s+igual\s+(?:a|de|que)|mayor\s+o\s+igual\s+(?:a|de|que)|menor(?:es)?\s+(?:de|a|que)|mayor(?:es)?\s+(?:de|a|que)|menos\s+de|m[aá]s\s+de|inferior(?:es)?\s+a|superior(?:es)?\s+a|por\s+debajo\s+de|debajo\s+de|por\s+encima\s+de|arriba\s+de)?\s*` +
+    String.raw`(?<![\p{L}\d.,])(\d+(?:[.,]\d+)?)(?![\d])(?:\s*(mg\/dl|mmol\/l|meq\/l|mg|mcg|µg|ug|g|kg|ml|dl|l|mmol|meq|%|ui|u|mm3|mmhg|mm|cm|lpm|rpm|hrs?|h|min|x)(?![\p{L}]))?`,
+  "giu",
+);
+const VALUE_TEMPORAL = new Set("ayer anteayer antier hoy manana previo previa actual inicial ingreso control basal anterior reciente ultimo ultima admision".split(" "));
+const VALUE_SKIP = new Set("de del el la los las y e o a en con por para que se su sus es fue esta era un una al c cada".split(" "));
+const UNIT_WORDS = new Set("mg mcg ug g kg ml dl l mmol meq ui u mm3 mmhg mm cm lpm rpm h hr hrs min x iv vo im sc".split(" "));
+
+/** Oculta lo que no es un valor del paciente (horas, «cama 2», números pegados a letras) sin mover posiciones. */
+function maskNonValues(text: string): string {
+  const blank = (m: string) => " ".repeat(m.length);
+  // «O2» se lee «ox» (oxígeno), con la misma longitud: así su 2 no se toma por un valor ni se pierde el nombre.
+  return text.replace(/\b\d{1,2}:\d{2}\b/g, blank).replace(/(?<![\p{L}])cama\s*\d+[a-z]?/giu, blank).replace(/(?<![\p{L}\d])O2(?![\p{L}\d])/giu, "ox");
+}
+
+/** Valores de un texto, en orden, con operador, unidad, dato y momento. */
+export function measures(text: string): Measure[] {
+  const masked = maskNonValues(text);
+  type Tok = { m?: Measure; w?: string };
+  const toks: Tok[] = [];
+  let last = 0;
+  // Las palabras, y los cortes de cláusula («,», «;», «:», «.») como marcas para el nombre del valor.
+  const words = (s: string) => {
+    for (const w of fold(s).match(/[\p{L}]+|[,;:.\n]/gu) ?? []) toks.push(/^[\p{L}]/u.test(w) ? { w } : {});
+  };
+  for (const m of masked.matchAll(MEASURE)) {
+    words(masked.slice(last, m.index!));
+    const opRaw = (m[1] ?? "").replace(/\s+/g, " ").trim();
+    const op = opRaw ? (OP_WORDS.find(([re]) => re.test(opRaw))?.[1] ?? opRaw) : "";
+    toks.push({ m: { num: m[2]!.replace(",", "."), op, unit: normalized(m[3] ?? "").replace(/^hrs?$/, "h"), analyte: null, when: null, ctx: [], at: m.index! } });
+    last = m.index! + m[0].length;
+  }
+  words(masked.slice(last));
+  const idx = toks.flatMap((t, i) => (t.m ? [i] : []));
+  let prevAnalyte: string | null = null;
+  idx.forEach((i, k) => {
+    const from = k ? idx[k - 1]! + 1 : 0;
+    const to = idx[k + 1] ?? toks.length;
+    let analyte: string | null = null;
+    for (let j = i - 1; j >= from; j--) {
+      const w = toks[j]!.w;
+      if (w === undefined) continue;
+      if (VALUE_TEMPORAL.has(w) || VALUE_SKIP.has(w) || UNIT_WORDS.has(w) || /^(?:menor|mayor|menos|mas|inferior|superior|igual|debajo|encima|arriba)$/.test(w)) continue;
+      analyte = w.slice(0, 4);
+      break;
+    }
+    analyte ??= prevAnalyte;
+    prevAnalyte = analyte;
+    // Cómo se nombra el valor: las palabras de su cláusula antes de él («O2 por puntas a» 2 L).
+    const ctx: string[] = [];
+    for (let j = i - 1; j >= from; j--) {
+      const w = toks[j]!.w;
+      if (w === undefined) break;
+      if (!VALUE_TEMPORAL.has(w) && !VALUE_SKIP.has(w) && !UNIT_WORDS.has(w)) ctx.push(w.slice(0, 4));
+    }
+    toks[i]!.m!.ctx = ctx;
+    let when: string | null = null;
+    let best = Infinity;
+    for (let j = from; j < to; j++) {
+      const w = toks[j]?.w;
+      if (w && VALUE_TEMPORAL.has(w) && Math.abs(j - i) < best) {
+        best = Math.abs(j - i);
+        when = w;
+      }
+    }
+    toks[i]!.m!.analyte = analyte;
+    toks[i]!.m!.when = when;
+  });
+  return idx.map((i) => toks[i]!.m!);
+}
+
+/** Raíces de un texto, también de una letra («K», «Na»), para asociar valores con su dato. */
+function valueStems(s: string): Set<string> {
+  return new Set((fold(s).match(/[\p{L}]+/gu) ?? []).filter((w) => !VALUE_SKIP.has(w)).map((w) => w.slice(0, 4)));
+}
+
+/** Posición de la frase en la nota: literal (sin mayúsculas ni tildes, con signos), sin cortar un número. */
+function literalAt(note: string, q: string): number {
+  const fn = fold(note);
+  const fq = fold(q);
+  if (!fq) return -1;
+  for (let at = fn.indexOf(fq); at >= 0; at = fn.indexOf(fq, at + 1)) {
+    const before = fn.slice(Math.max(0, at - 2), at);
+    const after = fn.slice(at + fq.length, at + fq.length + 2);
+    if (/\d$|\d[.,]$/.test(before) && /^\d/.test(fq)) continue;
+    if (/\d$/.test(fq) && /^(?:\d|[.,]\d)/.test(after)) continue;
+    return at;
+  }
+  return -1;
+}
+
+/** Tramo del paciente que contiene la posición (toda la nota si nombra a uno solo). */
+export function segmentAt(note: string, pos: number, known?: KnownPatients): { start: number; end: number } {
+  const seg = patientSegments(note, known).find((s) => pos >= s.start && pos < s.end);
+  return seg ? { start: seg.start, end: seg.end } : { start: 0, end: note.length };
+}
+
+/** Camas y siglas de una etiqueta de paciente («cama 1 ABC», «C1», «ABC», «1»), completadas con los ingresos activos. */
+function identity(x: string, known?: KnownPatients): { beds: Set<string>; siglas: Set<string> } {
+  const beds = new Set<string>();
+  const siglas = new Set<string>();
+  for (const w of normalized(x).replace(/\bcama\s+/g, "cama").split(" ")) {
+    const b = /^(?:cama|c)?(\d+[a-z]?)$/.exec(w);
+    if (b) beds.add(b[1]!);
+    else if (/^[a-zñ]{2,4}$/.test(w)) siglas.add(w);
+  }
+  const pairs = known?.pairs ?? [];
+  // Solo la parte que falta, y solo si el ingreso activo la da sin ambigüedad.
+  if (!siglas.size && beds.size === 1) {
+    const occ = pairs.filter((p) => p.bed && normalized(p.bed).replace(/^(?:cama\s*|c)/, "") === [...beds][0]);
+    if (occ.length === 1) siglas.add(normalized(occ[0]!.sigla));
+  }
+  if (siglas.size === 1 && !beds.size) {
+    const occ = pairs.filter((p) => normalized(p.sigla) === [...siglas][0] && p.bed);
+    if (occ.length === 1) beds.add(normalized(occ[0]!.bed!).replace(/^(?:cama\s*|c)/, ""));
+  }
+  return { beds, siglas };
+}
+
+/**
+ * ¿Es el mismo paciente? true, false o null si no se puede saber («cama 1» frente a «ABC» sin un
+ * ingreso que los una). Las siglas mandan sobre la cama (v0.5.7): «cama 1 XYZ» no es «cama 1 ABC»
+ * aunque compartan la cama reutilizada.
+ */
+export function patientMatch(a: string | null, b: string | null, known?: KnownPatients): boolean | null {
+  if (!a || !b) return null;
+  const x = identity(a, known);
+  const y = identity(b, known);
+  const share = (p: Set<string>, q: Set<string>) => [...p].some((v) => q.has(v));
+  if (x.siglas.size && y.siglas.size) return share(x.siglas, y.siglas);
+  if (x.beds.size && y.beds.size) return share(x.beds, y.beds);
+  if ((x.siglas.size || x.beds.size) && (y.siglas.size || y.beds.size)) return null;
+  return normalized(a) === normalized(b);
+}
+
+/** Paciente comparable: «cama 1» = «1» = «C1»; siglas sin mayúsculas; las siglas distintas nunca coinciden. */
+export function samePatient(a: string | null, b: string | null, known?: KnownPatients): boolean {
+  if ((a ?? "") === (b ?? "")) return true;
+  return patientMatch(a, b, known) === true;
+}
+
+/**
+ * La nota con los tramos de OTROS pacientes en blanco, sin mover posiciones (v0.5.6): lo que se puede
+ * atribuir al paciente de la pieza, en todas sus partes y en todas las notas. El paciente es el del
+ * tramo que contiene la posición, o la etiqueta dada. Sin varios pacientes (o sin saber cuál), toda la nota.
+ */
+export function ownPatientText(note: string, who: { pos: number } | { label: string | null }, known?: KnownPatients): string {
+  const segs = patientSegments(note, known);
+  if (!segs.length) return note;
+  const label = "pos" in who ? (segs.find((s) => who.pos >= s.start && who.pos < s.end)?.label ?? null) : who.label;
+  if (!label) return note;
+  let out = note.slice(0, segs[0]!.start);
+  for (const s of segs) out += samePatient(s.label, label, known) ? note.slice(s.start, s.end) : " ".repeat(s.end - s.start);
+  return out;
+}
+
+/**
+ * Lo que una nota dice de un paciente (v0.5.7, vigencia): sus tramos si la nota nombra a varios; la
+ * nota entera si lo nombra a él o no nombra a nadie (no se sabe de quién es: se revisa); "" si es de
+ * otro paciente, también de otro paciente en la misma cama reutilizada.
+ */
+export function notePatientText(note: string, patient: string | null, known?: KnownPatients): string {
+  if (patientSegments(note, known).length) return patient ? ownPatientText(note, { label: patient }, known) : note;
+  const ls = patientLabels(note, known);
+  if (!ls.length || !patient) return note;
+  const label = note.slice(ls[0]!.start, ls.at(-1)!.end);
+  return patientMatch(label, patient, known) === false ? "" : note;
+}
+
+const SENTENCE_END = /[.;!?\n](?!\d)/g;
+
+/** Cláusula del texto (hasta «.», «;» o «,» que no sean decimales) que contiene la posición. */
+function clauseAround(text: string, pos: number): string {
+  let start = 0;
+  let end = text.length;
+  for (const m of text.matchAll(/[.;!?\n,](?!\d)/g)) {
+    if (m.index! < pos) start = m.index! + 1;
+    else {
+      end = m.index!;
+      break;
+    }
+  }
+  return text.slice(start, end);
+}
+
+/** Nombres frecuentes del mismo dato («hemoglobina» = «Hb»). Lista corta y explícita. */
+const ANALYTE_ALIAS: Record<string, string> = { hemo: "hb", hgb: "hb", pota: "k", sodi: "na", cr: "crea", plt: "plaq", glic: "gluc", gc: "gluc", oxig: "ox" };
+const sameAnalyte = (a: string | null, b: string | null) => !a || !b || (ANALYTE_ALIAS[a] ?? a) === (ANALYTE_ALIAS[b] ?? b);
+
+/** Vías de administración: un cambio de vía (IV → VO) cambia la indicación. */
+const ROUTES: [string, RegExp][] = [
+  ["IV", /(?<![\p{L}])(?:iv|ev|intraven\p{L}*|endoven\p{L}*)(?![\p{L}])/iu],
+  ["VO", /(?<![\p{L}])(?:vo|v\.o\.?|oral|por\s+boca)(?![\p{L}])/iu],
+  ["SC", /(?<![\p{L}])(?:sc|subcut\p{L}*)(?![\p{L}])/iu],
+  ["IM", /(?<![\p{L}])(?:im|intramusc\p{L}*)(?![\p{L}])/iu],
+  ["SL", /(?<![\p{L}])(?:sl|subling\p{L}*)(?![\p{L}])/iu],
+  ["inhalada", /(?<![\p{L}])(?:inhalad\p{L}*|nebuliz\p{L}*|neb)(?![\p{L}])/iu],
+];
+function routesOf(s: string): Set<string> {
+  return new Set(ROUTES.filter(([, re]) => re.test(s)).map(([r]) => r));
+}
+
+/**
+ * Cita de una pieza recortada al tramo de su paciente (v0.5.6): «Hb 9. cama 2 DEF: Hb 14» → «Hb 9».
+ * null si no hace falta (no es literal o no cruza a otro paciente). La nota completa no se toca: sigue
+ * vinculada a la pieza para la trazabilidad.
+ */
+export function ownQuote(note: string, quote: string | null, known?: KnownPatients): string | null {
+  const q = (quote ?? "").trim();
+  const at = q ? literalAt(note, q) : -1;
+  if (at < 0) return null;
+  const seg = segmentAt(note, at, known);
+  if (at + q.length <= seg.end) return null;
+  const clipped = note.slice(at, seg.end).replace(/[\s.;,:]+$/u, "");
+  return clipped || null;
+}
+
+export type ValueCheck = { restore: string; lost: string[] } | { problem: Problem } | null;
+
+const show = (m: Measure) => `${m.op}${m.num}${m.unit ? ` ${m.unit}` : ""}${m.when ? ` (${m.when})` : ""}`;
+
+/**
+ * Valores de una pieza frente a la nota (v0.5.6). Invariantes, no reglas por caso:
+ * 1. Cada cifra de la pieza tiene respaldo en el texto de SU paciente: mismo número, operador, unidad,
+ *    dato (si ambos lo dicen) y momento (si ambos lo dicen).
+ * 2. Sin momento explícito, los valores de un mismo dato van en el orden de la nota.
+ * 3. La vía de administración de la pieza está en la nota; una indicación con dosis no la pierde.
+ * 4. Los valores de la frase citada no se pierden. Se restaura la frase sola solo si es inequívoco
+ *    (frase literal, completa, de un solo dato, sin vía ni unidad cortada, pieza sin cifras propias).
+ * Cualquier otra diferencia queda en contradicción (texto): la decide el usuario.
+ */
+export function valueProblem(
+  note: string,
+  p: Pick<Piece, "text" | "quote"> & Partial<Pick<Piece, "patient" | "kind">>,
+  known?: KnownPatients,
+): ValueCheck {
+  const mine = measures(p.text);
+  const stems = valueStems(p.text);
+  const q = (p.quote ?? "").trim().replace(/[.;,]+$/, "");
+  const at = q ? literalAt(note, q) : -1;
+  const cap = (s: string) => s.trim().replace(/[.;,:]+$/, "").replace(/^\p{Ll}/u, (c) => c.toLocaleUpperCase("es"));
+  const fail = (text: string, said: string | null): ValueCheck => ({ problem: { cls: "incorrecta", field: "texto", text, ...(said ? { said } : {}) } });
+
+  const own = ownPatientText(note, at >= 0 ? { pos: at } : { label: p.patient ?? null }, known);
+  const ownM = measures(own);
+
+  // Oración de la frase citada, dentro del tramo de su paciente.
+  let fragment = "";
+  let sentence = own;
+  let tail = "";
+  let truncated = true;
+  if (at >= 0) {
+    const seg = segmentAt(note, at, known);
+    let sStart = seg.start;
+    let sEnd = seg.end;
+    for (const m of note.slice(seg.start, seg.end).matchAll(SENTENCE_END)) {
+      const pos = seg.start + m.index!;
+      if (pos < at) sStart = pos + 1;
+      else {
+        sEnd = pos;
+        break;
+      }
+    }
+    const qEnd = Math.min(at + q.length, sEnd);
+    truncated = qEnd < at + q.length;
+    fragment = note.slice(at, qEnd);
+    sentence = note.slice(sStart, sEnd);
+    tail = note.slice(at, sEnd);
+  }
+  const said = at >= 0 && measures(fragment).length ? cap(fragment) : null;
+
+  // 1. Respaldo de cada cifra. El dato se compara solo cuando hay evidencia de un cruce (la nota da a ese
+  // dato otro valor, o un mismo valor de la nota se reparte entre dos datos): una paráfrasis del nombre
+  // («cánulas» por «puntas») no es un cruce.
+  const usedBy = new Map<Measure, string | null>();
+  const supports: Measure[] = [];
+  const key = (a: string | null) => (a ? (ANALYTE_ALIAS[a] ?? a) : null);
+  for (const m of mine) {
+    const same = ownM.filter((n) => n.num === m.num);
+    if (!same.length) return fail(`«${p.text}» tiene valores que no están en la nota de este paciente (${m.num}).`, said);
+    const elsewhere = m.analyte ? ownM.find((n) => n.num !== m.num && key(n.analyte) === key(m.analyte) && !same.some((x) => key(x.analyte) === key(m.analyte))) : undefined;
+    if (elsewhere) return fail(`En la nota, ${show(elsewhere)} es de ese dato, no ${m.num}: la pieza dice «${p.text}».`, said);
+    const n = same.find((x) => x.op === m.op && x.unit === m.unit && sameAnalyte(m.analyte, x.analyte) && (!x.when || !m.when || x.when === m.when))
+      ?? same.find((x) => x.op === m.op && x.unit === m.unit && (!x.when || !m.when || x.when === m.when));
+    if (n) {
+      if (usedBy.has(n) && key(usedBy.get(n)!) !== key(m.analyte)) return fail(`La nota da ${n.num} una sola vez y la pieza lo usa para dos datos («${p.text}»).`, said);
+      // v0.5.7: el número no alcanza. La cláusula de la pieza que nombra el valor tiene que compartir al
+      // menos una palabra (o un sinónimo de la lista corta) con la cláusula de la nota que lo nombra. Si
+      // no, no se puede verificar que «Glucosa 9» sea el «Hb 9» de la nota: decide el usuario.
+      const shared = m.ctx.length && n.ctx.length ? m.ctx.some((w) => n.ctx.some((x) => key(x) === key(w))) : sameAnalyte(m.analyte, n.analyte);
+      if (!shared)
+        return fail(`En la nota, ${n.num} es de «${n.analyte}» y la pieza lo atribuye a «${m.analyte}» («${p.text}»): no se puede verificar que sea el mismo dato.`, said);
+      usedBy.set(n, m.analyte);
+      supports.push(n);
+      continue;
+    }
+    const x = same[0]!;
+    if (x.op !== m.op) return fail(`La nota dice «${x.op}${x.num}» y la pieza «${m.op}${m.num}».`, said);
+    const n2 = x;
+    if (n2.unit !== m.unit) return fail(`La nota dice «${n2.num}${n2.unit ? ` ${n2.unit}` : ""}» y la pieza «${m.num}${m.unit ? ` ${m.unit}` : ""}».`, said);
+    return fail(`En la nota, ${n2.num} es de «${n2.when}» y en la pieza de «${m.when}».`, said);
+  }
+  // 2. Orden de un mismo dato cuando la pieza no dice el momento.
+  const groups = new Map<string, Measure[]>();
+  for (const m of mine) {
+    const k = m.analyte ? (ANALYTE_ALIAS[m.analyte] ?? m.analyte) : "";
+    groups.set(k, [...(groups.get(k) ?? []), m]);
+  }
+  for (const g of groups.values()) {
+    if (g.length < 2 || g.some((m) => m.when)) continue;
+    const pos = g.map((m) => ownM.findIndex((n) => n.num === m.num && sameAnalyte(m.analyte, n.analyte)));
+    if (pos.some((x, i) => i > 0 && x < pos[i - 1]!))
+      return fail(`«${p.text}» cambia el orden de los valores de la nota (${g.map((m) => m.num).join(" → ")}); en la nota: ${[...pos].sort((a, b) => a - b).map((i) => show(ownM[i]!)).join(", ")}.`, said);
+  }
+  // 3. Vía de administración.
+  const tr = routesOf(p.text);
+  // La vía de la frase citada; si la frase no la dice, la de su oración (o del texto del paciente).
+  const fr = routesOf(fragment);
+  // v0.5.7: sin cita (o con una cita parcial sin vía), la vía de la oración de la nota que respalda los valores.
+  // La vía se busca en la cláusula del valor («furosemida 40 mg IV c/12h, dieta…»: IV es de la furosemida).
+  const sr = new Set(supports.flatMap((n) => [...routesOf(clauseAround(own, n.at))]));
+  const er = fr.size ? fr : sr.size ? sr : routesOf(at >= 0 ? sentence : own);
+  const extra = [...tr].filter((r) => !er.has(r));
+  if (extra.length) return fail(`La pieza dice vía ${extra.join(", ")} y la nota dice ${er.size ? [...er].join(", ") : "otra cosa"}.`, said);
+  const lostRoute = fr.size ? fr : sr;
+  if (p.kind === "indicacion" && mine.length && lostRoute.size && !tr.size) return fail(`«${p.text}» perdió la vía de la nota (${[...lostRoute].join(", ")}).`, said);
+
+  // 4. Valores perdidos.
+  if (at < 0) {
+    const qm = measures(q);
+    const lost = qm.filter((m) => !mine.some((x) => x.num === m.num));
+    if (lost.length) return fail(`«${p.text}» perdió valores de la frase original (${lost.map((m) => m.op + m.num).join(", ")}); la cita «${q}» no está tal cual en la nota, así que no se puede restaurar.`, null);
+    // La cita no trae cifras, pero la nota sí las da para ese dato: «Creatinina en descenso» sin 2.1 ni 1.6.
+    const named = ownM.filter((m) => m.analyte !== null && stems.has(m.analyte) && !mine.some((x) => x.num === m.num));
+    if (named.length)
+      return fail(`«${p.text}» no trae los valores que la nota da para ese dato (${[...new Set(named.map((m) => m.op + m.num))].join(", ")}); ${q ? `la cita «${q}» no está tal cual en la nota` : "no hay cita"}, así que no se puede restaurar.`, null);
+    return null;
+  }
+  const fm = measures(fragment);
+  const cm = measures(sentence);
+  const relevant = (m: Measure) => m.analyte !== null && stems.has(m.analyte);
+  const lost = cm.filter((n) => relevant(n) && !mine.some((m) => m.num === n.num));
+  const unattached = !mine.length && !cm.some(relevant) && fm.length > 0;
+  if (!lost.length && !unattached) return null;
+  // La frase citada no corta una cifra de su unidad («furosemida 40» de «furosemida 40 mg»).
+  const cut = fm.some((f) => cm.some((n) => n.num === f.num && n.unit !== f.unit));
+  const auto =
+    !mine.length && !truncated && !cut && fm.length > 0 && fm.every(relevant) && [...tr].every((r) => routesOf(fragment).has(r)) &&
+    lost.every((n) => fm.some((f) => f.num === n.num && f.analyte === n.analyte));
+  if (auto) return { restore: cap(fragment), lost: lost.map((n) => n.num) };
+  const tm = measures(tail);
+  const offer = tm.length && tm.every(relevant) && cm.filter(relevant).every((n) => tm.some((t) => t.num === n.num)) ? cap(tail) : null;
+  const which = (lost.length ? lost : fm).map(show).join(", ");
+  return fail(`«${p.text}» no conserva los valores de la nota (${which}); la frase citada no permite restaurarlos sin ambigüedad.`, offer);
 }

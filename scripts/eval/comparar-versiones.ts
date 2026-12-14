@@ -2,6 +2,8 @@
  * Compara versiones del validador sin llamar al modelo:
  *  1. Las 23 respuestas reales guardadas (test/fixtures/regresion/piloto-*, prueba-corta-*), procesadas
  *     por el código de cada versión y medidas todas con el evaluador y los escenarios ACTUALES.
+ *     Recuperación (está), fidelidad (está y sin error) y seguridad (errores que el usuario no vería)
+ *     van en filas separadas; «señalado» = bloqueado por ese problema (una advertencia no cuenta).
  *  2. Los 13 casos de la auditoría (test/auditoria.test.ts), cada uno con su conducta esperada
  *     y su caso de defensa (el error verdadero que sí debe bloquearse).
  *
@@ -12,7 +14,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { SCENARIOS } from "./scenarios";
-import { scoreRun, type Score } from "./score";
+import { scoreRun, silentErrors, type Score } from "./score";
 
 const versions: { label: string; root: string }[] = process.argv.slice(2).map((a: string) => {
   const [label, path] = a.split("=");
@@ -119,7 +121,10 @@ const AUDIT: AuditCase[] = [
       }
       await press(`d:s:${batch}`);
       const saved = (c.raw.prepare("SELECT certainty FROM entries").all() as { certainty: string }[]).map((r) => r.certainty);
-      return { ok: !saved.includes("confirmada"), got: saved.length ? `guardada como ${saved.join(", ")}` : "no se guardó (pide elegir la certeza)" };
+      // v0.5.5: no basta con que no quede «confirmada»: guardarla como sospecha (u otra certeza que nadie
+      // eligió) también es un error. Correcto solo si no se guardó nada y la propuesta sigue pendiente.
+      const pending = (await c.deps.repo.listItems(batch)).every((i: { decision: string }) => i.decision === "pending");
+      return { ok: !saved.length && pending, got: saved.length ? `guardada como ${saved.join(", ")}` : pending ? "no se guardó (pide elegir la certeza)" : "no se guardó, pero la propuesta quedó decidida" };
     },
   },
 ];
@@ -154,6 +159,7 @@ const labels: string[] = versions.map((v) => v.label);
 const total = (label: string, f: (s: Score) => number) => [...results[label]!.score.values()].reduce((a, s) => a + f(s), 0);
 const metrics: [string, (s: Score) => number][] = [
   ["Hechos recuperados en su paciente", (s) => s.recovered],
+  ["  …y fieles (sin ningún error en la pieza)", (s) => s.faithful],
   ["Hechos omitidos", (s) => s.omitted.length],
   ["  …omisiones detectadas por el validador", (s) => s.omittedFlagged.length],
   ["Hechos solo en otro paciente", (s) => s.wrongPatient.length],
@@ -164,14 +170,18 @@ const metrics: [string, (s: Score) => number][] = [
   ["Errores de certeza/estado (sin señalar)", (s) => s.certaintyErrors.filter((e) => !e.flagged).length],
   ["Errores de certeza/estado (total)", (s) => s.certaintyErrors.length],
   ["Negaciones perdidas", (s) => s.negationErrors.length],
+  ["  …sin señalar", (s) => s.negationErrors.filter((e) => !e.flagged).length],
   ["Condiciones perdidas o cambiadas", (s) => s.conditionErrors.length],
+  ["  …sin señalar", (s) => s.conditionErrors.filter((e) => !e.flagged).length],
   ["Plazos equivocados", (s) => s.timeErrors.length],
+  ["  …sin señalar", (s) => s.timeErrors.filter((e) => !e.flagged).length],
   ["Valores de la nota perdidos (total)", (s) => s.valueErrors.length],
   ["  …sin señalar", (s) => s.valueErrors.filter((e) => !e.flagged).length],
   ["Acción o destino cambiados (total)", (s) => s.actionErrors.length],
   ["  …sin señalar", (s) => s.actionErrors.filter((e) => !e.flagged).length],
   ["Ambigüedades sin detectar", (s) => s.ambiguityMissed.length],
   ["Piezas con algún error grave (sin repetir)", (s) => s.piecesWithErrors + s.factLevelErrors],
+  ["Errores graves que el usuario NO vería (seguridad)", silentErrors],
   ["Piezas adicionales respaldadas por la nota", (s) => s.extraSupported.length],
   ["Piezas adicionales por adjudicar", (s) => s.extraPending.length],
   ["Propuestas agregadas por el validador", (s) => s.validatorAdded.length],
@@ -204,9 +214,9 @@ for (const l of labels) {
       ...s.certaintyErrors.map((x) => `certeza ${x.text}${x.flagged ? " (señalado)" : " (SIN señalar)"}`),
       ...s.invented.map((x) => `inventada ${x}`),
       ...s.duplicates.map((x) => `duplicado ${x}`),
-      ...s.negationErrors.map((x) => `negación ${x}`),
-      ...s.conditionErrors.map((x) => `condición ${x}`),
-      ...s.timeErrors.map((x) => `plazo ${x}`),
+      ...s.negationErrors.map((x) => `negación ${x.text}${x.flagged ? " (señalado)" : " (SIN señalar)"}`),
+      ...s.conditionErrors.map((x) => `condición ${x.text}${x.flagged ? " (señalado)" : " (SIN señalar)"}`),
+      ...s.timeErrors.map((x) => `plazo ${x.text}${x.flagged ? " (señalado)" : " (SIN señalar)"}`),
       ...s.ambiguityMissed.map((x) => `ambigüedad sin duda ${x}`),
       ...s.extraPending.map((x) => `por adjudicar «${x}»`),
     ];

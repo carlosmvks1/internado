@@ -1,5 +1,5 @@
 import type { Deps } from "./bot";
-import { changeTask } from "./reminders";
+import { miniData } from "./miniData";
 import { page } from "./miniPage";
 
 const encoder = new TextEncoder();
@@ -38,21 +38,10 @@ export async function miniApp(req: Request, token: string, deps: Deps): Promise<
   }
   if (req.method !== "POST") return reply(null, 405);
   if (!await authorized(req.headers.get("X-Telegram-Init-Data") ?? "", token, deps)) return reply(null, 401);
-  const chat = deps.config.allowedUserId;
   try {
     const input = await req.json<Record<string, unknown>>().catch(() => null);
-    if (input?.op === "list") {
-      const tasks = await deps.repo.listTasks(chat, ["pendiente", "en_espera"], 101);
-      return reply({ more: tasks.length > 100, tasks: tasks.slice(0, 100).map(t => ({
-        id: t.id, episode: t.episode_id, label: t.patient_label, action: t.action,
-        status: t.status, due: t.due_text ?? t.due_time, version: t.updated_at
-      })) });
-    }
-    if (input?.op !== "done" || typeof input.id !== "number" || !Number.isSafeInteger(input.id)) return reply(null, 400);
-    const task = await deps.repo.getTask(input.id);
-    if (!task || task.chat_id !== chat) return reply(null, 404);
-    if (task.status === "hecha" || task.updated_at !== input.version || task.status !== input.status ||
-        task.episode_id !== input.episode || task.patient_label !== input.label || task.action !== input.action) return reply(null, 409);
-    return await changeTask(task.id, { status: "hecha" }, deps, task) ? reply({ ok: true }) : reply(null, 409);
+    if (!input || typeof input !== "object") return reply(null, 400);
+    const result = await miniData(input, deps);
+    return reply(result.body, result.status);
   } catch { return reply(null, 500); }
 }

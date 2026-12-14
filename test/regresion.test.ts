@@ -28,7 +28,7 @@ interface Fixture {
 /** Más es peor. */
 const WORSE_IF_HIGHER = [
   "omitted", "wrongPatient", "invented", "duplicates", "patient", "patientUnflagged", "certainty", "certaintyUnflagged",
-  "negation", "condition", "time", "values", "action", "valuesUnflagged", "actionUnflagged", "ambiguityMissed", "unnecessaryDoubts", "extraPending", "unnecessaryBlocks", "piecesWithErrors",
+  "negation", "condition", "time", "values", "action", "valuesUnflagged", "actionUnflagged", "negationUnflagged", "conditionUnflagged", "timeUnflagged", "ambiguityMissed", "unnecessaryDoubts", "extraPending", "unnecessaryBlocks", "piecesWithErrors",
 ] as const;
 
 for (const f of files) {
@@ -40,6 +40,7 @@ for (const f of files) {
     const now = summary(scoreRun(sc, r));
     for (const k of WORSE_IF_HIGHER) if (fx.score[k] !== undefined) assert.ok(now[k] <= fx.score[k], `${k}: ${now[k]} (grabado: ${fx.score[k]})`);
     assert.ok(now.recovered >= fx.score.recovered, `recuperadas: ${now.recovered} (grabado: ${fx.score.recovered})`);
+    if (fx.score.faithful !== undefined) assert.ok(now.faithful >= fx.score.faithful, `fieles: ${now.faithful} (grabado: ${fx.score.faithful})`);
     // Un error que el evaluador más estricto descubrió solo es aceptable si el usuario lo ve antes de guardar.
     for (const r of fx.remediciones ?? []) assert.ok(r.motivo.length > 20, `re-medición sin motivo (${r.version})`);
     if (fx.score.writing !== null) assert.ok((now.writing ?? 0) >= fx.score.writing, `redacción: ${now.writing} (grabado: ${fx.score.writing})`);
