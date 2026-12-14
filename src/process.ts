@@ -109,7 +109,11 @@ export async function runBatch(batchId: number, deps: Deps): Promise<void> {
     const promptNotes = notes.map((n, i) => ({ n: i + 1, time: formatTime(n.sent_at, deps.config.timeZone), text: n.text }));
     // Pacientes registrados: así «TEP» no se toma por siglas y «JKL:» (sin ficha) sí se reconoce como paciente.
     const active = await repo.listEpisodes(batch.chat_id, "activo", 500);
-    const known = { siglas: active.map((e) => e.alias), beds: active.flatMap((e) => (e.bed ? [e.bed] : [])) };
+    const known = {
+      siglas: active.map((e) => e.alias),
+      beds: active.flatMap((e) => (e.bed ? [e.bed] : [])),
+      pairs: active.map((e) => ({ sigla: e.alias, bed: e.bed })),
+    };
     const result = await interpretNotes(deps.ai, promptNotes, model, known);
     const noteId = (n: number) => notes[n - 1]?.id;
 

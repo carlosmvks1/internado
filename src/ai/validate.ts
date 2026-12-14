@@ -10,6 +10,7 @@ import {
   patientSegments,
   pieceClause,
   revocationProblem,
+  notePatientText,
   ownPatientText,
   ownQuote,
   samePatient,
@@ -162,6 +163,7 @@ export function validateDraft(raw: unknown, notes: PromptNote[], known?: KnownPa
   taskNs.clear();
   for (const t of draft.pieces) taskNs.add(t.n);
 
+  const clauseOf = new Map<number, string | null>();
   for (const t of draft.pieces) {
     const label = describe(t);
     const sourceText = t.source_notes.map((s) => byN.get(s)?.text ?? "").join("\n");
@@ -174,6 +176,7 @@ export function validateDraft(raw: unknown, notes: PromptNote[], known?: KnownPa
     // una negación o una condición de otra cosa. Nada se reemplaza: si no coincide, la pieza se bloquea.
     const located = pieceClause(sourceText, t);
     const clause = located?.text ?? null;
+    clauseOf.set(t.n, clause);
     const evidence = t.quote ?? t.text;
     for (const check of [negationProblem, tentativeProblem, conditionProblem, dayProblem, actionProblem] as const) {
       const pr = check(clause, t);
@@ -185,7 +188,12 @@ export function validateDraft(raw: unknown, notes: PromptNote[], known?: KnownPa
     // quedan en blanco, sin mover posiciones).
     const clauseAt = clause ? sourceText.indexOf(clause) : -1;
     const own = ownPatientText(sourceText, clauseAt >= 0 ? { pos: clauseAt } : { label: t.patient }, known);
-    const revoked = revocationProblem(own, clause, t);
+    // v0.5.7: también las notas POSTERIORES del lote que el modelo no citó, en lo que dicen de este
+    // paciente (por cama o por siglas; la cama reutilizada por otro paciente no cuenta). Una nota sin
+    // paciente se incluye: no se sabe de quién es, así que se revisa.
+    const first = Math.min(...t.source_notes.filter((s) => byN.has(s)));
+    const later = notes.filter((n) => n.n > first && !t.source_notes.includes(n.n)).map((n) => notePatientText(n.text, t.patient, known));
+    const revoked = revocationProblem([own, ...later].join("\n"), clause, t);
     if (revoked) blockPiece(issues, t, revoked);
     if (!clause && !revoked && (t.kind === "encargo" || t.kind === "indicacion")) {
       // Sin cláusula ubicada: si la nota niega algo que la pieza nombra, no se puede saber a qué se refiere.
@@ -249,6 +257,21 @@ export function validateDraft(raw: unknown, notes: PromptNote[], known?: KnownPa
     }
   }
 
+  // «Usar la frase de la nota» cuando una frase abarca varias piezas (v0.5.7): cada una recibe solo su
+  // parte («tomar hemocultivo #1 ahora y hemocultivo #2 en 30 minutos»). Si no se puede repartir sin
+  // ambigüedad, no se ofrece la frase: el usuario edita esa pieza.
+  for (const i of issues) {
+    const c = i.contradiction;
+    if (!c || c.field !== "texto" || !c.said || i.task === undefined) continue;
+    const clause = clauseOf.get(i.task);
+    const siblings = draft.pieces.filter((x) => x.n !== i.task && clause && clauseOf.get(x.n) === clause);
+    const t = draft.pieces.find((x) => x.n === i.task);
+    if (!siblings.length || !t || !clause) continue;
+    const part = ownPart(clause, t, siblings);
+    c.said = part;
+    if (!part) c.reason += " La frase de la nota abarca varias tareas y no se puede repartir sin ambigüedad: editá esta pieza (✏️ Texto).";
+  }
+
   // Nota con varios pacientes: un tramo sin ninguna pieza se agrega como propuesta bloqueada
   // (con su paciente tal como está escrito), para confirmarla o descartarla. Las demás no se tocan.
   for (const note of notes) {
@@ -257,7 +280,7 @@ export function validateDraft(raw: unknown, notes: PromptNote[], known?: KnownPa
       // También las piezas que citan notas inexistentes: la IA a veces numera las oraciones como notas.
       const mine = draft.pieces.filter((t) => t.source_notes.includes(note.n) || t.source_notes.every((x) => !byN.has(x)));
       const inSegment = (t: Piece) => {
-        if (samePatient(t.patient, seg.label)) return true;
+        if (samePatient(t.patient, seg.label, known)) return true;
         const q = (t.quote ?? "").trim();
         const at = q ? note.text.toLowerCase().indexOf(q.toLowerCase()) : -1;
         if (at >= 0) return at >= seg.start && at < seg.end;
@@ -341,6 +364,31 @@ function sameOrderFamily(a: VerbClass, b: VerbClass): boolean {
   return a === b && a !== "otro";
 }
 
+/**
+ * La parte de una frase coordinada («A y B», «A, B») que corresponde a una pieza: la única que contiene
+ * algo propio de esa pieza (que no dicen las otras piezas de la misma frase). Si la parte no trae verbo,
+ * hereda el de la frase («tomar hemocultivo #1 ahora y hemocultivo #2…» → «Tomar hemocultivo #2…»).
+ * null si no hay exactamente una.
+ */
+function ownPart(clause: string, t: Piece, siblings: Piece[]): string | null {
+  // Con los números de un dígito («#1», «#2»), que contentStems omite.
+  const stems = (x: string) => [...contentStems(x), ...(normalized(x).match(/(?<![\p{L}\d])\d(?![\p{L}\d])/gu) ?? [])];
+  const others = new Set(siblings.flatMap((x) => stems(x.text)));
+  const mine = stems(t.text).filter((w) => !others.has(w) && !orderVerb(w));
+  if (!mine.length) return null;
+  const parts = clause.split(/\s*,\s*|\s+(?:y|e)\s+/u).filter((x) => x.trim());
+  if (parts.length < 2) return null;
+  const hits = parts.filter((x) => stems(x).some((w) => mine.includes(w)));
+  if (hits.length !== 1) return null;
+  let part = hits[0]!.trim();
+  if (!orderVerb(part)) {
+    const verb = orderVerb(parts[0]!) ? parts[0]!.trim().split(/\s+/)[0]! : null;
+    if (!verb) return null;
+    part = `${verb} ${part}`;
+  }
+  return part.replace(/^\p{Ll}/u, (ch) => ch.toLocaleUpperCase("es"));
+}
+
 function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[], known?: KnownPatients): void {
   const byN = new Map(notes.map((n) => [n.n, n]));
   const silent = (task: number, text: string) => issues.push({ kind: "correction", task, text, silent: true });
@@ -418,7 +466,7 @@ function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[], kno
 
   // 2. Motivo ↔ encargo del mismo estudio (mismo paciente). Solo si hay exactamente uno.
   for (const m of draft.pieces.filter((x) => x.kind === "motivo")) {
-    const orders = draft.pieces.filter((x) => x.kind === "encargo" && samePatient(x.patient, m.patient));
+    const orders = draft.pieces.filter((x) => x.kind === "encargo" && samePatient(x.patient, m.patient, known));
     if (!m.subject) {
       const linked = orders.filter((o) => m.related_to.includes(o.n) || o.related_to.includes(m.n));
       if (linked.length === 1) {
@@ -460,7 +508,7 @@ function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[], kno
       const b = draft.pieces[j]!;
       // Mismo paciente («cama 1 ABC» = «ABC»), misma condición, dependencia y plazo. Sin paciente no se
       // fusiona: dos piezas sin paciente pueden ser de personas distintas.
-      if (!a.patient || !b.patient || !samePatient(a.patient, b.patient) || conditionKey(a.text) !== conditionKey(b.text) ||
+      if (!a.patient || !b.patient || !samePatient(a.patient, b.patient, known) || conditionKey(a.text) !== conditionKey(b.text) ||
           a.depends_on !== b.depends_on || a.due_kind !== b.due_kind || timing(a) !== timing(b)) continue;
       let pair: [Piece, Piece] | null = null;
       if (a.kind === "encargo" && b.kind === "encargo") {
@@ -555,7 +603,7 @@ function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[], kno
       const isBed = /^(cama\s*|c)?\d+[a-z]?$/i.test(t.patient.trim());
       const isBoth = /\d/.test(t.patient) && /[a-z]{2}/i.test(t.patient.replace(/cama/i, ""));
       const group = isBoth ? [...before.beds, ...before.siglas] : isBed ? before.beds : before.siglas;
-      if (group.length && !group.some((g) => samePatient(g, t.patient))) {
+      if (group.length && !group.some((g) => samePatient(g, t.patient, known))) {
         // Se conserva la referencia de la IA y el vínculo queda manual.
         issues.push({
           kind: "warning",
