@@ -25,8 +25,8 @@ sobre una base migrada más nueva, salvo lo indicado.
 | v0.5.6 (candidata anterior) | (rama `claude/intelligent-mayer-2uoh2h`) | — | **sin desplegar** | 0001–0006 (sin cambios) | Corrige la auditoría de Codex sobre 273ed98: la cita y la redacción aisladas por paciente; cifras con respaldo en el texto de su paciente (dato, operador, unidad, momento, orden, vía); vigencia en todas las notas del paciente; negación término por término; solicitar ≠ tomar; trazas reparables. Identificador de evaluación `49a6c94af11687c3…` (docs/eval/candidata-v0.5.6.md, docs/v0.5-expediente.md §5h) |
 | v0.5.7 (validador) | (rama `claude/intelligent-mayer-2uoh2h`) | — | **sin desplegar** | 0001–0006 (sin cambios) | Cierra la ronda de correcciones del validador (auditoría de Codex sobre e6da128): etiquetas «C1» sin «:», cama reutilizada, valor asociado a su concepto, vía sin cita, verbos fuera de la tabla, vigencia en notas posteriores no citadas, «Usar la frase de la nota» repartida entre varias tareas. Identificador de evaluación `1a2338c7640c1bb6…` (docs/eval/candidata-v0.5.7.md, docs/v0.5-expediente.md §5i) |
 | v0.6 (candidata) | (rama `claude/intelligent-mayer-2uoh2h`) | — | **sin desplegar** | 0001–0006 (sin cambios) | /ronda: resumen de la jornada (vencidas, próximas por hora anotada, por paciente y cama, en espera, generales) sobre las mismas tareas, sin IA, hora de Honduras, cama reutilizada sin herencia. Modelo reutilizable desde la Mini App (docs/v0.6-ronda.md, demostración en docs/demo/jornada-v0.6.md) |
-| v0.6.1 | (rama `claude/friendly-cray-hpg2f3`) | — | `bdf1dfed` (2026-12-14) | 0001–0006 | Integra la Mini App de Codex (3fdf075) con /ronda v0.6. `MINI_APP_ENABLED=1`, origen `https://ronda-md.carlosmuricar.workers.dev`. /ronda siempre en el menú, /ic con la Mini App. 0006 aplicada en producción. Punto de restauración: versión `ae89e98c` (v0.4.3) y marcador D1 `00000114-00000000-00005141-6d228365233922afc86631728e3bb723`. Demostración en docs/demo/medicina-interna.md |
-| v0.6.2 (F0) | (rama `claude/relaxed-fermi-3x5gzo`) | — | **sin desplegar** | 0001–0006 (sin cambios) | Identificación inequívoca de tareas sin vincular en todas las vistas del bot, recorte de /ronda por tareas completas (incluidas las de varias líneas), editMessage sin recorte silencioso, todas las tareas con botón (páginas de 30). Sin mover vencidas ni archivar (docs/investigacion-ux/F0.md) |
+| v0.6.1 | `1d91435` (código de `06359c2`; `main`) | `v0.6.1` (local, falta empujar) | `bdf1dfed` (2026-12-14) | 0001–0006 | Integra la Mini App de Codex (3fdf075) con /ronda v0.6. `MINI_APP_ENABLED=1`, origen `https://ronda-md.carlosmuricar.workers.dev`. /ronda siempre en el menú, /ic con la Mini App. 0006 aplicada en producción. Punto de restauración: versión `ae89e98c` (v0.4.3) y marcador D1 `00000114-00000000-00005141-6d228365233922afc86631728e3bb723`. Demostración en docs/demo/medicina-interna.md |
+| v0.6.2 (F0) | `36bc6da` | `v0.6.2` (propuesta, sin empujar) | `3115273c-017f-4bbc-85c2-488844ae41cc` (2026-12-14 23:35 UTC) | 0001–0006 (sin cambios) | Identificación inequívoca de tareas sin vincular en todas las vistas del bot, recorte de /ronda por tareas completas (incluidas las de varias líneas), editMessage sin recorte silencioso, todas las tareas con botón (páginas de 30). Sin mover vencidas ni archivar (docs/investigacion-ux/F0.md). Desplegado desde un árbol limpio en `36bc6da`, mismos bindings, variables, secreto, crons y cola que v0.6.1. Punto de restauración: versión `bdf1dfed-9804-430e-8498-5c035224a0da` (v0.6.1, `npx wrangler versions deploy bdf1dfed-9804-430e-8498-5c035224a0da@100`); D1 sin cambios, marcador `0000011b-00000008-00005141-7d1aff4279b8efc06f659b3a28971f7c` |
 
 Volver de v0.4.1 a v0.4 sobre una base con 0005: funciona (las columnas nuevas se ignoran), pero el
 índice `reminders_once` ya no cuenta los avisos fallidos, así que la v0.4 podría reprogramar una
@@ -46,6 +46,18 @@ git push origin v0.2.1 v0.2.2 v0.3 v0.3.1 v0.4 v0.4.1 v0.4.2 v0.4.3
 
 ## Puntos de restauración de D1
 
+- Al desplegar v0.6.2 (2026-12-14, sin migraciones): bookmark
+  `0000011b-00000008-00005141-7d1aff4279b8efc06f659b3a28971f7c`.
 - Antes de la migración 0005 (v0.4.1, 2026-12-07): bookmark
   `000000c7-00000026-0000513a-f6faef58537027cbf9dba09df458069a`
   (`npx wrangler d1 time-travel restore ronda-md --bookmark=<bookmark>`; D1 los conserva 30 días).
+
+## Pendientes técnicos
+
+- **Ediciones largas fuera de `show()`** (observado por Codex al revisar v0.6.2). Desde v0.6.2,
+  `editMessage` rechaza un texto de más de 4096 caracteres en lugar de cortarlo. `show()` (bot.ts)
+  recupera ese caso enviando mensajes nuevos, pero hay llamadas directas a `editMessage` que no pasan
+  por `show()`: `process.ts` (cabecera y vista del borrador, ítem procesado), `bot.ts` (edición de
+  ítems, elección de paciente, cierre de un recordatorio). `patientFlow.ts` tiene su propio `show()` con el mismo respaldo. Varias ignoran el error
+  con `.catch(() => undefined)`, así que un texto demasiado largo dejaría el mensaje anterior sin
+  actualizar. Revisar después, fuera del alcance de v0.6.2.
