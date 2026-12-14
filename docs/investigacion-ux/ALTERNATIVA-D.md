@@ -2,6 +2,8 @@
 
 Estado: **propuesta para aprobar antes de F1**. No hay código de D implementado. Todos los datos de los wireframes son ficticios.
 
+> **14/12:** aprobada la arquitectura de D; el tablero D2 y la ficha de este documento **no** están aprobados. Los reemplaza la iteración D3 (`D3.md`). En F1, «🆕 Desde ayer» pasa a llamarse «Registros desde ayer»: filtrar por fecha no es una comparación clínica. Los botones de colores y el texto gris de estos wireframes no existen en Telegram; D3 no los usa.
+
 D combina las ventajas de las alternativas del informe:
 - **A (chat primero):** capturar sin abrir nada.
 - **B (tablero + Mini App):** un tablero que responde «qué hago ahora».

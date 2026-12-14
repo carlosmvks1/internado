@@ -1,0 +1,50 @@
+[
+  {
+    "parse_mode": "HTML",
+    "text": "<b>🛏 Cama 1 · JRM</b> · M · 58 años · día 4\nMedicina Interna · Sala B · ingresó 11/12\n<b>🩺 Diagnósticos consignados · 3</b>\n1. Neumonía adquirida en la comunidad\n2. Diabetes mellitus tipo 2 descompensada\n3. Hipertensión arterial crónica\n💭 Sospecha (Dr, 13/12): broncoaspiración como origen de la neumonía\n<b>📁 Antecedentes:</b> DM2 desde hace 10 años, en metformina. HTA en losartán. Niega alergias medicamentosas.\n<b>🗒 Registros desde ayer 07:00 · 5</b>\n🩺 14/12 08:10 (pase) Tos menos productiva; SatO2 94 % al aire ambiente\n🧪 14/12 06:00 Glucometría 286 mg/dL\ny 3 más → 📈 Evolución\n<b>📋 Pendientes · 3</b> · ⏸ 1 en espera\n⏰ antes de las <b>12:00</b> · en 15 min: Ajustar esquema de insulina con el residente\n⚠️ 11 sin vincular «Cama 1» o «JRM»",
+    "reply_markup": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "🧪 Resultados 6",
+            "callback_data": "p:r:1"
+          },
+          {
+            "text": "💊 Indicaciones 4",
+            "callback_data": "p:i:1"
+          }
+        ],
+        [
+          {
+            "text": "📈 Evolución",
+            "callback_data": "p:e:1"
+          },
+          {
+            "text": "📋 Pendientes 4",
+            "callback_data": "p:t:1"
+          }
+        ],
+        [
+          {
+            "text": "◀ 6 DSG",
+            "callback_data": "p:v:6"
+          },
+          {
+            "text": "🗂 Ronda",
+            "callback_data": "v:r:1"
+          },
+          {
+            "text": "📱 App",
+            "web_app": {
+              "url": "https://ronda-md.example/ronda"
+            }
+          },
+          {
+            "text": "2 MLC ▶",
+            "callback_data": "p:v:2"
+          }
+        ]
+      ]
+    }
+  }
+]
