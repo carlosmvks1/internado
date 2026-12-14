@@ -9,7 +9,8 @@ import type { Reminder, Task } from "../src/db";
 import type { EpisodeView } from "../src/patients";
 import { taskTitle, taskWho } from "../src/patients";
 import { reminderView } from "../src/reminders";
-import { buildRonda, fitLines, rondaKeyboard, rondaText, rondaView, TASK_BUTTONS_PER_PAGE, type RondaInput } from "../src/ronda";
+import { buildRonda, fitBlocks, rondaBlocks, rondaKeyboard, rondaText, rondaView, TASK_BUTTONS_PER_PAGE, type RondaInput } from "../src/ronda";
+import { HttpTelegramClient, TelegramApiError } from "../src/telegram";
 import { boardView, fichaText } from "../src/board";
 
 const TZ = "America/Tegucigalpa";
@@ -123,12 +124,13 @@ test("F0-3 · el mensaje se recorta por líneas completas y dice qué falta", ()
   assert.match(`✂️ ${footer}`, /^✂️ No entra todo en un mensaje: faltan \d+ líneas desde la tarea \d+\.\nLas \d+ tareas tienen su número en los botones \(◀ ▶ cambian de página\); la lista completa está en \/pendientes\.$/);
 });
 
-test("F0-4 · fitLines no separa una tarea de su línea de plazo", () => {
+test("F0-4 · el recorte no separa una tarea de su línea de plazo", () => {
   const { eps, tasks } = capturas();
   const m = buildRonda(input({ episodes: eps, tasks }));
+  const blocks = rondaBlocks(m);
   const text = rondaText(m);
   for (let max = 600; max < text.length; max += 137) {
-    const out = fitLines(text, max, m).split("\n\n✂️ ")[0]!.split("\n");
+    const out = fitBlocks(blocks, max, m).split("\n\n✂️ ")[0]!.split("\n");
     const last = out.at(-1)!;
     const idx = text.split("\n").indexOf(last);
     const next = text.split("\n")[idx + 1];
@@ -165,4 +167,159 @@ test("F0-6 · el modo compacto nombra las tareas que no lista, por número", () 
   const hidden = p2.pending.slice(2).map((r) => r.n);
   assert.ok(hidden.length > 0);
   assert.match(text, new RegExp(`… y ${hidden.length} más: ${hidden.join(", ")} \\(tocá su número abajo\\)`));
+});
+
+// ───────────── F0-A · tareas de varias líneas ─────────────
+
+const VO = "Valorar paso a vía oral\nsi cumple 48 horas afebril\ny lo autoriza el residente";
+const VO_LINES = ["Valorar paso a vía oral", "si cumple 48 horas afebril", "y lo autoriza el residente"];
+
+/** Escenario con la tarea de tres líneas en cada sección de /ronda: vencida, próxima, sin hora, en espera, general y sin vincular. */
+function multilinea() {
+  const { eps, tasks } = capturas();
+  const on = (i: number, x: Partial<Task>) => T({ episode_id: eps[i]!.id, patient: String(i + 1), patient_label: label(eps[i]!), action: VO, ...x });
+  tasks.push(
+    on(4, { due_time: "10:00", due_kind: "antes_de", due_at: "2026-12-14T16:00:00Z" }), // vencida hoy
+    on(4, { due_time: "14:00", due_kind: "a_las", due_at: "2026-12-14T20:00:00Z" }), // más tarde hoy
+    on(4, {}), // sin hora
+    on(4, { status: "en_espera" }),
+    T({ action: VO }), // general
+    T({ patient: "Cama 5", action: VO, created_at: "2026-12-09T06:00:00Z" }), // sin vincular
+  );
+  for (let k = 0; k < 20; k++) tasks.push(T({ episode_id: eps[k % 6]!.id, patient_label: label(eps[k % 6]!), action: `Reclamar resultado pendiente número ${k + 1} del laboratorio central` }));
+  return { eps, tasks };
+}
+
+/** Toda aparición visible de la acción va seguida de sus dos condiciones; si tiene plazo, también de él. */
+function assertWhole(text: string, where: string) {
+  const lines = text.split("\n");
+  lines.forEach((l, i) => {
+    if (!l.endsWith(VO_LINES[0]!) && !l.includes(`${VO_LINES[0]} · `)) return;
+    assert.equal(lines[i + 1]?.trim(), VO_LINES[1], `${where}: falta «${VO_LINES[1]}» después de «${l}»`);
+    assert.ok(lines[i + 2]?.trim().startsWith(VO_LINES[2]!), `${where}: falta «${VO_LINES[2]}» después de «${l}»`);
+  });
+  // Ninguna condición queda visible sin su acción.
+  lines.forEach((l, i) => {
+    if (l.trim() === VO_LINES[1]) assert.ok((lines[i - 1] ?? "").endsWith(VO_LINES[0]!), `${where}: condición sin acción`);
+  });
+}
+
+test("F0-7 · una acción de varias líneas se muestra completa en cada sección de /ronda", () => {
+  const { eps, tasks } = multilinea();
+  const m = buildRonda(input({ episodes: eps, tasks }));
+  for (const compact of [false, true]) {
+    const text = rondaText(m, compact);
+    assertWhole(text, compact ? "compacto" : "completo");
+    // Las líneas de continuación llevan sangría: se leen como parte de la tarea, no como otra.
+    assert.match(text, /\d+\. Cama 5 · RAM · Valorar paso a vía oral\n   si cumple 48 horas afebril\n   y lo autoriza el residente\n   🔴 vencida · era antes de las 10:00/);
+    assert.match(text, /\d+\. «Cama 5» · anotada 09\/12 · Valorar paso a vía oral\n   si cumple 48 horas afebril\n   y lo autoriza el residente$/m);
+  }
+  // En la lista por paciente el plazo va en su propia línea, no pegado a la condición.
+  assert.match(rondaText(m), /^      y lo autoriza el residente\n      🔴 antes de las 10:00$/m);
+});
+
+test("F0-8 · el recorte conserva o quita la tarea de varias líneas entera, en cualquier límite", () => {
+  const { eps, tasks } = multilinea();
+  const m = buildRonda(input({ episodes: eps, tasks }));
+  for (const compact of [false, true]) {
+    const blocks = rondaBlocks(m, compact);
+    const full = rondaText(m, compact);
+    let cuts = 0;
+    for (let max = 200; max <= full.length + 50; max += 7) {
+      const out = fitBlocks(blocks, max, m);
+      assert.ok(out.length <= max || max < 400, `excede ${max}: ${out.length}`);
+      const body = out.split("\n\n✂️ ")[0]!;
+      assertWhole(body, `max ${max}${compact ? " compacto" : ""}`);
+      // Ninguna línea del cuerpo es un pedazo: todas existen tal cual en el texto completo.
+      const all = new Set(full.split("\n"));
+      for (const l of body.split("\n")) assert.ok(all.has(l), `línea alterada en ${max}: «${l}»`);
+      if (out !== full) cuts++;
+    }
+    assert.ok(cuts > 100, "el barrido tiene que ejercitar muchos cortes");
+  }
+});
+
+test("F0-9 · rondaView con 60 abiertas y tareas de varias líneas: ≤ 3800 y sin condiciones perdidas", () => {
+  const { eps, tasks } = multilinea();
+  assert.ok(tasks.length >= 60);
+  const m = buildRonda(input({ episodes: eps, tasks, inbox: 1 }));
+  for (const banner of [undefined, { text: "✅ Hecha: Valorar paso a vía oral\nsi cumple 48 horas afebril\ny lo autoriza el residente" }]) {
+    const v = rondaView(m, banner);
+    assert.ok(v.text.length <= 3800, String(v.text.length));
+    assertWhole(v.text.split("\n\n✂️ ")[0]!, "rondaView");
+  }
+});
+
+test("F0-10 · editMessage no recorta en silencio un texto que excede 4096", async () => {
+  const calls: string[] = [];
+  const tg = new HttpTelegramClient("x", async (url: RequestInfo | URL) => { calls.push(String(url)); return new Response(JSON.stringify({ ok: true, result: true })); });
+  const long = `${VO}\n${"x".repeat(4100)}`;
+  await assert.rejects(tg.editMessage(1, 2, long), (e: unknown) => e instanceof TelegramApiError && /too long/.test(e.description));
+  assert.equal(calls.length, 0, "no debe llegar a Telegram");
+  await tg.editMessage(1, 2, VO);
+  assert.equal(calls.length, 1);
+});
+
+// ───────────── F0-B · el volumen exacto de las capturas: 42 abiertas ─────────────
+
+/** Capturas originales del 14/12: 37 pendientes · 7 vencidas · 5 con hora hoy · 5 en espera · 2 hechas hoy · 1 nota sin procesar. */
+function capturas42() {
+  const { eps, tasks } = capturas();
+  tasks.push(
+    T({ patient: "Cama 3", action: "pedir perfil lipídico", created_at: "2026-12-09T06:00:00Z" }),
+    T({ patient: "Cama 6", action: "revisar glucometrías", created_at: "2026-12-10T06:00:00Z" }),
+  );
+  return { eps, tasks, extra: { doneToday: 2, inbox: 1 } };
+}
+
+test("F0-11 · escenario de 42 abiertas: los conteos de la cabecera coinciden con las capturas", () => {
+  const { eps, tasks, extra } = capturas42();
+  const m = buildRonda(input({ episodes: eps, tasks, ...extra }));
+  const s = m.summary;
+  assert.deepEqual(
+    { open: s.pending + s.waiting, pending: s.pending, overdue: s.overdue, dueToday: s.dueToday, waiting: s.waiting, done: s.doneToday, inbox: s.inbox, active: s.activePatients },
+    { open: 42, pending: 37, overdue: 7, dueToday: 5, waiting: 5, done: 2, inbox: 1, active: 6 },
+  );
+  const text = rondaView(m).text;
+  assert.match(text, /^📌 37 pendientes · 🔴 7 vencidas · ⏰ 5 con hora hoy · ⏸ 5 en espera · ✅ 2 hechas hoy$/m);
+  assert.match(text, /^📥 1 nota sin procesar: \/procesar$/m);
+});
+
+test("F0-12 · 42 abiertas: categorías superpuestas bien definidas", () => {
+  const { eps, tasks, extra } = capturas42();
+  const m = buildRonda(input({ episodes: eps, tasks, ...extra }));
+  const ids = (l: { id: number }[]) => new Set(l.map((r) => r.id));
+  const open = new Set(tasks.map((t) => t.id));
+  // Partición por estado: pendiente | en espera (disjuntas, suman las abiertas).
+  const pend = tasks.filter((t) => t.status === "pendiente"), wait = ids(m.waiting);
+  assert.equal(pend.length + wait.size, open.size);
+  for (const t of pend) assert.ok(!wait.has(t.id));
+  // Partición por a quién pertenece: ingreso activo | egresado | general | sin vincular (disjuntas, cubren todo).
+  const owners = [ids(m.patients.flatMap((p) => [...p.pending, ...p.waiting])), ids(m.discharged), ids(m.general), ids(m.unlinked)];
+  assert.deepEqual(owners.map((o) => o.size), [16, 0, 0, 26]);
+  for (const id of open) assert.equal(owners.filter((o) => o.has(id)).length, 1, `tarea ${id} en más de un dueño o en ninguno`);
+  // Subconjuntos de «pendientes» (no se suman a ellas): vencidas y con hora hoy son disjuntas entre sí.
+  const ov = ids(m.overdue), up = ids(m.upcoming);
+  for (const id of [...ov, ...up]) assert.ok(pend.some((t) => t.id === id), "vencida/próxima tiene que ser pendiente");
+  for (const id of ov) assert.ok(!up.has(id));
+  // Sin hora = pendientes sin plazo anotado; resto = con plazo de otro día.
+  const noDue = pend.filter((t) => !t.due_at).length;
+  const later = pend.filter((t) => t.due_at && !ov.has(t.id) && !up.has(t.id)).length;
+  assert.equal(ov.size + up.size + noDue + later, pend.length);
+  assert.deepEqual({ ov: ov.size, up: up.size, noDue, later }, { ov: 7, up: 5, noDue: 23, later: 2 });
+  // Las vencidas sin vincular son 5 de las 7: cuentan en ambas categorías.
+  assert.equal(m.overdue.filter((r) => r.unlinked).length, 5);
+});
+
+test("F0-13 · 42 abiertas: todas alcanzables con un botón, sin duplicados ni huecos", () => {
+  const { eps, tasks, extra } = capturas42();
+  const m = buildRonda(input({ episodes: eps, tasks, ...extra }));
+  const pageOf = (p: number) => rondaKeyboard(m, undefined, p).flat().filter((b) => /^\d+$/.test(b.text));
+  const all = [...pageOf(1), ...pageOf(2)];
+  assert.deepEqual(all.map((b) => Number(b.text)), Array.from({ length: 42 }, (_, i) => i + 1));
+  // Cada botón abre una tarea distinta, y entre todos abren las 42.
+  const opened = new Set(all.map((b) => Number(b.callback_data!.split(":")[2])));
+  assert.deepEqual([...opened].sort((a, b) => a - b), tasks.map((t) => t.id).sort((a, b) => a - b));
+  // La nota sin procesar se ve en la cabecera aunque el mensaje se recorte.
+  assert.match(rondaView(m).text.split("\n").slice(0, 5).join("\n"), /📥 1 nota sin procesar/);
 });

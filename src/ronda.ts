@@ -269,9 +269,26 @@ function untilText(min: number): string {
   return min < 60 ? `en ${min} min` : `en ${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`;
 }
 
-function taskLine(r: RondaTask, withWho: boolean): string {
-  const head = `${r.n}. ${withWho && r.who ? `${r.who} · ` : ""}${r.action}`;
-  return head;
+/**
+ * Texto de una tarea con su acción completa. Una acción anotada en varias líneas («Valorar paso a vía
+ * oral / si cumple 48 horas afebril / y lo autoriza el residente») conserva todas sus líneas; las de
+ * continuación van con sangría para que se lean como parte de la misma tarea.
+ */
+function actionLines(head: string, action: string, indent: string): string[] {
+  const parts = action.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!parts.length) return [head];
+  return [`${head}${parts[0]}`, ...parts.slice(1).map((l) => `${indent}${l}`)];
+}
+
+function taskLines(r: RondaTask, withWho: boolean, indent = ""): string[] {
+  return actionLines(`${indent}${r.n}. ${withWho && r.who ? `${r.who} · ` : ""}`, r.action, `${indent}   `);
+}
+
+/** Agrega un sufijo corto (« · ⏸», « · 🔴 era …») a la tarea: en la misma línea si es de una línea; si no, en una línea propia. */
+function withSuffix(lines: string[], suffix: string, indent: string): string[] {
+  if (!suffix) return lines;
+  if (lines.length === 1) return [`${lines[0]}${suffix}`];
+  return [...lines, `${indent}   ${suffix.replace(/^ · /, "")}`];
 }
 
 function dueDetail(r: RondaTask): string {
@@ -286,15 +303,25 @@ function waitingDetail(r: RondaTask, m: RondaModel, now: Date): string {
   return [since, follow].filter(Boolean).join(" · ");
 }
 
-export function rondaText(m: RondaModel, compact = false): string {
+/**
+ * Unidad indivisible del mensaje (F0): un encabezado, o una tarea completa con todas las líneas de su
+ * acción, sus condiciones y su plazo. El recorte conserva o quita bloques enteros, nunca líneas sueltas.
+ */
+export interface RondaBlock {
+  lines: string[];
+  /** Número de la tarea, si el bloque es una tarea. */
+  task?: number;
+}
+
+export function rondaBlocks(m: RondaModel, compact = false): RondaBlock[] {
   const now = new Date(m.generatedAt);
   const s = m.summary;
-  const L: string[] = [];
-  L.push(`🩺 Ronda · ${formatTime(m.generatedAt, m.timeZone)}`);
-  L.push(
-    `🛏 ${plural(s.activePatients, "paciente activo", "pacientes activos")} · ${s.patientsWithTasks} con pendientes`,
-  );
-  L.push(
+  const B: RondaBlock[] = [];
+  const text = (...lines: string[]) => B.push({ lines });
+  const task = (r: RondaTask, lines: string[]) => B.push({ lines, task: r.n });
+  text(`🩺 Ronda · ${formatTime(m.generatedAt, m.timeZone)}`);
+  text(`🛏 ${plural(s.activePatients, "paciente activo", "pacientes activos")} · ${s.patientsWithTasks} con pendientes`);
+  text(
     [
       `📌 ${plural(s.pending, "pendiente", "pendientes")}`,
       s.overdue ? `🔴 ${plural(s.overdue, "vencida", "vencidas")}` : "",
@@ -305,55 +332,57 @@ export function rondaText(m: RondaModel, compact = false): string {
       .filter(Boolean)
       .join(" · "),
   );
-  if (s.draftUndecided) L.push(`📝 ${plural(s.draftUndecided, "propuesta", "propuestas")} del borrador sin confirmar: todavía no son tareas.`);
-  if (s.inbox) L.push(`📥 ${plural(s.inbox, "nota", "notas")} sin procesar: /procesar`);
+  if (s.draftUndecided) text(`📝 ${plural(s.draftUndecided, "propuesta", "propuestas")} del borrador sin confirmar: todavía no son tareas.`);
+  if (s.inbox) text(`📥 ${plural(s.inbox, "nota", "notas")} sin procesar: /procesar`);
 
   // 2. Por horario.
-  L.push("", "⏰ PRIMERO, SEGÚN LOS HORARIOS ANOTADOS");
-  if (!m.overdue.length && !m.upcoming.length) L.push("Ninguna tarea tiene hora límite para hoy.");
-  for (const r of [...m.overdue, ...m.upcoming]) L.push(`${taskLine(r, true)}`, `   ${dueDetail(r)}`);
-  L.push("(Orden por hora anotada, no por prioridad clínica.)");
+  text("", "⏰ PRIMERO, SEGÚN LOS HORARIOS ANOTADOS");
+  if (!m.overdue.length && !m.upcoming.length) text("Ninguna tarea tiene hora límite para hoy.");
+  for (const r of [...m.overdue, ...m.upcoming]) task(r, [...taskLines(r, true), `   ${dueDetail(r)}`]);
+  text("(Orden por hora anotada, no por prioridad clínica.)");
 
   // 3. Por paciente.
-  L.push("", "🛏 POR PACIENTE");
-  if (!m.patients.length) L.push(s.activePatients ? "Ningún paciente tiene pendientes." : "No hay pacientes activos: /nuevo ABC 5");
+  text("", "🛏 POR PACIENTE");
+  if (!m.patients.length) text(s.activePatients ? "Ningún paciente tiene pendientes." : "No hay pacientes activos: /nuevo ABC 5");
   for (const p of m.patients) {
     const counts = [p.pending.length ? `${p.pending.length} pend.` : "", p.waiting.length ? `${p.waiting.length} en espera` : ""].filter(Boolean).join(", ");
-    L.push(`▸ ${bedLabel(p)} — ${counts}`);
+    text(`▸ ${bedLabel(p)} — ${counts}`);
     const list = compact ? p.pending.slice(0, 2) : p.pending;
-    for (const r of list) {
-      const d = r.due ? ` · ${r.overdue ? "🔴" : "⏰"} ${r.due}` : "";
-      L.push(`   ${taskLine(r, false)}${d}`);
-    }
+    for (const r of list) task(r, withSuffix(taskLines(r, false, "   "), r.due ? ` · ${r.overdue ? "🔴" : "⏰"} ${r.due}` : "", "   "));
     const rest = p.pending.slice(list.length);
-    if (rest.length) L.push(`   … y ${rest.length} más: ${rest.map((r) => r.n).join(", ")} (tocá su número abajo)`);
-    if (p.waiting.length) L.push(`   ⏸ en espera: ${p.waiting.map((r) => r.n).join(", ")}`);
+    if (rest.length) text(`   … y ${rest.length} más: ${rest.map((r) => r.n).join(", ")} (tocá su número abajo)`);
+    if (p.waiting.length) text(`   ⏸ en espera: ${p.waiting.map((r) => r.n).join(", ")}`);
   }
-  if (m.quiet.length) L.push(`Sin pendientes: ${m.quiet.map((q) => (q.bed ? `cama ${q.bed} ${q.alias}` : q.alias)).join(", ")}`);
+  if (m.quiet.length) text(`Sin pendientes: ${m.quiet.map((q) => (q.bed ? `cama ${q.bed} ${q.alias}` : q.alias)).join(", ")}`);
   if (m.discharged.length) {
-    L.push("", "🏁 De pacientes egresados (siguen abiertas)");
-    for (const r of m.discharged) L.push(`${taskLine(r, true)}${r.status === "en_espera" ? " · ⏸" : ""}`);
+    text("", "🏁 De pacientes egresados (siguen abiertas)");
+    for (const r of m.discharged) task(r, withSuffix(taskLines(r, true), r.status === "en_espera" ? " · ⏸" : "", ""));
   }
 
   // 4. En espera.
-  L.push("", "⏸ EN ESPERA DE RESPUESTA");
-  if (!m.waiting.length) L.push("Nada en espera.");
-  else L.push("Aceptadas o en trámite, sin resolver: siguen abiertas hasta marcarlas ✓ Hecha.");
-  for (const r of m.waiting) L.push(`${taskLine(r, true)}`, `   ${waitingDetail(r, m, now)}${r.due ? ` · ${dueDetail(r)}` : ""}`);
+  text("", "⏸ EN ESPERA DE RESPUESTA");
+  text(m.waiting.length ? "Aceptadas o en trámite, sin resolver: siguen abiertas hasta marcarlas ✓ Hecha." : "Nada en espera.");
+  for (const r of m.waiting) task(r, [...taskLines(r, true), `   ${waitingDetail(r, m, now)}${r.due ? ` · ${dueDetail(r)}` : ""}`]);
 
   // 5. Generales y sin vincular.
-  L.push("", "📋 GENERALES (sin paciente)");
-  if (!m.general.length) L.push("Ninguna.");
-  for (const r of m.general) L.push(`${taskLine(r, false)}${r.status === "en_espera" ? " · ⏸" : ""}${r.due ? ` · ${r.overdue ? "🔴" : "⏰"} ${r.due}` : ""}`);
+  text("", "📋 GENERALES (sin paciente)");
+  if (!m.general.length) text("Ninguna.");
+  for (const r of m.general)
+    task(r, withSuffix(taskLines(r, false), `${r.status === "en_espera" ? " · ⏸" : ""}${r.due ? ` · ${r.overdue ? "🔴" : "⏰"} ${r.due}` : ""}`, ""));
   if (m.unlinked.length) {
-    L.push("", "🔗 ANOTADAS SOLO CON CAMA O SIGLAS");
-    L.push("No las atribuyo a quien ocupa hoy esa cama. Vinculalas con /vincular.");
+    text("", "🔗 ANOTADAS SOLO CON CAMA O SIGLAS", "No las atribuyo a quien ocupa hoy esa cama. Vinculalas con /vincular.");
     for (const r of m.unlinked)
-      L.push(`${r.n}. «${r.written}» · anotada ${shortDate(r.createdAt, m.timeZone)} · ${r.action}${r.status === "en_espera" ? " · ⏸" : ""}`);
+      task(r, withSuffix(actionLines(`${r.n}. «${r.written}» · anotada ${shortDate(r.createdAt, m.timeZone)} · `, r.action, "   "), r.status === "en_espera" ? " · ⏸" : "", ""));
   }
 
-  L.push("", "Tocá un número para abrir la tarea (✓ Hecha, ⏸ En espera…) o un paciente para su ficha.");
-  return L.join("\n");
+  text("", "Tocá un número para abrir la tarea (✓ Hecha, ⏸ En espera…) o un paciente para su ficha.");
+  return B;
+}
+
+const joinBlocks = (blocks: RondaBlock[]) => blocks.flatMap((b) => b.lines).join("\n");
+
+export function rondaText(m: RondaModel, compact = false): string {
+  return joinBlocks(rondaBlocks(m, compact));
 }
 
 /** Todas las tareas con número, una vez cada una, en orden. */
@@ -404,37 +433,34 @@ export function rondaKeyboard(m: RondaModel, banner?: Keyboard, page = 1): Keybo
 }
 
 /**
- * Recorta por líneas completas (F0): nunca corta una línea a la mitad y dice qué quedó afuera.
- * Una tarea de dos líneas (acción + plazo) se conserva entera o se omite entera.
+ * Recorta por bloques completos (F0): una tarea se conserva entera (todas las líneas de su acción,
+ * sus condiciones y su plazo) o se omite entera, y el pie dice qué quedó afuera.
  */
-export function fitLines(text: string, max: number, m: RondaModel): string {
-  if (text.length <= max) return text;
-  const lines = text.split("\n");
+export function fitBlocks(blocks: RondaBlock[], max: number, m: RondaModel): string {
+  const whole = joinBlocks(blocks);
+  if (whole.length <= max) return whole;
   const total = numbered(m).length;
-  const footer = (omitted: number, firstOmitted: number | null) =>
-    [
+  const footer = (omitted: RondaBlock[]) => {
+    const tasks = omitted.filter((b) => b.task !== undefined);
+    const first = tasks[0]?.task;
+    const lines = omitted.flatMap((b) => b.lines).filter((l) => l.trim()).length;
+    return [
       "",
-      `✂️ No entra todo en un mensaje: faltan ${omitted} ${omitted === 1 ? "línea" : "líneas"}${firstOmitted !== null ? ` desde la tarea ${firstOmitted}` : ""}.`,
+      `✂️ No entra todo en un mensaje: faltan ${lines} ${lines === 1 ? "línea" : "líneas"}${first !== undefined ? ` desde la tarea ${first}` : ""}.`,
       `Las ${total} tareas tienen su número en los botones${total > TASK_BUTTONS_PER_PAGE ? " (◀ ▶ cambian de página)" : ""}; la lista completa está en /pendientes.`,
     ].join("\n");
-  let keep = lines.length;
-  while (keep > 0) {
-    // No dejar la acción de una tarea sin su línea de detalle (las de detalle empiezan con espacios).
-    while (keep > 0 && keep < lines.length && /^\s{3}/.test(lines[keep]!)) keep--;
-    const omittedLines = lines.slice(keep);
-    const firstNum = omittedLines.map((l) => /^(\d+)\. /.exec(l)?.[1]).find(Boolean);
-    const candidate = lines.slice(0, keep).join("\n").trimEnd() + "\n" + footer(omittedLines.filter((l) => l.trim()).length, firstNum ? Number(firstNum) : null);
+  };
+  for (let keep = blocks.length - 1; keep > 0; keep--) {
+    const candidate = joinBlocks(blocks.slice(0, keep)).trimEnd() + "\n" + footer(blocks.slice(keep));
     if (candidate.length <= max) return candidate;
-    keep--;
   }
-  return footer(lines.length, null).trim();
+  return footer(blocks).trim();
 }
 
-/** Texto y botones; si no entra en un mensaje, primero se acorta la lista por paciente y luego se recorta por líneas. */
+/** Texto y botones; si no entra en un mensaje, primero se acorta la lista por paciente y luego se recorta por bloques. */
 export function rondaView(m: RondaModel, banner?: { text: string; rows?: Keyboard }, page = 1): { text: string; keyboard: Keyboard } {
-  const head = banner ? `${banner.text}\n\n` : "";
-  let text = head + rondaText(m);
-  if (text.length > MAX_TEXT) text = head + rondaText(m, true);
-  text = fitLines(text, MAX_TEXT, m);
-  return { text, keyboard: rondaKeyboard(m, banner?.rows, page) };
+  const head: RondaBlock[] = banner ? [{ lines: [banner.text, ""] }] : [];
+  let blocks = [...head, ...rondaBlocks(m)];
+  if (joinBlocks(blocks).length > MAX_TEXT) blocks = [...head, ...rondaBlocks(m, true)];
+  return { text: fitBlocks(blocks, MAX_TEXT, m), keyboard: rondaKeyboard(m, banner?.rows, page) };
 }

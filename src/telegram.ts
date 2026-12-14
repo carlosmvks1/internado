@@ -137,11 +137,14 @@ export class HttpTelegramClient implements TelegramClient {
   }
 
   async editMessage(chatId: number, messageId: number, text: string, keyboard?: Keyboard, miniAppUrl?: string): Promise<void> {
+    // F0: nunca recortar en silencio. Un texto que no entra se rechaza aquí y quien llama lo envía
+    // como mensajes nuevos (sendMessage lo divide por líneas sin perder nada).
+    if (text.length > MAX_MESSAGE_LENGTH) throw new TelegramApiError("editMessageText", 400, "message is too long");
     try {
       await this.call("editMessageText", {
         chat_id: chatId,
         message_id: messageId,
-        text: text.slice(0, MAX_MESSAGE_LENGTH),
+        text,
         reply_markup: inlineKeyboard(keyboard, miniAppUrl),
       });
     } catch (e) {
