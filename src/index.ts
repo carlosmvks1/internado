@@ -118,12 +118,13 @@ function miniUrl(env: Env) {
   return undefined;
 }
 
-function commands(env: Env) {
+/** /ronda va siempre en el menú (v0.6); /ic solo si la Mini App está activa. */
+export function commands(env: Env) {
   return miniUrl(env) ? [
-    { command: "ronda", description: "Abrir mi jornada y las fichas" },
+    { command: "ronda", description: "Mi jornada y fichas · /ronda 1" },
     { command: "ic", description: "Preparar interconsulta · /ic 1" },
     ...BOT_COMMANDS,
-  ] : BOT_COMMANDS;
+  ] : [{ command: "ronda", description: "Resumen de la jornada" }, ...BOT_COMMANDS];
 }
 
 export function makeDeps(env: Env): Deps {

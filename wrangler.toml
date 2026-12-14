@@ -7,6 +7,9 @@ workers_dev = true
 [vars]
 ALLOWED_USER_ID = "1015296388"
 TIME_ZONE = "America/Tegucigalpa"
+# Mini App (docs/mini-app-jornada.md). Origen HTTPS del Worker, sin ruta.
+MINI_APP_ENABLED = "1"
+MINI_APP_ORIGIN = "https://ronda-md.carlosmuricar.workers.dev"
 # AI_MODEL = "@cf/openai/gpt-oss-120b"  # opcional: reemplaza el modelo por defecto
 # REMINDER_LEAD_MIN = "15"               # opcional: anticipación del recordatorio de plazo
 
