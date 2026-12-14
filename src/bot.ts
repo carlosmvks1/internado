@@ -33,6 +33,7 @@ import { episodeLabel } from "./patients";
 import { applyPatientInput, handleLinkButton, handlePatientButton, patientCommand } from "./patientFlow";
 import { parseDue } from "./priority";
 import { activeFollowup, changeTask, dueFields, reminderView, setFollowup, snooze } from "./reminders";
+import { buildRonda, loadRonda, rondaView } from "./ronda";
 import {
   confirmAll,
   confirmItem,
@@ -228,6 +229,9 @@ async function handleCommand(command: string, msg: Message, deps: Deps): Promise
     case "pendientes":
       return showBoard(chatId, undefined, DEFAULT_REF, deps);
 
+    case "ronda":
+      return showRonda(chatId, undefined, deps);
+
     case "espera":
       return showBoard(chatId, undefined, { view: "w", page: 1 }, deps);
 
@@ -271,8 +275,15 @@ async function show(chatId: number, messageId: number | undefined, view: { text:
   await deps.tg.sendMessage(chatId, view.text, { keyboard: view.keyboard });
 }
 
+/** /ronda (v0.6): resumen de la jornada con los mismos datos del tablero. Sin IA. */
+async function showRonda(chatId: number, messageId: number | undefined, deps: Deps, banner?: Banner) {
+  const input = await loadRonda(deps.repo, chatId, timeCtx(deps), (id) => activeFollowup(id, deps));
+  await show(chatId, messageId, rondaView(buildRonda(input), banner), deps);
+}
+
 /** Tablero (UX 2.0): vista + página, 6 tareas, ordenado por atención. Sin messageId, mensaje nuevo. */
 async function showBoard(chatId: number, messageId: number | undefined, ref: BoardRef, deps: Deps, banner?: Banner) {
+  if (ref.view === "r") return showRonda(chatId, messageId, deps, banner);
   const { repo } = deps;
   const ctx = timeCtx(deps);
   const raw = await repo.listTasks(chatId, VIEW_STATUSES[ref.view], ref.view === "d" ? 20 : 100);

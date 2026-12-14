@@ -83,7 +83,11 @@ Por importancia:
 4. **Reparto de la frase** solo por «,», «y», «e»; listas con «luego», «después» o paréntesis no se reparten
    (se pide edición).
 5. **«C<n>» sin registrar** en una sola oración no se reconoce como cama.
-6. Lo heredado de v0.5.6 §7: valores cualitativos, fechas y horas como momento, «tampoco», verbos
+6. **Valor de otra cláusula de la misma oración** (desde v0.5.5): «glucometría c/6h, avisar a R1 si
+   glucometría mayor de 250» bloquea la pieza «Glucometría c/6h» porque el «>250» comparte el dato. Es
+   seguro, pero es un bloqueo innecesario; apareció en la demostración de v0.6 y el usuario lo resuelve con
+   «Mantener el texto propuesto».
+7. Lo heredado de v0.5.6 §7: valores cualitativos, fechas y horas como momento, «tampoco», verbos
    conjugados, listas cortas de vías y unidades.
 
 ## 7. Evaluación con el modelo real
