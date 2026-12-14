@@ -1,0 +1,68 @@
+{
+ "scenario": "repetidos_legitimos",
+ "run": 1,
+ "source": "piloto 2026-12-12, @cf/openai/gpt-oss-120b (respuesta real, notas ficticias)",
+ "responses": [
+  "{\n  \"pieces\": [\n    {\n      \"n\": 1,\n      \"patient\": \"DEF\",\n      \"kind\": \"encargo\",\n      \"text\": \"Solicitar hemocultivo #1\",\n      \"quote\": \"tomar hemocultivo #1 ahora\",\n      \"certainty\": null,\n      \"subject\": \"hemocultivo\",\n      \"related_to\": [],\n      \"source\": \"pase\",\n      \"category\": \"laboratorio\",\n      \"status\": \"pendiente\",\n      \"due_time\": null,\n      \"due_kind\": null,\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1]\n    ,\n    \"doubt\": null\n    },\n    {\n      \"n\": 2,\n      \"patient\": \"DEF\",\n      \"kind\": \"encargo\",\n      \"text\": \"Solicitar hemocultivo #2\",\n      \"quote\": \"hemocultivo #2 en 30 min\",\n      \"certainty\": null,\n      \"subject\": \"hemocultivo\",\n      \"related_to\": [],\n      \"source\": \"pase\",\n      \"category\": \"laboratorio\",\n      \"status\": \"pendiente\",\n      \"due_time\": \"08:45\",\n      \"due_kind\": \"a_las\",\n      \"due_text\": null,\n      \"depends_on\": null,\n      \"source_notes\": [1]\n    ,\n    \"doubt\": null\n    }\n  ]\n  \n  ,\n  \"no_action\": []\n}"
+ ],
+ "score": {
+  "recovered": 2,
+  "faithful": 0,
+  "omitted": 0,
+  "wrongPatient": 0,
+  "invented": 0,
+  "duplicates": 0,
+  "patient": 0,
+  "patientUnflagged": 0,
+  "certainty": 0,
+  "certaintyUnflagged": 0,
+  "negation": 0,
+  "condition": 0,
+  "time": 0,
+  "negationUnflagged": 0,
+  "conditionUnflagged": 0,
+  "timeUnflagged": 0,
+  "values": 0,
+  "action": 2,
+  "valuesUnflagged": 0,
+  "actionUnflagged": 0,
+  "ambiguityMissed": 0,
+  "unnecessaryDoubts": 0,
+  "extraPending": 0,
+  "unnecessaryBlocks": 0,
+  "piecesWithErrors": 2,
+  "interventions": 2,
+  "writing": null
+ },
+ "remediciones": [
+  {
+   "version": "0.5.6",
+   "antes": {
+    "recovered": 2,
+    "omitted": 0,
+    "wrongPatient": 0,
+    "invented": 0,
+    "duplicates": 0,
+    "patient": 0,
+    "patientUnflagged": 0,
+    "certainty": 0,
+    "certaintyUnflagged": 0,
+    "negation": 0,
+    "condition": 0,
+    "time": 0,
+    "values": 0,
+    "action": 0,
+    "valuesUnflagged": 0,
+    "actionUnflagged": 0,
+    "ambiguityMissed": 0,
+    "unnecessaryDoubts": 0,
+    "extraPending": 0,
+    "unnecessaryBlocks": 0,
+    "piecesWithErrors": 0,
+    "interventions": 0,
+    "writing": null
+   },
+   "motivo": "v0.5.6 (decisión del usuario): solicitar y tomar son etapas distintas. La nota dice «tomar hemocultivo #1 … y hemocultivo #2»; la respuesta grabada propone «Solicitar hemocultivo #1/#2». El escenario no exigía el verbo, así que el bloqueo correcto contaba como innecesario (v0.5.5 lo evitaba con un aviso). Ahora el escenario exige «tomar|extraer»: son 2 errores de acción (action 0→2, piecesWithErrors 0→2, faithful 0), ambos SEÑALADOS con ⛔ texto. actionUnflagged = 0 y unnecessaryBlocks = 0 son los límites que no pueden empeorar. La respuesta grabada no cambió."
+  }
+ ]
+}

@@ -1,0 +1,50 @@
+# Versiones de Ronda MD
+
+Cada versión desplegada, con su commit, su versión en Cloudflare y las migraciones de D1 que requiere.
+Para volver a una versión: `git checkout <commit>` y `npx wrangler versions deploy <versión-cloudflare>`
+(o `npm run deploy` desde ese commit). Las migraciones solo agregan; una versión vieja funciona
+sobre una base migrada más nueva, salvo lo indicado.
+
+| Versión | Commit | Etiqueta | Versión Cloudflare | Migraciones | Notas |
+|---|---|---|---|---|---|
+| v0.2 (original) | — | — | `6c62e675` (2026-11-30) | 0001–0002 | Código rescatado del Worker en `5a346a0` |
+| v0.2.1 | `8714c9f` | `v0.2.1` | `70c14933` | 0001–0002 | No perder notas, borradores interrumpidos |
+| v0.2.2 | `59d8c1b` | `v0.2.2` | `fe0f9abb` | 0001–0002 | Modelo gpt-oss-120b (incluye `cec3bb1`) |
+| v0.3 | `a679e45` | `v0.3` | `444e39a2` | 0001–0003 | Borrador en un solo mensaje, autorreparación del webhook |
+| v0.3.1 | `b4fba21` | `v0.3.1` | `303b3c1b` | 0001–0003 | Versión estable validada (15 pruebas de aceptación) |
+| v0.4 | `f9b2f13` | `v0.4` | `fccb294b` | 0001–0004 | Plazos, recordatorios y seguimiento |
+| v0.4.1 | `5e00585` | `v0.4.1` | `fad85f28` | 0001–0005 | Corrige la gestión temporal: ver docs/v0.4-gestion-temporal.md §11 |
+| v0.4.2 | `933a3ec` | `v0.4.2` | `e252513d` | 0001–0005 | UX 2.0, incremento 1: tablero y ficha (docs/ux-2.0.md) |
+| v0.4.3 | `2f8e973` | `v0.4.3` | `ae89e98c` | 0001–0005 | UX 2.0, incremento 2: deshacer, editar en palabras, nota original |
+| v0.5.0 | (rama `claude/intelligent-mayer-2uoh2h`) | — | **sin desplegar** | 0001–0006 | Paciente / ingreso / cama, 📝 Anotar, egreso, corrección y reingreso, /vincular; sin prioridades (docs/v0.5-expediente.md) |
+| v0.5.1 | (rama `claude/intelligent-mayer-2uoh2h`) | — | **sin desplegar** | 0001–0006 (ampliada) | /procesar por piezas relacionadas, con frase, certeza y procedencia; /redactar solicitud con procedencia (docs/v0.5-expediente.md §5–5b, docs/v0.5-flujo-piezas.md) |
+| v0.5.2 | (rama `claude/intelligent-mayer-2uoh2h`) | — | **sin desplegar** | 0001–0006 (sin cambios) | Normalización de piezas, duplicados semánticos, referencias vagas con duda obligatoria, negaciones, contexto de varios días en la solicitud, redacción con IA verificada; evaluación de 24 escenarios × 5 (docs/v0.5-expediente.md §5d, docs/eval/v0.5.2/) |
+| v0.5.3 | (rama `claude/intelligent-mayer-2uoh2h`) | — | **sin desplegar** | 0001–0006 (sin cambios) | Integración de dba3a4e (Codex): evaluación con presupuesto y trazas, vínculo de paciente estable entre notas, timeout, lotes cancelados. Validación por cláusula sin sustituir certezas, identidad contrastada con pacientes registrados, medición del validador (docs/v0.5-expediente.md §5e, docs/eval/integracion-v0.5.3.md) |
+| v0.5.4 (candidata anterior) | `2aa3e0b` | `v0.5.4-rc1` (propuesta, sin empujar) | **sin desplegar** | 0001–0006 (sin cambios) | Congelada para la evaluación real. Corrige la auditoría de Codex sobre 8d98bb0: valores de la nota conservados, verbo y destino de los encargos, contradicciones ⛔ que exigen elegir el campo, con traza en el historial. Identificador de evaluación `24d960a724f68782…` (docs/eval/candidata-v0.5.4.md, docs/v0.5-expediente.md §5f) |
+| v0.5.5 (candidata anterior) | (rama `claude/intelligent-mayer-2uoh2h`) | — | **sin desplegar** | 0001–0006 (sin cambios) | Corrige la auditoría de Codex sobre 2aa3e0b/4047cdd: valores aislados por paciente, con operador, unidad y momento; vigencia independiente y por paciente; trazas de decisión atómicas; negación coordinada, «posible egreso», clases de verbo más finas; evaluador que separa recuperación, fidelidad y seguridad. Identificador de evaluación `d5dd02fcf3a02759…` (docs/eval/candidata-v0.5.5.md, docs/v0.5-expediente.md §5g) |
+| v0.5.6 (candidata anterior) | (rama `claude/intelligent-mayer-2uoh2h`) | — | **sin desplegar** | 0001–0006 (sin cambios) | Corrige la auditoría de Codex sobre 273ed98: la cita y la redacción aisladas por paciente; cifras con respaldo en el texto de su paciente (dato, operador, unidad, momento, orden, vía); vigencia en todas las notas del paciente; negación término por término; solicitar ≠ tomar; trazas reparables. Identificador de evaluación `49a6c94af11687c3…` (docs/eval/candidata-v0.5.6.md, docs/v0.5-expediente.md §5h) |
+| v0.5.7 (validador) | (rama `claude/intelligent-mayer-2uoh2h`) | — | **sin desplegar** | 0001–0006 (sin cambios) | Cierra la ronda de correcciones del validador (auditoría de Codex sobre e6da128): etiquetas «C1» sin «:», cama reutilizada, valor asociado a su concepto, vía sin cita, verbos fuera de la tabla, vigencia en notas posteriores no citadas, «Usar la frase de la nota» repartida entre varias tareas. Identificador de evaluación `1a2338c7640c1bb6…` (docs/eval/candidata-v0.5.7.md, docs/v0.5-expediente.md §5i) |
+| v0.6 (candidata) | (rama `claude/intelligent-mayer-2uoh2h`) | — | **sin desplegar** | 0001–0006 (sin cambios) | /ronda: resumen de la jornada (vencidas, próximas por hora anotada, por paciente y cama, en espera, generales) sobre las mismas tareas, sin IA, hora de Honduras, cama reutilizada sin herencia. Modelo reutilizable desde la Mini App (docs/v0.6-ronda.md, demostración en docs/demo/jornada-v0.6.md) |
+| v0.6.1 | (rama `claude/friendly-cray-hpg2f3`) | — | `bdf1dfed` (2026-12-14) | 0001–0006 | Integra la Mini App de Codex (3fdf075) con /ronda v0.6. `MINI_APP_ENABLED=1`, origen `https://ronda-md.carlosmuricar.workers.dev`. /ronda siempre en el menú, /ic con la Mini App. 0006 aplicada en producción. Punto de restauración: versión `ae89e98c` (v0.4.3) y marcador D1 `00000114-00000000-00005141-6d228365233922afc86631728e3bb723`. Demostración en docs/demo/medicina-interna.md |
+
+Volver de v0.4.1 a v0.4 sobre una base con 0005: funciona (las columnas nuevas se ignoran), pero el
+índice `reminders_once` ya no cuenta los avisos fallidos, así que la v0.4 podría reprogramar una
+vencida fallida al editar la tarea.
+
+## Etiquetas
+
+Las etiquetas existen en el repositorio local de la sesión, pero el proxy de esta sesión no permite
+subirlas a GitHub. Para publicarlas desde otra máquina:
+
+```sh
+git fetch origin claude/hopeful-einstein-it96su
+for t in "v0.2.1 8714c9f" "v0.2.2 59d8c1b" "v0.3 a679e45" "v0.3.1 b4fba21" "v0.4 f9b2f13" "v0.4.1 5e00585" "v0.4.2 933a3ec" "v0.4.3 2f8e973"; do
+  set -- $t; git tag -a "$1" "$2" -m "$1"; done
+git push origin v0.2.1 v0.2.2 v0.3 v0.3.1 v0.4 v0.4.1 v0.4.2 v0.4.3
+```
+
+## Puntos de restauración de D1
+
+- Antes de la migración 0005 (v0.4.1, 2026-12-07): bookmark
+  `000000c7-00000026-0000513a-f6faef58537027cbf9dba09df458069a`
+  (`npx wrangler d1 time-travel restore ronda-md --bookmark=<bookmark>`; D1 los conserva 30 días).

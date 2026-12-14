@@ -1,0 +1,9 @@
+node_modules/
+.wrangler/
+.dev.vars
+*.log
+docs/eval/*.lock
+.eval/
+**/corridas.jsonl
+**/llamadas.jsonl
+.env.eval
