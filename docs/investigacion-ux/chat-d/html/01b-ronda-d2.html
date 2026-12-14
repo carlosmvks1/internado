@@ -1,0 +1,59 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=390"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#0b0b0d;color:#fff;font-family:Inter,"Noto Color Emoji",sans-serif;-webkit-font-smoothing:antialiased}
+body{width:390px}
+.top{position:fixed;top:0;left:0;right:0;z-index:5;background:rgba(22,22,24,.94);backdrop-filter:blur(20px);border-bottom:.5px solid #2c2c2e}
+.status{height:47px;display:flex;align-items:flex-end;justify-content:space-between;padding:0 30px 8px 36px;font-weight:600;font-size:16px}
+.head{height:48px;display:flex;align-items:center;padding:0 10px}
+.back{color:#3e88f7;font-size:17px;width:80px}
+.who{flex:1;text-align:center}.who b{display:block;font-size:16px}.who span{font-size:12.5px;color:#8e8e93}
+.ava{width:38px;height:38px;border-radius:50%;background:linear-gradient(#5fb8ff,#2a7de1);display:flex;align-items:center;justify-content:center;font-size:19px;margin-left:42px}
+.chat{padding:104px 8px 96px;background:radial-gradient(circle at 20% 30%,#15171c 0,#0b0b0d 60%)}
+.day{text-align:center;margin:6px 0 10px}.day span{background:rgba(60,60,64,.7);font-size:13px;padding:3px 10px;border-radius:12px;color:#ddd}
+.out{margin:0 0 8px auto;max-width:300px;background:#3a3a3c;background:linear-gradient(#5a5bd6,#4b4cc8);border-radius:18px 18px 4px 18px;padding:7px 12px 7px;font-size:16.5px;line-height:1.3;width:fit-content}
+.out .t,.msg .t{font-size:11.5px;color:rgba(255,255,255,.55);float:right;margin:6px 0 0 10px}
+.msg{width:342px;background:#1f1f21;border-radius:18px 18px 18px 4px;padding:8px 12px 7px;font-size:16.5px;line-height:1.32;white-space:pre-wrap;word-wrap:break-word}
+.msg b{font-weight:650}.dim{color:#a1a1a6}.crumb{color:#7fb4ff;font-size:14.5px}
+.kb{width:342px;margin-top:4px;display:flex;flex-direction:column;gap:4px}
+.row{display:flex;gap:4px}
+.btn{flex:1;min-width:0;height:42px;border-radius:10px;background:rgba(58,58,62,.82);display:flex;align-items:center;justify-content:center;font-size:14.5px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px;position:relative}
+.btn.n{font-variant-numeric:tabular-nums;font-size:16px}
+.btn.w::after{content:"↗";position:absolute;top:3px;right:6px;font-size:10px;opacity:.7}
+.btn.u{background:rgba(48,110,70,.9)}
+.btn.nav{background:rgba(44,62,92,.9)}
+.bottom{position:fixed;bottom:0;left:0;right:0;z-index:5;background:rgba(22,22,24,.94);backdrop-filter:blur(20px);border-top:.5px solid #2c2c2e;height:84px;padding:8px 10px 0;display:flex;gap:8px;align-items:flex-start}
+.menu{height:34px;padding:0 12px;border-radius:17px;background:#3e88f7;font-weight:600;font-size:15px;display:flex;align-items:center}
+.input{flex:1;height:34px;border-radius:17px;border:.5px solid #3a3a3c;background:#1c1c1e;color:#8e8e93;font-size:16px;display:flex;align-items:center;padding:0 12px}
+.home{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;background:#fff;z-index:6}
+.gauge{position:fixed;right:2px;top:95px;bottom:84px;width:3px;z-index:7}
+</style></head><body>
+<div class="top"><div class="status"><span>11:45</span><span>▮▮▮ 87%</span></div>
+<div class="head"><span class="back">‹ Chats</span><div class="who"><b>Ronda MD</b><span>bot</span></div><div class="ava">🩺</div></div></div>
+<div class="chat"><div class="day"><span>Hoy</span></div><div class="out">/ronda<span class="t">11:45 ✓✓</span></div>
+<div class="msg"><b>🩺 Ronda · lun 14/12 · 11:45</b>
+16 pendientes · ⏸ 5 en espera · ⚠️ 24 sin vincular
+
+<b>🛏 Por cama</b>
+1 · JRM · 2 pend. · ⏸ 1 · 🆕 3 desde ayer
+2 · MLC · 3 pend. (🔴 1) · 🆕 1
+3 · ARP · 2 pend. · ⏸ 1 · 🆕 2
+4 · CEV · 1 pend. (🔴 1) · ⏸ 1
+5 · RAM · 2 pend. · ⏸ 1 · 🆕 1
+6 · DSG · 2 pend.
+
+<b>⏰ Próximas 4 h · 4</b><span class="dim"> · por hora anotada</span>
+1. Cama 1 · JRM · Ajustar esquema de insulina con el residente <span class="dim">· antes de las 12:00 (15 min)</span>
+15. Cama 6 · DSG · Sodio sérico de control <span class="dim">· a las 12:00 (15 min)</span>
+12. Cama 5 · RAM · USG renal <span class="dim">· antes de las 13:00</span>
+5. Cama 2 · MLC · Control de potasio sérico <span class="dim">· a las 14:00</span>
+
+<b>🔴 Vencidas · 7</b>
+4. Cama 2 · MLC · ECG de control <span class="dim">· era antes de las 08:00 (hace 3 h 45 min)</span>
+10. Cama 4 · CEV · Registrar peso y balance hídrico de 24 h <span class="dim">· era antes de las 10:30</span>
+17. ⚠️ Sin vincular «Cama 1» · reclamar hemograma <span class="dim">· era 07/12 00:30</span>
+18. ⚠️ Sin vincular «Cama 2» · conseguir ECG <span class="dim">· era 07/12 00:35</span>
+19. ⚠️ Sin vincular «Cama 1» · IC inmunología <span class="dim">· era 08/12 08:20</span>
+20. ⚠️ Sin vincular «Cama 2» · lipasa <span class="dim">· era 12/12 08:34</span>
+21. ⚠️ Sin vincular «Cama 1» · troponinas <span class="dim">· era 12/12 08:35</span><span class="t">11:45</span></div><div class="kb"><div class="row"><div class="btn n">4</div><div class="btn n">10</div><div class="btn n">17</div><div class="btn n">18</div><div class="btn n">19</div><div class="btn n">20</div></div><div class="row"><div class="btn n">21</div><div class="btn n">1</div><div class="btn n">15</div><div class="btn n">12</div><div class="btn n">5</div></div><div class="row"><div class="btn ">🛏 1 JRM</div><div class="btn ">🛏 2 MLC</div><div class="btn ">🛏 3 ARP</div></div><div class="row"><div class="btn ">🛏 4 CEV</div><div class="btn ">🛏 5 RAM</div><div class="btn ">🛏 6 DSG</div></div><div class="row"><div class="btn ">⚠️ Sin vincular (24)</div><div class="btn ">📋 Todos (40)</div></div><div class="row"><div class="btn ">🔄 Actualizar</div><div class="btn w">📱 Mini App</div></div></div></div>
+<div class="bottom"><div class="menu">☰ Menú</div><div class="input">Mensaje</div></div><div class="home"></div>
+</body></html>

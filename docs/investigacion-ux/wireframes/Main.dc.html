@@ -33,7 +33,7 @@ body{margin:0}
 </div>
 <sc-if value="{{hasReview}}" hint-placeholder-val="{{ true }}">
 <a href="Revisar.dc.html" style="text-decoration:none;color:#f1f5f9;border:1.5px dashed #ffb86b;border-radius:14px;padding:9px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px">
-<span><strong>{{review}} para revisar</strong><br><span style="color:#a7b6c4;font-size:13px">Antiguas o sin vincular · no son de hoy</span></span>
+<span><strong>{{review}} para revisar</strong><br><span style="color:#a7b6c4;font-size:13px">Sin vincular · anotadas solo con cama o siglas</span></span>
 <span style="color:#ffb86b;font-weight:600;font-size:14px">Revisar ›</span>
 </a>
 </sc-if>
@@ -74,10 +74,10 @@ class Component extends DCLogic {
     const s = this.props.scenario ?? '60 tareas (hoy)';
     const late = [
       { time: '08:00', action: 'ECG de control', who: 'c2 MLC', meta: 'hace 3 h 45 min' },
-      { time: '10:30', action: 'Peso y balance 24 h', who: 'c4 CEV', meta: 'hace 1 h 15 min' }
+      { time: '10:30', action: 'Registrar peso y balance hídrico de 24 h', who: 'c4 CEV', meta: 'hace 1 h 15 min' }
     ];
     const next = [
-      { rel: 'antes de', time: '12:00', action: 'Ajustar insulina con residente', who: 'c1 JRM', meta: 'en 15 min' },
+      { rel: 'antes de', time: '12:00', action: 'Ajustar esquema de insulina con el residente', who: 'c1 JRM', meta: 'en 15 min' },
       { rel: 'a las', time: '12:00', action: 'Sodio sérico de control', who: 'c6 DSG', meta: 'en 15 min' },
       { rel: 'antes de', time: '13:00', action: 'USG renal', who: 'c5 RAM', meta: 'en 1 h 15 min' }
     ];

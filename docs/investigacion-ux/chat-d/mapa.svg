@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="640" font-family="Inter">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#7fb4ff"/></marker></defs>
+<rect width="1100" height="640" fill="#0e1014"/>
+<text x="30" y="40" font-size="22" font-weight="700" fill="#fff">Alternativa D · navegación en el chat (un solo mensaje que se edita en el lugar)</text>
+<text x="30" y="64" font-size="13.5" fill="#a9b1c2">Azul: botón de navegación (callback). Verde: deshacer. Naranja: abre la Mini App (profundizar, tendencias, edición). Cada pantalla tiene ⬅ al nivel anterior y 🗂 Ronda.</text>
+<g><rect x="450" y="95" width="200" height="64" rx="12" fill="#24324a" stroke="#4a5263"/><text x="550" y="123" text-anchor="middle" font-size="16" font-weight="650" fill="#fff">🗂 /ronda</text><text x="550" y="144" text-anchor="middle" font-size="12.5" fill="#a9b1c2">tablero D2 · pantalla 1b</text></g>
+<g><rect x="80" y="245" width="200" height="64" rx="12" fill="#2a2f3a" stroke="#4a5263"/><text x="180" y="273" text-anchor="middle" font-size="16" font-weight="650" fill="#fff">🛏 Paciente</text><text x="180" y="294" text-anchor="middle" font-size="12.5" fill="#a9b1c2">resumen · pantalla 2</text></g>
+<g><rect x="450" y="245" width="200" height="64" rx="12" fill="#2a2f3a" stroke="#4a5263"/><text x="550" y="273" text-anchor="middle" font-size="16" font-weight="650" fill="#fff">⚠️ Sin vincular</text><text x="550" y="294" text-anchor="middle" font-size="12.5" fill="#a9b1c2">revisar y vincular a mano</text></g>
+<g><rect x="820" y="245" width="200" height="64" rx="12" fill="#2a2f3a" stroke="#4a5263"/><text x="920" y="273" text-anchor="middle" font-size="16" font-weight="650" fill="#fff">📋 Todos</text><text x="920" y="294" text-anchor="middle" font-size="12.5" fill="#a9b1c2">/pendientes actual</text></g>
+<g><rect x="30" y="425" width="200" height="64" rx="12" fill="#2a2f3a" stroke="#4a5263"/><text x="130" y="453" text-anchor="middle" font-size="16" font-weight="650" fill="#fff">🧪 Resultados</text><text x="130" y="474" text-anchor="middle" font-size="12.5" fill="#a9b1c2">pantalla 3</text></g>
+<g><rect x="260" y="425" width="200" height="64" rx="12" fill="#2a2f3a" stroke="#4a5263"/><text x="360" y="453" text-anchor="middle" font-size="16" font-weight="650" fill="#fff">📈 Evolución</text><text x="360" y="474" text-anchor="middle" font-size="12.5" fill="#a9b1c2">día por día · pantalla 4</text></g>
+<g><rect x="30" y="515" width="200" height="64" rx="12" fill="#2a2f3a" stroke="#4a5263"/><text x="130" y="543" text-anchor="middle" font-size="16" font-weight="650" fill="#fff">💊 Indicaciones</text><text x="130" y="564" text-anchor="middle" font-size="12.5" fill="#a9b1c2">pantalla 5</text></g>
+<g><rect x="260" y="515" width="200" height="64" rx="12" fill="#2a2f3a" stroke="#4a5263"/><text x="360" y="543" text-anchor="middle" font-size="16" font-weight="650" fill="#fff">📋 Pendientes</text><text x="360" y="564" text-anchor="middle" font-size="12.5" fill="#a9b1c2">del paciente · pantalla 6</text></g>
+<g><rect x="560" y="420" width="200" height="64" rx="12" fill="#2a2f3a" stroke="#4a5263"/><text x="660" y="448" text-anchor="middle" font-size="16" font-weight="650" fill="#fff">Tarea n</text><text x="660" y="469" text-anchor="middle" font-size="12.5" fill="#a9b1c2">ficha · pantalla 7</text></g>
+<g><rect x="820" y="420" width="200" height="64" rx="12" fill="#23402e" stroke="#4a5263"/><text x="920" y="448" text-anchor="middle" font-size="16" font-weight="650" fill="#fff">✅ Hecha</text><text x="920" y="469" text-anchor="middle" font-size="12.5" fill="#a9b1c2">vuelve al origen + ↩ · pantalla 8</text></g>
+<g><rect x="820" y="95" width="200" height="64" rx="12" fill="#2a2f3a" stroke="#4a5263"/><text x="920" y="123" text-anchor="middle" font-size="16" font-weight="650" fill="#fff">📥 Captura</text><text x="920" y="144" text-anchor="middle" font-size="12.5" fill="#a9b1c2">texto libre · pantalla 9</text></g>
+<g><rect x="560" y="540" width="200" height="64" rx="12" fill="#4a3418" stroke="#4a5263"/><text x="660" y="568" text-anchor="middle" font-size="16" font-weight="650" fill="#fff">📱 Mini App</text><text x="660" y="589" text-anchor="middle" font-size="12.5" fill="#a9b1c2">tendencias · edición · documentos</text></g>
+<line x1="500" y1="159" x2="230" y2="245" stroke="#7fb4ff" stroke-width="2" marker-end="url(#a)"/><text x="371" y="196" font-size="12" fill="#c9d4e6">🛏 n</text>
+<line x1="550" y1="159" x2="550" y2="245" stroke="#7fb4ff" stroke-width="2" marker-end="url(#a)"/>
+<line x1="600" y1="159" x2="900" y2="245" stroke="#7fb4ff" stroke-width="2" marker-end="url(#a)"/>
+<rect x="10" y="395" width="470" height="200" rx="16" fill="none" stroke="#4a5263" stroke-dasharray="6 5"/>
+<text x="24" y="414" font-size="12" fill="#a9b1c2">subpantallas del paciente · ⬅ vuelve al paciente</text>
+<line x1="180" y1="309" x2="180" y2="395" stroke="#7fb4ff" stroke-width="2" marker-end="url(#a)"/><text x="186" y="346" font-size="12" fill="#c9d4e6">botones</text>
+<line x1="480" y1="470" x2="560" y2="460" stroke="#7fb4ff" stroke-width="2" marker-end="url(#a)"/><text x="526" y="459" font-size="12" fill="#c9d4e6">número</text>
+<line x1="660" y1="159" x2="660" y2="420" stroke="#7fb4ff" stroke-width="2" marker-end="url(#a)"/><text x="666" y="283.5" font-size="12" fill="#c9d4e6">número</text>
+<line x1="760" y1="452" x2="820" y2="452" stroke="#7fb4ff" stroke-width="2" marker-end="url(#a)"/>
+<line x1="920" y1="420" x2="650" y2="159" stroke="#5fd38a" stroke-width="2" marker-end="url(#a)"/><text x="791" y="283.5" font-size="12" fill="#c9d4e6">regresa</text>
+<line x1="920" y1="159" x2="920" y2="245" stroke="#7fb4ff" stroke-width="2" marker-end="url(#a)"/>
+<line x1="480" y1="570" x2="560" y2="570" stroke="#f0a44a" stroke-width="2" marker-end="url(#a)"/>
+<text x="860" y="200" font-size="12" fill="#c9d4e6">guarda en el paciente o sin vincular</text>
+<text x="30" y="625" font-size="12.5" fill="#a9b1c2">◀ ▶ en el paciente pasan a la cama anterior/siguiente sin volver al tablero. La miga de pan es solo texto: Telegram no permite callbacks en enlaces.</text>
+</svg>
