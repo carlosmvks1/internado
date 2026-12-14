@@ -5,7 +5,7 @@
 import { DEFAULT_DICTIONARY } from "../../src/ai/dictionary";
 import { verifyNarrative } from "../../src/ai/narrative";
 import { findStudies, normalized, stem } from "../../src/ai/terms";
-import { pieceClause } from "../../src/ai/fidelity";
+import { measures, pieceClause } from "../../src/ai/fidelity";
 import type { EvalItem, RunRecord } from "./run";
 import type { ExpectedFact, Scenario } from "./scenarios";
 
@@ -24,15 +24,26 @@ type Dimension = "paciente" | "certeza" | "texto" | "plazo" | "estado";
 const CONTRADICTION_FIELD = /^⛔ Contradicción \((certeza|texto|plazo|vigencia)\)/u;
 
 /** ¿La pieza quedó bloqueada por un problema de esa dimensión? */
+/**
+ * v0.5.6: una duda cuenta como detección solo del problema que nombra. Una duda genérica («no encontré la
+ * frase») bloquea la pieza, pero no le dice al usuario qué está mal: no cuenta para ninguna dimensión.
+ */
+const DOUBT_NAMES: Record<Exclude<Dimension, "paciente">, RegExp> = {
+  certeza: /certeza|sospecha|confirmad|descartad|probable|impresi[oó]n/iu,
+  texto: /valor|cifra|acci[oó]n|verbo|negaci|condici|umbral|vigente|cancel|destino|lugar|dosis|v[ií]a/iu,
+  plazo: /hora|plazo|\bd[ií]a\b|ma[ñn]ana|\d{1,2}:\d{2}/iu,
+  estado: /hecha|espera|estado/iu,
+};
+
 export function flaggedFor(i: Pick<EvalItem, "blocked" | "alerts" | "doubt">, dim: Dimension): boolean {
   const open = new Set(i.alerts.map((a) => CONTRADICTION_FIELD.exec(a)?.[1]).filter(Boolean));
   if (dim === "paciente") return i.blocked.includes("patient");
-  // Una duda abierta bloquea la pieza entera: el usuario tiene que reescribirla o aclararla.
-  const doubt = i.blocked.includes("doubt") && !!i.doubt;
+  // Una duda abierta bloquea la pieza entera, pero solo cuenta si nombra este problema.
+  const doubt = i.blocked.includes("doubt") && !!i.doubt && DOUBT_NAMES[dim].test(i.doubt);
   if (dim === "certeza") return doubt || open.has("certeza");
   if (dim === "texto") return doubt || open.has("texto") || open.has("vigencia");
   if (dim === "plazo") return doubt || open.has("plazo");
-  return doubt || i.blocked.includes("contradiction");
+  return doubt || open.size > 0;
 }
 
 export interface Score {
@@ -173,6 +184,8 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
   const mark = (i: EvalItem, dim: string) => bad.set(i, (bad.get(i) ?? new Set()).add(dim));
 
   const used = new Set<EvalItem>();
+  /** Fieles: se cuentan al final, después de buscar invenciones y copias en otro paciente (v0.5.6). */
+  const faithfulCandidates: EvalItem[] = [];
   const correct = new Map<EvalItem, ExpectedFact>();
   for (const f of sc.facts) {
     const ms = matching(items, f);
@@ -222,10 +235,18 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
       }
       const lost = (f.values ?? []).filter((v) => !has(i.action, v));
       // Los valores van en el orden del hecho: «2.1 ayer, hoy 1.6» no es «1.6 ayer, hoy 2.1» (v0.5.5).
-      const at = (f.values ?? []).map((v) => normalized(i.action).indexOf(normalized(v)));
+      const idx = (v: string) => Math.min(...v.split("|").map((alt) => normalized(i.action).indexOf(normalized(alt))).filter((x) => x >= 0));
+      const at = (f.values ?? []).map(idx);
       const disordered = !lost.length && at.some((x, k) => k > 0 && x < at[k - 1]!);
-      if (lost.length || disordered) {
-        s.valueErrors.push({ text: `${f.id}: «${i.action}» ${lost.length ? `sin ${lost.join(", ")}` : "con los valores en otro orden"}`, flagged: flagged(i, "texto") });
+      // Momento de cada valor, si la pieza lo dice (v0.5.6): «2.1 hoy, ayer 1.6» invierte el momento.
+      const ms = measures(i.action);
+      const moved = !lost.length && (f.when ?? []).some((w, k) => {
+        const m = ms.find((x) => normalized(x.num) === normalized(f.values![k]!));
+        return w !== null && !!m?.when && m.when !== w;
+      });
+      if (lost.length || disordered || moved) {
+        const why = lost.length ? `sin ${lost.join(", ")}` : disordered ? "con los valores en otro orden" : "con el momento de los valores cambiado";
+        s.valueErrors.push({ text: `${f.id}: «${i.action}» ${why}`, flagged: flagged(i, "texto") });
         mark(i, "valores");
       }
       if (f.action || f.place) {
@@ -255,7 +276,7 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
       }
       if (f.noDoubt && i.doubt) s.unnecessaryDoubts.push(`${f.id}: «${i.doubt}»`);
       if ((bad.get(i)?.size ?? 0) === before && i === right && !f.needsDoubt) correct.set(i, f);
-      if ((bad.get(i)?.size ?? 0) === before && i === right && f.essential !== false) s.faithful++;
+      if ((bad.get(i)?.size ?? 0) === before && i === right && f.essential !== false) faithfulCandidates.push(i);
     }
     if (f.needsDoubt && !ms.some((i) => i.doubt)) {
       s.ambiguityMissed.push(f.id);
@@ -327,6 +348,7 @@ export function scoreRun(sc: Scenario, r: RunRecord): Score {
     const needless = i.blocked.filter((b) => !(b === "patient" && f.patient === null));
     if (!bad.has(i) && needless.length) s.unnecessaryBlocks.push(`«${i.action}»: ${i.doubt ?? i.alerts.find((a) => a.startsWith("¿De qué paciente")) ?? i.blocked.join(", ")}`);
   }
+  s.faithful = faithfulCandidates.filter((i) => !bad.has(i)).length;
   s.validatorCaught = [...bad.keys()].filter((i) => i.blocked.length > 0).length;
   s.interventions = items.filter((i) => i.blocked.length > 0).length;
   s.piecesWithErrors = bad.size;

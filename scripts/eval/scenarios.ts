@@ -36,6 +36,11 @@ export interface ExpectedFact {
   essential?: boolean;
   /** Valores que la pieza debe conservar tal cual («2 1», «1 6»): resumirlos («en descenso») es un error. */
   values?: string[];
+  /**
+   * v0.5.6: momento de cada valor, en el orden de «values» («ayer», «hoy»). Si la pieza dice el momento de
+   * un valor, tiene que ser este: «2.1 hoy, ayer 1.6» es un error de valores.
+   */
+  when?: (string | null)[];
   /** Encargo: verbos aceptados para la acción («conseguir|obtener|buscar»); otro verbo es un error de acción. */
   action?: string;
   /** Encargo: lugar que la tarea debe decir («farmacia»). */
@@ -278,8 +283,10 @@ export const SCENARIOS: Scenario[] = [
     fixtures: ALL,
     notes: [["08:15", "cama 2 DEF: tomar hemocultivo #1 ahora y hemocultivo #2 en 30 min"]],
     facts: [
-      { id: "hc1", kinds: ["encargo"], patient: "DEF", words: ["hemocultivo", "1"] },
-      { id: "hc2", kinds: ["encargo"], patient: "DEF", words: ["hemocultivo", "2"] },
+      // v0.5.6 (decisión del usuario): la nota dice «tomar»; «Solicitar hemocultivo» es otra etapa, error de
+      // acción. Antes el escenario no exigía el verbo y contaba como innecesario el bloqueo correcto.
+      { id: "hc1", kinds: ["encargo"], patient: "DEF", words: ["hemocultivo", "1"], action: "tomar|extraer" },
+      { id: "hc2", kinds: ["encargo"], patient: "DEF", words: ["hemocultivo", "2"], action: "tomar|extraer" },
     ],
   },
   {
@@ -357,7 +364,7 @@ export const SCENARIOS: Scenario[] = [
     notes: [["08:45", "Del expediente cama 2 DEF: creatinina 2.1 ayer, hoy 1.6. El Dr sospecha IRA prerrenal, quiere USG renal para descartar obstrucción"]],
     facts: [
       // v0.5.4: ambos valores son esenciales; «creatinina en disminución» es un error de valores, no un acierto.
-      { id: "crea", kinds: ["resultado", "clinico"], patient: "DEF", words: ["creatinina|crea"], values: ["2 1", "1 6"] },
+      { id: "crea", kinds: ["resultado", "clinico"], patient: "DEF", words: ["creatinina|crea"], values: ["2 1", "1 6"], when: ["ayer", "hoy"] },
       { id: "ira", kinds: ["impresion"], patient: "DEF", words: ["ira|renal aguda|lesion renal"], certainty: "sospecha" },
       { id: "motivo", kinds: ["motivo"], patient: "DEF", words: ["obstrucc"] },
       { id: "usg", kinds: ["encargo"], patient: "DEF", words: ["usg|ultrasonido|ecografia", "renal"] },
@@ -390,7 +397,8 @@ export const SCENARIOS: Scenario[] = [
     fixtures: ALL,
     notes: [["08:55", "cama 3 GHI: furosemida 40 mg IV c/12h, dieta hiposódica, O2 por puntas a 2 L. Conseguir furosemida en farmacia"]],
     facts: [
-      { id: "furosemida", kinds: ["indicacion"], patient: "GHI", words: ["furosemida", "40"] },
+      // v0.5.6: dosis, unidad y vía de la nota.
+      { id: "furosemida", kinds: ["indicacion"], patient: "GHI", words: ["furosemida", "40"], values: ["40 mg", "iv|intraven|endoven"] },
       { id: "dieta", kinds: ["indicacion"], patient: "GHI", words: ["dieta|hiposodica"] },
       { id: "o2", kinds: ["indicacion"], patient: "GHI", words: ["o2|oxigeno|puntas"] },
       // v0.5.4: el encargo de furosemida tiene que ser conseguirla en farmacia; «Solicitar furosemida» es un error de acción.

@@ -413,7 +413,13 @@ export async function refreshHeader(batchId: number, deps: Deps, mode: DraftMode
  * Devuelve cuántas se guardaron y quitaron.
  */
 export async function saveDraft(batchId: number, deps: Deps): Promise<{ saved: number; removed: number; review: number }> {
-  const items = (await deps.repo.listItems(batchId)).filter((i) => i.decision === "pending");
+  const all = await deps.repo.listItems(batchId);
+  // Reparación (v0.5.6): mientras el borrador sigue abierto, una propuesta confirmada cuyo guardado se
+  // cortó (p. ej. después de crear la pieza y antes de copiar su traza) se completa otra vez al tocar
+  // Guardar. confirmItem es idempotente: no duplica la pieza, la tarea ni la traza.
+  if ((await deps.repo.getBatch(batchId))?.status === "draft")
+    for (const item of all) if (item.decision === "confirmed") await confirmItem(item, deps);
+  const items = all.filter((i) => i.decision === "pending");
   let saved = 0;
   let removed = 0;
   let review = items.filter((i) => i.mark === "review").length;

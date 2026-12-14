@@ -196,22 +196,41 @@ export function supportsCertainty(clause: string | null, c: Certainty, dx: strin
 const NEG = /(?<![\p{L}])(?:no|sin|niega|ausencia\s+de|ya\s+no|cancelar|suspender|cancelad[oa]|negativ[oa]\s+para)\s+((?:(?:es|era|hay|presenta|pedir|solicitar|hacer|mandar|tomar|repetir|hace\s+falta|el|la|los|las|un|una|a|al|de|por\s+ahora|datos\s+de|signos\s+de)\s+){0,3})([\p{L}\d][\p{L}\d-]*)/giu;
 const NEGATED_IN_TEXT = /(?<![\p{L}])(?:no|sin|niega|negad[oa]|ausencia|ausente|negativ[oa]|descart\p{L}*|suspend\p{L}*|cancel\p{L}*|retirar|retiro)(?![\p{L}])/iu;
 
-/** Palabras negadas en la cláusula que la pieza afirma sin negación. */
-export function negationProblem(clause: string | null, p: Pick<Piece, "text" | "kind">): Problem | null {
-  if (clause === null || NEGATED_IN_TEXT.test(p.text)) return null;
-  const mine = new Set(contentStems(p.text));
-  for (const m of clause.matchAll(NEG)) {
+/** Términos negados de un texto: «sin fiebre ni tos» → fiebre, tos (con la frase que los niega). */
+function negatedTerms(text: string): { word: string; said: string }[] {
+  const out: { word: string; said: string }[] = [];
+  for (const m of text.matchAll(NEG)) {
     // «sin fiebre ni tos»: la negación alcanza a lo coordinado con «ni» (v0.5.5).
-    const rest = clause.slice(m.index! + m[0].length).split(/(?<![\p{L}])(?:con|y|e|pero|aunque)(?![\p{L}])|[.;:]/u)[0] ?? "";
-    const coordinated = [...rest.matchAll(/(?<![\p{L}])ni\s+(?:(?:el|la|los|las|un|una|de)\s+)?([\p{L}\d][\p{L}\d-]*)/giu)].map((x) => x[1]!);
-    for (const raw of [m[2]!, ...coordinated]) {
-      const w = normalized(raw);
-      if (w.length < 2) continue;
-      if (mine.has(/^\d/.test(w) ? w : w.slice(0, 4)) || [...mine].some((x) => stem(x) === stem(w))) {
-        const said = raw === m[2] ? m[0].trim() : `${m[0].trim()}${rest.slice(0, rest.indexOf(raw) + raw.length)}`;
-        return { cls: "incorrecta", text: `La nota dice «${said}» y la pieza dice «${p.text}» sin la negación.` };
-      }
-    }
+    const rest = text.slice(m.index! + m[0].length).split(/(?<![\p{L}])(?:con|y|e|pero|aunque)(?![\p{L}])|[.;:]/u)[0] ?? "";
+    out.push({ word: m[2]!, said: m[0].trim() });
+    for (const x of rest.matchAll(/(?<![\p{L}])ni\s+(?:(?:el|la|los|las|un|una|de)\s+)?([\p{L}\d][\p{L}\d-]*)/giu))
+      out.push({ word: x[1]!, said: `${m[0].trim()}${rest.slice(0, x.index! + x[0].length)}` });
+  }
+  return out;
+}
+
+/**
+ * Palabras negadas en la cláusula que la pieza nombra sin negarlas (v0.5.6: término por término; antes,
+ * una pieza con alguna negación —«Sin fiebre, con tos»— no se revisaba).
+ */
+export function negationProblem(clause: string | null, p: Pick<Piece, "text" | "kind">): Problem | null {
+  if (clause === null) return null;
+  const own = negatedTerms(p.text);
+  // Negación por otra palabra («descartada», «suspender», «negativo») sin «no/sin» que se pueda comparar
+  // término por término: como antes, no se revisa.
+  if (!own.length && NEGATED_IN_TEXT.test(p.text)) return null;
+  const same = (a: string, b: string) => {
+    const x = normalized(a);
+    const y = normalized(b);
+    return (/^\d/.test(x) ? x === y : x.slice(0, 4) === y.slice(0, 4)) || stem(x) === stem(y);
+  };
+  const mine = contentStems(p.text);
+  for (const n of negatedTerms(clause)) {
+    const w = normalized(n.word);
+    if (w.length < 2) continue;
+    const named = mine.some((x) => x === (/^\d/.test(w) ? w : w.slice(0, 4)) || stem(x) === stem(w));
+    if (named && !own.some((o) => same(o.word, w)))
+      return { cls: "incorrecta", text: `La nota dice «${n.said}» y la pieza dice «${p.text}» sin la negación.` };
   }
   return null;
 }
@@ -266,24 +285,14 @@ const DESTINATION =
   /(?<![\p{L}])(?:en\s+(?:la|el)|en|a\s+la|al|a|del|de\s+la|desde)\s+(farmacia|laboratorio|lab|micro(?:biolog[ií]a)?|patolog[ií]a|banco\s+de\s+sangre|rayos\s*x|radiolog[ií]a|imagenolog[ií]a|imagen(?:es)?|archivo|admisi[oó]n|trabajo\s+social|emergencia|quir[oó]fano|uci|bodega|caja|almac[eé]n|central\s+de\s+equipos)(?![\p{L}])/iu;
 
 /**
- * Clases de verbo compatibles, de la nota a la tarea: ir a buscar algo es conseguirlo; y «tomar
- * hemocultivo» incluye pedirlo, así que «Solicitar hemocultivo» no cambia la acción, solo la acorta
- * (queda un aviso, actionNarrowing). Al revés no: «solicitar EGO» no es «Realizar EGO» (v0.5.5).
+ * Clases de verbo compatibles, de la nota a la tarea: ir a buscar algo es conseguirlo. Solicitar,
+ * tomar/realizar, llevar, reclamar y revisar son etapas distintas (v0.5.6, decisión del usuario):
+ * «tomar hemocultivo» no es «Solicitar hemocultivo», en ningún sentido.
  */
 function sameAction(note: VerbClass, task: VerbClass): boolean {
   if (note === task) return true;
   const pair = new Set([note, task]);
-  if (pair.has("conseguir") && pair.has("reclamar")) return true;
-  return note === "realizar" && task === "pedir";
-}
-
-/** Aviso (no bloqueo) cuando la nota dice «tomar/hacer» y la tarea solo «solicitar». */
-export function actionNarrowing(clause: string | null, p: Pick<Piece, "text" | "kind">): string | null {
-  if (clause === null || p.kind !== "encargo") return null;
-  const mine = orderVerb(p.text);
-  const verbs = clauseVerbs(clause);
-  if (mine?.cls !== "pedir" || !verbs.length || verbs.some((v) => v.cls === "pedir") || !verbs.some((v) => v.cls === "realizar")) return null;
-  return `la nota dice «${verbs.find((v) => v.cls === "realizar")!.verb}» y la tarea dice «${mine.verb}»: revisá si hay que hacerlo o solo pedirlo.`;
+  return pair.has("conseguir") && pair.has("reclamar");
 }
 
 /** Verbos de la tabla que aparecen como infinitivo en la cláusula, sin los tentativos («valorar»). */
@@ -611,19 +620,83 @@ export function segmentAt(note: string, pos: number, known?: KnownPatients): { s
   return seg ? { start: seg.start, end: seg.end } : { start: 0, end: note.length };
 }
 
+/** Paciente comparable: «cama 1» = «1»; siglas sin mayúsculas; «cama 1 ABC» y «ABC» comparten una parte. */
+export function samePatient(a: string | null, b: string | null): boolean {
+  const k = (x: string | null) => (x ? normalized(x).replace(/^(?:cama\s*|c)(?=\d)/, "") : "");
+  if (k(a) === k(b)) return true;
+  const parts = (x: string | null) => new Set(k(x).replace(/\bcama\b/g, " ").split(" ").filter(Boolean));
+  const pa = parts(a);
+  return !!a && !!b && [...parts(b)].some((w) => pa.has(w));
+}
+
+/**
+ * La nota con los tramos de OTROS pacientes en blanco, sin mover posiciones (v0.5.6): lo que se puede
+ * atribuir al paciente de la pieza, en todas sus partes y en todas las notas. El paciente es el del
+ * tramo que contiene la posición, o la etiqueta dada. Sin varios pacientes (o sin saber cuál), toda la nota.
+ */
+export function ownPatientText(note: string, who: { pos: number } | { label: string | null }, known?: KnownPatients): string {
+  const segs = patientSegments(note, known);
+  if (!segs.length) return note;
+  const label = "pos" in who ? (segs.find((s) => who.pos >= s.start && who.pos < s.end)?.label ?? null) : who.label;
+  if (!label) return note;
+  let out = note.slice(0, segs[0]!.start);
+  for (const s of segs) out += samePatient(s.label, label) ? note.slice(s.start, s.end) : " ".repeat(s.end - s.start);
+  return out;
+}
+
 const SENTENCE_END = /[.;!?\n](?!\d)/g;
+
+/** Nombres frecuentes del mismo dato («hemoglobina» = «Hb»). Lista corta y explícita. */
+const ANALYTE_ALIAS: Record<string, string> = { hemo: "hb", hgb: "hb", pota: "k", sodi: "na", cr: "crea", plt: "plaq", glic: "gluc", gc: "gluc" };
+const sameAnalyte = (a: string | null, b: string | null) => !a || !b || (ANALYTE_ALIAS[a] ?? a) === (ANALYTE_ALIAS[b] ?? b);
+
+/** Vías de administración: un cambio de vía (IV → VO) cambia la indicación. */
+const ROUTES: [string, RegExp][] = [
+  ["IV", /(?<![\p{L}])(?:iv|ev|intraven\p{L}*|endoven\p{L}*)(?![\p{L}])/iu],
+  ["VO", /(?<![\p{L}])(?:vo|v\.o\.?|oral|por\s+boca)(?![\p{L}])/iu],
+  ["SC", /(?<![\p{L}])(?:sc|subcut\p{L}*)(?![\p{L}])/iu],
+  ["IM", /(?<![\p{L}])(?:im|intramusc\p{L}*)(?![\p{L}])/iu],
+  ["SL", /(?<![\p{L}])(?:sl|subling\p{L}*)(?![\p{L}])/iu],
+  ["inhalada", /(?<![\p{L}])(?:inhalad\p{L}*|nebuliz\p{L}*|neb)(?![\p{L}])/iu],
+];
+function routesOf(s: string): Set<string> {
+  return new Set(ROUTES.filter(([, re]) => re.test(s)).map(([r]) => r));
+}
+
+/**
+ * Cita de una pieza recortada al tramo de su paciente (v0.5.6): «Hb 9. cama 2 DEF: Hb 14» → «Hb 9».
+ * null si no hace falta (no es literal o no cruza a otro paciente). La nota completa no se toca: sigue
+ * vinculada a la pieza para la trazabilidad.
+ */
+export function ownQuote(note: string, quote: string | null, known?: KnownPatients): string | null {
+  const q = (quote ?? "").trim();
+  const at = q ? literalAt(note, q) : -1;
+  if (at < 0) return null;
+  const seg = segmentAt(note, at, known);
+  if (at + q.length <= seg.end) return null;
+  const clipped = note.slice(at, seg.end).replace(/[\s.;,:]+$/u, "");
+  return clipped || null;
+}
 
 export type ValueCheck = { restore: string; lost: string[] } | { problem: Problem } | null;
 
+const show = (m: Measure) => `${m.op}${m.num}${m.unit ? ` ${m.unit}` : ""}${m.when ? ` (${m.when})` : ""}`;
+
 /**
- * Valores de una pieza frente a su frase en la nota.
- * - Solo se restaura sola si es inequívoco: la frase está tal cual en la nota, dentro del tramo de su
- *   paciente y de una oración, trae todos los valores de ese dato, no trae otros datos, y la pieza no
- *   tiene ningún número propio («Creatinina en disminución»).
- * - En cualquier otro caso con valores perdidos, cambiados (operador, unidad, momento) o inventados,
- *   la pieza queda en contradicción (texto): la decide el usuario.
+ * Valores de una pieza frente a la nota (v0.5.6). Invariantes, no reglas por caso:
+ * 1. Cada cifra de la pieza tiene respaldo en el texto de SU paciente: mismo número, operador, unidad,
+ *    dato (si ambos lo dicen) y momento (si ambos lo dicen).
+ * 2. Sin momento explícito, los valores de un mismo dato van en el orden de la nota.
+ * 3. La vía de administración de la pieza está en la nota; una indicación con dosis no la pierde.
+ * 4. Los valores de la frase citada no se pierden. Se restaura la frase sola solo si es inequívoco
+ *    (frase literal, completa, de un solo dato, sin vía ni unidad cortada, pieza sin cifras propias).
+ * Cualquier otra diferencia queda en contradicción (texto): la decide el usuario.
  */
-export function valueProblem(note: string, p: Pick<Piece, "text" | "quote">, known?: KnownPatients): ValueCheck {
+export function valueProblem(
+  note: string,
+  p: Pick<Piece, "text" | "quote"> & Partial<Pick<Piece, "patient" | "kind">>,
+  known?: KnownPatients,
+): ValueCheck {
   const mine = measures(p.text);
   const stems = valueStems(p.text);
   const q = (p.quote ?? "").trim().replace(/[.;,]+$/, "");
@@ -631,58 +704,103 @@ export function valueProblem(note: string, p: Pick<Piece, "text" | "quote">, kno
   const cap = (s: string) => s.trim().replace(/[.;,:]+$/, "").replace(/^\p{Ll}/u, (c) => c.toLocaleUpperCase("es"));
   const fail = (text: string, said: string | null): ValueCheck => ({ problem: { cls: "incorrecta", field: "texto", text, ...(said ? { said } : {}) } });
 
+  const own = ownPatientText(note, at >= 0 ? { pos: at } : { label: p.patient ?? null }, known);
+  const ownM = measures(own);
+
+  // Oración de la frase citada, dentro del tramo de su paciente.
+  let fragment = "";
+  let sentence = own;
+  let tail = "";
+  let truncated = true;
+  if (at >= 0) {
+    const seg = segmentAt(note, at, known);
+    let sStart = seg.start;
+    let sEnd = seg.end;
+    for (const m of note.slice(seg.start, seg.end).matchAll(SENTENCE_END)) {
+      const pos = seg.start + m.index!;
+      if (pos < at) sStart = pos + 1;
+      else {
+        sEnd = pos;
+        break;
+      }
+    }
+    const qEnd = Math.min(at + q.length, sEnd);
+    truncated = qEnd < at + q.length;
+    fragment = note.slice(at, qEnd);
+    sentence = note.slice(sStart, sEnd);
+    tail = note.slice(at, sEnd);
+  }
+  const said = at >= 0 && measures(fragment).length ? cap(fragment) : null;
+
+  // 1. Respaldo de cada cifra. El dato se compara solo cuando hay evidencia de un cruce (la nota da a ese
+  // dato otro valor, o un mismo valor de la nota se reparte entre dos datos): una paráfrasis del nombre
+  // («cánulas» por «puntas») no es un cruce.
+  const usedBy = new Map<Measure, string | null>();
+  const key = (a: string | null) => (a ? (ANALYTE_ALIAS[a] ?? a) : null);
+  for (const m of mine) {
+    const same = ownM.filter((n) => n.num === m.num);
+    if (!same.length) return fail(`«${p.text}» tiene valores que no están en la nota de este paciente (${m.num}).`, said);
+    const elsewhere = m.analyte ? ownM.find((n) => n.num !== m.num && key(n.analyte) === key(m.analyte) && !same.some((x) => key(x.analyte) === key(m.analyte))) : undefined;
+    if (elsewhere) return fail(`En la nota, ${show(elsewhere)} es de ese dato, no ${m.num}: la pieza dice «${p.text}».`, said);
+    const n = same.find((x) => x.op === m.op && x.unit === m.unit && sameAnalyte(m.analyte, x.analyte) && (!x.when || !m.when || x.when === m.when))
+      ?? same.find((x) => x.op === m.op && x.unit === m.unit && (!x.when || !m.when || x.when === m.when));
+    if (n) {
+      if (usedBy.has(n) && key(usedBy.get(n)!) !== key(m.analyte)) return fail(`La nota da ${n.num} una sola vez y la pieza lo usa para dos datos («${p.text}»).`, said);
+      usedBy.set(n, m.analyte);
+      continue;
+    }
+    const x = same[0]!;
+    if (x.op !== m.op) return fail(`La nota dice «${x.op}${x.num}» y la pieza «${m.op}${m.num}».`, said);
+    const n2 = x;
+    if (n2.unit !== m.unit) return fail(`La nota dice «${n2.num}${n2.unit ? ` ${n2.unit}` : ""}» y la pieza «${m.num}${m.unit ? ` ${m.unit}` : ""}».`, said);
+    return fail(`En la nota, ${n2.num} es de «${n2.when}» y en la pieza de «${m.when}».`, said);
+  }
+  // 2. Orden de un mismo dato cuando la pieza no dice el momento.
+  const groups = new Map<string, Measure[]>();
+  for (const m of mine) {
+    const k = m.analyte ? (ANALYTE_ALIAS[m.analyte] ?? m.analyte) : "";
+    groups.set(k, [...(groups.get(k) ?? []), m]);
+  }
+  for (const g of groups.values()) {
+    if (g.length < 2 || g.some((m) => m.when)) continue;
+    const pos = g.map((m) => ownM.findIndex((n) => n.num === m.num && sameAnalyte(m.analyte, n.analyte)));
+    if (pos.some((x, i) => i > 0 && x < pos[i - 1]!))
+      return fail(`«${p.text}» cambia el orden de los valores de la nota (${g.map((m) => m.num).join(" → ")}); en la nota: ${[...pos].sort((a, b) => a - b).map((i) => show(ownM[i]!)).join(", ")}.`, said);
+  }
+  // 3. Vía de administración.
+  const tr = routesOf(p.text);
+  // La vía de la frase citada; si la frase no la dice, la de su oración (o del texto del paciente).
+  const fr = routesOf(fragment);
+  const er = fr.size ? fr : routesOf(at >= 0 ? sentence : own);
+  const extra = [...tr].filter((r) => !er.has(r));
+  if (extra.length) return fail(`La pieza dice vía ${extra.join(", ")} y la nota dice ${er.size ? [...er].join(", ") : "otra cosa"}.`, said);
+  if (p.kind === "indicacion" && mine.length && fr.size && !tr.size) return fail(`«${p.text}» perdió la vía de la nota (${[...fr].join(", ")}).`, said);
+
+  // 4. Valores perdidos.
   if (at < 0) {
-    // Sin frase literal no se puede verificar ni restaurar: cifras de la cita o de la pieza que no coinciden piden decisión.
     const qm = measures(q);
-    const all = measures(note).map((m) => m.num);
-    const invented = mine.filter((m) => !all.includes(m.num));
-    if (invented.length) return fail(`«${p.text}» tiene valores que no están en la nota (${invented.map((m) => m.num).join(", ")}).`, null);
     const lost = qm.filter((m) => !mine.some((x) => x.num === m.num));
     if (lost.length) return fail(`«${p.text}» perdió valores de la frase original (${lost.map((m) => m.op + m.num).join(", ")}); la cita «${q}» no está tal cual en la nota, así que no se puede restaurar.`, null);
     // La cita no trae cifras, pero la nota sí las da para ese dato: «Creatinina en descenso» sin 2.1 ni 1.6.
-    const named = measures(note).filter((m) => m.analyte !== null && stems.has(m.analyte) && !mine.some((x) => x.num === m.num));
+    const named = ownM.filter((m) => m.analyte !== null && stems.has(m.analyte) && !mine.some((x) => x.num === m.num));
     if (named.length)
       return fail(`«${p.text}» no trae los valores que la nota da para ese dato (${[...new Set(named.map((m) => m.op + m.num))].join(", ")}); ${q ? `la cita «${q}» no está tal cual en la nota` : "no hay cita"}, así que no se puede restaurar.`, null);
     return null;
   }
-  const seg = segmentAt(note, at, known);
-  // Oración de la frase, dentro del tramo de su paciente.
-  let sStart = seg.start;
-  let sEnd = seg.end;
-  for (const m of note.slice(seg.start, seg.end).matchAll(SENTENCE_END)) {
-    const pos = seg.start + m.index!;
-    if (pos < at) sStart = pos + 1;
-    else {
-      sEnd = pos;
-      break;
-    }
-  }
-  const qEnd = Math.min(at + q.length, sEnd);
-  const truncated = qEnd < at + q.length;
-  const fragment = note.slice(at, qEnd);
   const fm = measures(fragment);
-  const cm = measures(note.slice(sStart, sEnd));
-  // Desde la frase citada hasta el fin de la oración: lo que se ofrece como «Usar la frase de la nota».
-  const tail = note.slice(at, sEnd);
-  const segNums = measures(note.slice(seg.start, seg.end)).map((m) => m.num);
+  const cm = measures(sentence);
   const relevant = (m: Measure) => m.analyte !== null && stems.has(m.analyte);
-
-  const invented = mine.filter((m) => !segNums.includes(m.num));
-  if (invented.length) return fail(`«${p.text}» tiene valores que no están en la nota de este paciente (${invented.map((m) => m.num).join(", ")}).`, fm.length ? cap(fragment) : null);
-  for (const m of mine) {
-    const n = cm.find((x) => x.num === m.num && (!m.analyte || !x.analyte || x.analyte === m.analyte)) ?? cm.find((x) => x.num === m.num);
-    if (!n) continue;
-    if (n.op !== m.op) return fail(`La nota dice «${n.op}${n.num}» y la pieza «${m.op}${m.num}».`, cap(fragment));
-    if (n.unit && n.unit !== m.unit) return fail(`La nota dice «${n.num} ${n.unit}» y la pieza «${m.num}${m.unit ? ` ${m.unit}` : ""}».`, cap(fragment));
-    if (n.when && m.when && n.when !== m.when) return fail(`En la nota, ${n.num} es de «${n.when}» y en la pieza de «${m.when}».`, cap(fragment));
-  }
   const lost = cm.filter((n) => relevant(n) && !mine.some((m) => m.num === n.num));
   const unattached = !mine.length && !cm.some(relevant) && fm.length > 0;
   if (!lost.length && !unattached) return null;
-  const auto = !mine.length && !truncated && fm.length > 0 && fm.every(relevant) && lost.every((n) => fm.some((f) => f.num === n.num && f.analyte === n.analyte));
+  // La frase citada no corta una cifra de su unidad («furosemida 40» de «furosemida 40 mg»).
+  const cut = fm.some((f) => cm.some((n) => n.num === f.num && n.unit !== f.unit));
+  const auto =
+    !mine.length && !truncated && !cut && fm.length > 0 && fm.every(relevant) && [...tr].every((r) => routesOf(fragment).has(r)) &&
+    lost.every((n) => fm.some((f) => f.num === n.num && f.analyte === n.analyte));
   if (auto) return { restore: cap(fragment), lost: lost.map((n) => n.num) };
   const tm = measures(tail);
-  const said = tm.length && tm.every(relevant) && cm.filter(relevant).every((n) => tm.some((t) => t.num === n.num)) ? cap(tail) : null;
-  const which = (lost.length ? lost : fm).map((m) => `${m.op}${m.num}${m.unit ? ` ${m.unit}` : ""}`).join(", ");
-  return fail(`«${p.text}» no conserva los valores de la nota (${which}); la frase citada no permite restaurarlos sin ambigüedad.`, said);
+  const offer = tm.length && tm.every(relevant) && cm.filter(relevant).every((n) => tm.some((t) => t.num === n.num)) ? cap(tail) : null;
+  const which = (lost.length ? lost : fm).map(show).join(", ");
+  return fail(`«${p.text}» no conserva los valores de la nota (${which}); la frase citada no permite restaurarlos sin ambigüedad.`, offer);
 }

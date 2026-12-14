@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { DEFAULT_MODEL } from "../src/ai/interpreter";
-import { actionNarrowing, actionProblem, negationProblem, tentativeProblem } from "../src/ai/fidelity";
+import { actionProblem, negationProblem, tentativeProblem } from "../src/ai/fidelity";
 import { verifyNarrative, type NarrativeInput } from "../src/ai/narrative";
 import { validateDraft } from "../src/ai/validate";
 import { handleUpdate } from "../src/bot";
@@ -265,10 +265,11 @@ test("H4.3 · acciones: solicitar ≠ realizar, reclamar ≠ revisar, conseguir 
     assert.equal(actionProblem(clause, { kind: "encargo", text }), null, `${clause} → ${text}`);
 });
 
-test("H4.4 · decisión explícita: «tomar hemocultivo» → «Solicitar hemocultivo» avisa pero no bloquea (sí al revés)", () => {
-  // Las 23 respuestas grabadas incluyen este caso (piloto-repetidos_legitimos): pedir es parte de tomar la muestra.
-  assert.equal(actionProblem("tomar hemocultivo #1 ahora", { kind: "encargo", text: "Solicitar hemocultivo #1" }), null);
-  assert.match(actionNarrowing("tomar hemocultivo #1 ahora", { kind: "encargo", text: "Solicitar hemocultivo #1" }) ?? "", /hacerlo o solo pedirlo/);
+test("H4.4 · decisión del usuario (v0.5.6): «tomar hemocultivo» → «Solicitar hemocultivo» se bloquea, igual que al revés", () => {
+  // v0.5.5 solo avisaba en este sentido para no contar un bloqueo en piloto-repetidos_legitimos. El usuario
+  // decidió que solicitar y tomar son etapas distintas, y que esa grabación tenía mal la referencia (el
+  // escenario no exigía el verbo): ver docs/eval/candidata-v0.5.6.md. La prueba pasa a exigir el bloqueo.
+  assert.equal(actionProblem("tomar hemocultivo #1 ahora", { kind: "encargo", text: "Solicitar hemocultivo #1" })?.cls, "incorrecta");
   assert.equal(actionProblem("solicitar hemocultivo", { kind: "encargo", text: "Tomar hemocultivo" })?.cls, "incorrecta");
 });
 

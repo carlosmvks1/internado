@@ -154,7 +154,7 @@ export function staleDecision(item: Pick<DraftItem, "alerts" | "kind" | "certain
   for (const field of ["certeza", "texto", "plazo"] as const) {
     const last = item.alerts.map(parseResolved).filter((r) => r?.field === field).at(-1);
     if (!last) continue;
-    if (field === "certeza" && (item.kind !== "impresion" || !/^(sospecha|confirmada|descartada)$/.test(last.chosen))) continue;
+    if (field === "certeza" && (item.kind !== "impresion" || !/^(sospecha|probable|confirmada|descartada)$/.test(last.chosen))) continue;
     if (last.chosen !== fieldValue(item, field)) return field;
   }
   return null;

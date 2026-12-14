@@ -104,7 +104,7 @@ export interface StudyRef {
 const VERB_CLASS: Record<string, "pedir" | "realizar" | "reclamar" | "revisar" | "llevar" | "avisar" | "conseguir" | "otro"> = {};
 // v0.5.5: pedir (ordenar que se haga) ≠ realizar (hacerlo); reclamar (ir por algo) ≠ revisar (mirarlo).
 for (const v of "solicitar pedir mandar tramitar programar agendar repetir ordenar enviar indicar".split(" ")) VERB_CLASS[v] = "pedir";
-for (const v of "tomar realizar hacer sacar".split(" ")) VERB_CLASS[v] = "realizar";
+for (const v of "tomar realizar hacer sacar extraer".split(" ")) VERB_CLASS[v] = "realizar";
 for (const v of "reclamar buscar recoger retirar".split(" ")) VERB_CLASS[v] = "reclamar";
 for (const v of "revisar ver verificar averiguar consultar seguir".split(" ")) VERB_CLASS[v] = "revisar";
 for (const v of "llevar entregar subir bajar trasladar".split(" ")) VERB_CLASS[v] = "llevar";

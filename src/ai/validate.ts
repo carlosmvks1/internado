@@ -1,5 +1,4 @@
 import {
-  actionNarrowing,
   actionProblem,
   certaintyProblem,
   conditionKey,
@@ -11,6 +10,9 @@ import {
   patientSegments,
   pieceClause,
   revocationProblem,
+  ownPatientText,
+  ownQuote,
+  samePatient,
   segmentAt,
   supportsCertainty,
   tentativeProblem,
@@ -177,13 +179,13 @@ export function validateDraft(raw: unknown, notes: PromptNote[], known?: KnownPa
       const pr = check(clause, t);
       if (pr) blockPiece(issues, t, pr);
     }
-    const narrowed = actionNarrowing(clause, t);
-    if (narrowed) warn(`${label}: ${narrowed}`, t.n);
     // La vigencia se evalúa siempre (v0.5.5), aunque haya otra contradicción, y solo en el tramo del
     // paciente de la pieza: la cancelación de otro paciente no revoca esta tarea.
+    // v0.5.6: en TODOS los tramos de ese paciente, en todas las notas de la pieza (los de otros pacientes
+    // quedan en blanco, sin mover posiciones).
     const clauseAt = clause ? sourceText.indexOf(clause) : -1;
-    const seg = clauseAt >= 0 ? segmentAt(sourceText, clauseAt, known) : { start: 0, end: sourceText.length };
-    const revoked = revocationProblem(sourceText.slice(seg.start, seg.end), clause, t);
+    const own = ownPatientText(sourceText, clauseAt >= 0 ? { pos: clauseAt } : { label: t.patient }, known);
+    const revoked = revocationProblem(own, clause, t);
     if (revoked) blockPiece(issues, t, revoked);
     if (!clause && !revoked && (t.kind === "encargo" || t.kind === "indicacion")) {
       // Sin cláusula ubicada: si la nota niega algo que la pieza nombra, no se puede saber a qué se refiere.
@@ -324,16 +326,6 @@ export function validateDraft(raw: unknown, notes: PromptNote[], known?: KnownPa
   };
 }
 
-/** Paciente comparable: «cama 1» = «1»; siglas sin mayúsculas. */
-function samePatient(a: string | null, b: string | null): boolean {
-  const k = (x: string | null) => (x ? normalized(x).replace(/^(?:cama\s*|c)(?=\d)/, "") : "");
-  if (k(a) === k(b)) return true;
-  // «cama 1 ABC» y «ABC» (o «1»): comparten una parte.
-  const parts = (x: string | null) => new Set(k(x).replace(/\bcama\b/g, " ").split(" ").filter(Boolean));
-  const pa = parts(a);
-  return !!a && !!b && [...parts(b)].some((w) => pa.has(w));
-}
-
 /**
  * Defensas que no dependen del modelo (v0.5.2):
  * 1. Forma: la certeza va aparte del diagnóstico; un encargo es «Verbo + estudio».
@@ -344,11 +336,9 @@ function samePatient(a: string | null, b: string | null): boolean {
  * 5. Negaciones: un encargo de algo que la nota niega queda para revisión.
  * 6. Paciente: si la frase está después de otro paciente en la misma nota, queda para revisión.
  */
-/** Para fusionar duplicados del mismo estudio, pedirlo y tomarlo cuentan como el mismo encargo (como antes de v0.5.5). */
+/** Para fusionar duplicados del mismo estudio, la acción tiene que ser la misma (v0.5.6: pedir ≠ tomar). */
 function sameOrderFamily(a: VerbClass, b: VerbClass): boolean {
-  if (a === "otro" || b === "otro") return false;
-  const fam = (c: VerbClass) => (c === "realizar" ? "pedir" : c);
-  return fam(a) === fam(b);
+  return a === b && a !== "otro";
 }
 
 function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[], known?: KnownPatients): void {
@@ -356,6 +346,17 @@ function normalizePieces(draft: Draft, notes: PromptNote[], issues: Issue[], kno
   const silent = (task: number, text: string) => issues.push({ kind: "correction", task, text, silent: true });
   const warn = (task: number, text: string) => issues.push({ kind: "warning", task, text });
   const noteText = (t: Piece) => t.source_notes.map((s) => byN.get(s)?.text ?? "").join("\n");
+
+  // 0. Aislamiento (v0.5.6): la cita no puede abarcar a otro paciente. Se guarda solo la parte de este;
+  // la nota completa sigue vinculada a la pieza. Así lo de otro paciente no llega al registro ni a la
+  // solicitud redactada.
+  for (const t of draft.pieces) {
+    const own = ownQuote(noteText(t), t.quote, known);
+    if (own) {
+      silent(t.n, `${describe(t)}: la cita «${t.quote}» abarcaba a otro paciente; se guarda «${own}».`);
+      t.quote = own;
+    }
+  }
 
   // 1. Forma.
   for (const t of draft.pieces) {
