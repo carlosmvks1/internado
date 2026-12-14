@@ -1,0 +1,60 @@
+[
+  {
+    "parse_mode": "HTML",
+    "text": "<b>⏰ Con hora · 20</b> · página 1 de 4\nPendientes con plazo más tarde hoy o en otro día. Por hora.\n\n1. a las <b>11:50</b>\nCama 11 · ORH · Glasgow cada 2 h\n\n2. antes de las <b>12:00</b>\nCama 1 · JRM · Ajustar esquema de insulina con el residente\n\n3. antes de las <b>12:00</b>\nCama 3 · ARP · Reservar 2 unidades de glóbulos rojos cruzadas\n\n4. a las <b>12:00</b>\nCama 6 · DSG · Sodio sérico de control\n\n5. a las <b>12:15</b>\nCama 8 · NFR · Curación de pie diabético con enfermería\n\n6. a las <b>12:30</b>\nCama 1 · JRM · Glucometría capilar antes del almuerzo",
+    "reply_markup": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "1 · 11:50 c11 ORH",
+            "callback_data": "t:1112:g.h.1"
+          },
+          {
+            "text": "2 · 12:00 c1 JRM",
+            "callback_data": "t:1011:g.h.1"
+          }
+        ],
+        [
+          {
+            "text": "3 · 12:00 c3 ARP",
+            "callback_data": "t:1033:g.h.1"
+          },
+          {
+            "text": "4 · 12:00 c6 DSG",
+            "callback_data": "t:1061:g.h.1"
+          }
+        ],
+        [
+          {
+            "text": "5 · 12:15 c8 NFR",
+            "callback_data": "t:1082:g.h.1"
+          },
+          {
+            "text": "6 · 12:30 c1 JRM",
+            "callback_data": "t:1015:g.h.1"
+          }
+        ],
+        [
+          {
+            "text": "·",
+            "callback_data": "x"
+          },
+          {
+            "text": "1–6 de 20",
+            "callback_data": "x"
+          },
+          {
+            "text": "7–12 ▶",
+            "callback_data": "g:h:2"
+          }
+        ],
+        [
+          {
+            "text": "🗂 Ronda",
+            "callback_data": "r"
+          }
+        ]
+      ]
+    }
+  }
+]

@@ -7,29 +7,29 @@
         [
           {
             "text": "🛏 1 JRM (3)",
-            "callback_data": "p:v:1"
+            "callback_data": "p:1"
           },
           {
             "text": "🛏 2 MLC (3)",
-            "callback_data": "p:v:2"
+            "callback_data": "p:2"
           },
           {
             "text": "🛏 3 ARP (3)",
-            "callback_data": "p:v:3"
+            "callback_data": "p:3"
           }
         ],
         [
           {
             "text": "🛏 4 CEV (2)",
-            "callback_data": "p:v:4"
+            "callback_data": "p:4"
           },
           {
             "text": "🛏 5 RAM (3)",
-            "callback_data": "p:v:5"
+            "callback_data": "p:5"
           },
           {
             "text": "🛏 6 DSG (2)",
-            "callback_data": "p:v:6"
+            "callback_data": "p:6"
           }
         ],
         [
@@ -59,17 +59,15 @@
         [
           {
             "text": "📥 Nota 1",
-            "callback_data": "k:i"
+            "callback_data": "k"
           },
           {
             "text": "🔄 11:45",
-            "callback_data": "v:r:1"
+            "callback_data": "r"
           },
           {
             "text": "📱 Mini App",
-            "web_app": {
-              "url": "https://ronda-md.example/ronda"
-            }
+            "callback_data": "m"
           }
         ]
       ]

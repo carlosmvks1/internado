@@ -1,0 +1,30 @@
+[
+  {
+    "parse_mode": "HTML",
+    "text": "<b>Ajustar esquema de insulina con el residente</b>\n\n🛏 Cama 1 · JRM · ingreso del 11/12\n⏰ antes de las <b>12:00</b> de hoy\n📌 pendiente · anotada 14/12",
+    "reply_markup": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "✓ Hecha",
+            "callback_data": "d:1011:r"
+          },
+          {
+            "text": "⏸ En espera",
+            "callback_data": "w:1011:r"
+          }
+        ],
+        [
+          {
+            "text": "⬅ Volver",
+            "callback_data": "r"
+          },
+          {
+            "text": "🗂 Ronda",
+            "callback_data": "r"
+          }
+        ]
+      ]
+    }
+  }
+]

@@ -1,0 +1,60 @@
+[
+  {
+    "parse_mode": "HTML",
+    "text": "<b>⚠️ Sin vincular · 26</b> · página 1 de 5\nAnotadas solo con cama o siglas. No se atribuyen a quien ocupa hoy esa cama.\n\n<b>⚠️ Sin vincular «Cama 1»</b>\n1. antes de las <b>00:30</b> del 07/12 · reclamar hemograma · anotada 07/12\n2. a las <b>08:20</b> del 08/12 · IC inmunología · anotada 08/12\n3. a las <b>08:35</b> del 12/12 · troponinas · anotada 12/12\n4. hemograma · anotada 08/12\n5. CD4 · anotada 08/12\n6. hemocultivo · anotada 08/12",
+    "reply_markup": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "1 · 00:30 ⚠️«Cama 1»",
+            "callback_data": "t:17:g.u.1"
+          },
+          {
+            "text": "2 · 08:20 ⚠️«Cama 1»",
+            "callback_data": "t:19:g.u.1"
+          }
+        ],
+        [
+          {
+            "text": "3 · 08:35 ⚠️«Cama 1»",
+            "callback_data": "t:21:g.u.1"
+          },
+          {
+            "text": "4 · ⚠️«Cama 1»",
+            "callback_data": "t:23:g.u.1"
+          }
+        ],
+        [
+          {
+            "text": "5 · ⚠️«Cama 1»",
+            "callback_data": "t:24:g.u.1"
+          },
+          {
+            "text": "6 · ⚠️«Cama 1»",
+            "callback_data": "t:25:g.u.1"
+          }
+        ],
+        [
+          {
+            "text": "·",
+            "callback_data": "x"
+          },
+          {
+            "text": "1–6 de 26",
+            "callback_data": "x"
+          },
+          {
+            "text": "7–12 ▶",
+            "callback_data": "g:u:2"
+          }
+        ],
+        [
+          {
+            "text": "🗂 Ronda",
+            "callback_data": "r"
+          }
+        ]
+      ]
+    }
+  }
+]

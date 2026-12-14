@@ -20,7 +20,6 @@ body.full .bottom{top:auto;bottom:0}
 .kb{width:342px;margin-top:4px;display:flex;flex-direction:column;gap:4px}
 .row{display:flex;gap:4px}
 .btn{flex:1;min-width:0;height:42px;border-radius:10px;background:rgba(58,58,62,.82);display:flex;align-items:center;justify-content:center;font-size:14.5px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px;position:relative}
-.btn.w::after{content:"↗";position:absolute;top:3px;right:6px;font-size:10px;opacity:.7}
 .bottom{position:fixed;bottom:0;left:0;right:0;z-index:5;background:rgba(22,22,24,.94);border-top:.5px solid #2c2c2e;height:84px;padding:8px 10px 0;display:flex;gap:8px;align-items:flex-start}
 .menu{height:34px;padding:0 12px;border-radius:17px;background:#3e88f7;font-weight:600;font-size:15px;display:flex;align-items:center}
 .input{flex:1;height:34px;border-radius:17px;border:.5px solid #3a3a3c;background:#1c1c1e;color:#8e8e93;font-size:16px;display:flex;align-items:center;padding:0 12px}
@@ -33,18 +32,13 @@ body.full .bottom{top:auto;bottom:0}
 <div class="chat"><div class="day"><span>Hoy</span></div><div class="out">/ronda<span class="t">11:45 ✓✓</span></div><div class="m" data-i="1"><div class="msg"><span data-m="head"><b>🩺 Ronda 14/12 · 11:45</b></span>
 60 abiertas · 📋 2 sin paciente · <span data-m="inbox">📥 1 nota sin procesar</span>
 <span data-m="vencH"><b>🔴 Vencidas · 9</b> · 6 sin vincular</span>
-<span data-m="venc">era antes de las <b>08:00</b> · hace 3 h 45 min
-Cama 2 · MLC · ECG de control</span>
-<span data-m="venc">era antes de las <b>10:00</b> · hace 1 h 45 min
-Cama 4 · CEV · Solicitar BNP</span>
+<span data-m="venc">antes de las <b>08:00</b> · Cama 2 · MLC · ECG de control</span>
+<span data-m="venc">antes de las <b>10:00</b> · Cama 4 · CEV · Solicitar BNP</span>
 y 1 más de pacientes → Vencidas
 <b>⏰ Próximas · hasta las 13:45</b>
-<span data-m="prox">antes de las <b>12:00</b> · en 15 min
-Cama 1 · JRM · Ajustar esquema de insulina con el residente</span>
-<span data-m="prox">a las <b>12:00</b> · en 15 min
-Cama 6 · DSG · Sodio sérico de control</span>
-<span data-m="prox">antes de las <b>13:00</b> · en 1 h 15 min
-Cama 5 · RAM · USG renal</span>
-y 1 más hasta las 13:45 → Con hora
-Después: 5 más tarde hoy · 2 otro día<span class="t">11:45</span></div><div class="kb"><div class="row"><div class="btn">12:00 c1 JRM</div><div class="btn">12:00 c6 DSG</div><div class="btn">13:00 c5 RAM</div></div><div class="row"><div class="btn">Vencidas 9</div><div class="btn">Con hora 11</div><div class="btn">Sin hora 33</div></div><div class="row"><div class="btn">⏸ En espera 7</div><div class="btn">⚠️ Sin vincular 30</div></div><div class="row"><div class="btn">🛏 1 JRM</div><div class="btn">🛏 2 MLC</div><div class="btn">🛏 3 ARP</div></div><div class="row"><div class="btn">🛏 4 CEV</div><div class="btn">🛏 5 RAM</div><div class="btn">🛏 6 DSG</div></div><div class="row"><div class="btn">📥 Nota 1</div><div class="btn">🔄 11:45</div><div class="btn w">📱 Mini App</div></div></div></div></div>
+<span data-m="prox">antes de las <b>12:00</b> · Cama 1 · JRM · Ajustar esquema de insulina con el residente</span>
+<span data-m="prox">a las <b>12:00</b> · Cama 6 · DSG · Sodio sérico de control</span>
+<span data-m="prox">antes de las <b>13:00</b> · Cama 5 · RAM · USG renal</span>
+<span data-m="proxMas">y 1 más hasta las 13:45 → Con hora</span>
+Después: 5 más tarde hoy · 2 otro día<span class="t">11:45</span></div><div class="kb"><div class="row"><div class="btn">12:00 c1 JRM</div><div class="btn">12:00 c6 DSG</div><div class="btn">13:00 c5 RAM</div></div><div class="row"><div class="btn">Vencidas 9</div><div class="btn">Con hora 11</div><div class="btn">Sin hora 33</div></div><div class="row"><div class="btn">⏸ En espera 7</div><div class="btn">⚠️ Sin vincular 30</div></div><div class="row"><div class="btn">🛏 1 JRM (4)</div><div class="btn">🛏 2 MLC (5)</div><div class="btn">🛏 3 ARP (5)</div></div><div class="row"><div class="btn">🛏 4 CEV (4)</div><div class="btn">🛏 5 RAM (5)</div><div class="btn">🛏 6 DSG (5)</div></div><div class="row"><div class="btn">📥 Nota 1</div><div class="btn">🔄 11:45</div><div class="btn">📱 Mini App</div></div></div></div></div>
 <div class="bottom"><div class="menu">☰ Menú</div><div class="input">Mensaje</div></div><div class="home"></div></body></html>

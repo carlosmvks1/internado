@@ -1,0 +1,34 @@
+[
+  {
+    "parse_mode": "HTML",
+    "text": "📝 Nota para <b>Cama 1 · JRM</b> · ingreso del 11/12\nRespondé a este mensaje con el texto. Antes de guardarlo verifico que este ingreso siga activo.",
+    "reply_markup": {
+      "force_reply": true,
+      "input_field_placeholder": "Nota para JRM (cama 1)"
+    }
+  },
+  {
+    "parse_mode": "HTML",
+    "text": "✅ Nota guardada para <b>Cama 1 · JRM</b> · ingreso del 11/12:\n«Familiar refiere que no ha orinado desde las 06:00; revisar balance antes del pase de la tarde»\nQueda sin procesar: en el prototipo no hay IA.",
+    "reply_markup": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "↩ Deshacer",
+            "callback_data": "z:1"
+          },
+          {
+            "text": "🛏 Abrir JRM",
+            "callback_data": "p:1"
+          }
+        ],
+        [
+          {
+            "text": "🗂 Ronda",
+            "callback_data": "r"
+          }
+        ]
+      ]
+    }
+  }
+]

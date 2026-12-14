@@ -1,21 +1,21 @@
 [
   {
     "parse_mode": "HTML",
-    "text": "<b>🩺 Ronda 14/12 · 11:45</b>\n42 abiertas · 📥 1 nota sin procesar\n<b>🔴 Vencidas · 7</b> · 5 sin vincular\nera antes de las <b>08:00</b> · hace 3 h 45 min\nCama 2 · MLC · ECG de control\nera antes de las <b>10:30</b> · hace 1 h 15 min\nCama 4 · CEV · Registrar peso y balance hídrico de 24 h\n<b>⏰ Próximas · hasta las 13:45</b>\nantes de las <b>12:00</b> · en 15 min\nCama 1 · JRM · Ajustar esquema de insulina con el residente\na las <b>12:00</b> · en 15 min\nCama 6 · DSG · Sodio sérico de control\nantes de las <b>13:00</b> · en 1 h 15 min\nCama 5 · RAM · USG renal\nDespués: 2 más tarde hoy · 2 otro día",
+    "text": "<b>🩺 Ronda 14/12 · 11:45</b>\n42 abiertas · 📥 1 nota sin procesar\n<b>🔴 Vencidas · 7</b> · 5 sin vincular\nantes de las <b>08:00</b> · Cama 2 · MLC · ECG de control\nantes de las <b>10:30</b> · Cama 4 · CEV · Registrar peso y balance hídrico de 24 h\n<b>⏰ Próximas · hasta las 13:45</b>\nantes de las <b>12:00</b> · Cama 1 · JRM · Ajustar esquema de insulina con el residente\na las <b>12:00</b> · Cama 6 · DSG · Sodio sérico de control\nantes de las <b>13:00</b> · Cama 5 · RAM · USG renal\nDespués: 2 más tarde hoy · 2 otro día",
     "reply_markup": {
       "inline_keyboard": [
         [
           {
             "text": "12:00 c1 JRM",
-            "callback_data": "t:v:1:r"
+            "callback_data": "t:1:r"
           },
           {
             "text": "12:00 c6 DSG",
-            "callback_data": "t:v:15:r"
+            "callback_data": "t:15:r"
           },
           {
             "text": "13:00 c5 RAM",
-            "callback_data": "t:v:12:r"
+            "callback_data": "t:12:r"
           }
         ],
         [
@@ -44,46 +44,44 @@
         ],
         [
           {
-            "text": "🛏 1 JRM",
-            "callback_data": "p:v:1"
+            "text": "🛏 1 JRM (3)",
+            "callback_data": "p:1"
           },
           {
-            "text": "🛏 2 MLC",
-            "callback_data": "p:v:2"
+            "text": "🛏 2 MLC (3)",
+            "callback_data": "p:2"
           },
           {
-            "text": "🛏 3 ARP",
-            "callback_data": "p:v:3"
+            "text": "🛏 3 ARP (3)",
+            "callback_data": "p:3"
           }
         ],
         [
           {
-            "text": "🛏 4 CEV",
-            "callback_data": "p:v:4"
+            "text": "🛏 4 CEV (2)",
+            "callback_data": "p:4"
           },
           {
-            "text": "🛏 5 RAM",
-            "callback_data": "p:v:5"
+            "text": "🛏 5 RAM (3)",
+            "callback_data": "p:5"
           },
           {
-            "text": "🛏 6 DSG",
-            "callback_data": "p:v:6"
+            "text": "🛏 6 DSG (2)",
+            "callback_data": "p:6"
           }
         ],
         [
           {
             "text": "📥 Nota 1",
-            "callback_data": "k:i"
+            "callback_data": "k"
           },
           {
             "text": "🔄 11:45",
-            "callback_data": "v:r:1"
+            "callback_data": "r"
           },
           {
             "text": "📱 Mini App",
-            "web_app": {
-              "url": "https://ronda-md.example/ronda"
-            }
+            "callback_data": "m"
           }
         ]
       ]
@@ -91,27 +89,23 @@
   },
   {
     "parse_mode": "HTML",
-    "text": "⏰ <b>En 2 min</b> · Cama 6 · DSG · Sodio sérico de control\na las 12:00 · aviso de las 11:58",
+    "text": "⏰ <b>Aviso 11:58</b> · Cama 6 · DSG · Sodio sérico de control\na las <b>12:00</b>",
     "reply_markup": {
       "inline_keyboard": [
         [
           {
             "text": "✓ Hecha",
-            "callback_data": "t:d:15"
+            "callback_data": "d:15:r"
           },
           {
             "text": "⏸ En espera",
-            "callback_data": "t:w:15"
+            "callback_data": "w:15:r"
           }
         ],
         [
           {
-            "text": "⏰ +15 min",
-            "callback_data": "t:s:15"
-          },
-          {
             "text": "🗂 Volver a la ronda",
-            "callback_data": "v:r:1"
+            "callback_data": "r"
           }
         ]
       ]

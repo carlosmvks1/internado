@@ -1,0 +1,20 @@
+[
+  {
+    "parse_mode": "HTML",
+    "text": "<b>🧪 Resultados · Cama 1 · JRM</b>\n6 registrados en este ingreso. Tal como se anotaron: no se interpretan valores.\n\n<b>Hoy 14/12</b>\n🧪 06:00 Glucometría 286 mg/dL\n\n<b>13/12</b>\n🧪 21:00 Glucometría 241 mg/dL\n🧪 05:40 (expediente) Hemograma: leucocitos 13 800, neutrófilos 82 %, Hb 12.1 g/dL, plaquetas 310 000\n🧪 05:40 (expediente) PCR 96 mg/L\n\n<b>12/12</b>\n🧪 18:30 Hemocultivos x2: sin crecimiento a las 24 h (preliminar)\n🧪 06:10 (expediente) Creatinina 1.1 mg/dL; Na 134 mEq/L; K 4.1 mEq/L\n\n(expediente) = copiado del expediente; (pase) = dicho en el pase de visita.",
+    "reply_markup": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "⬅ Cama 1 · JRM",
+            "callback_data": "p:1"
+          },
+          {
+            "text": "🗂 Ronda",
+            "callback_data": "r"
+          }
+        ]
+      ]
+    }
+  }
+]

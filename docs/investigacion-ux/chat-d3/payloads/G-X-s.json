@@ -1,0 +1,60 @@
+[
+  {
+    "parse_mode": "HTML",
+    "text": "<b>🕐 Sin hora · 27</b> · página 1 de 5\nPendientes sin plazo anotado. Por cama; las sin vincular, por lo escrito.\n\n<b>Cama 1 · JRM</b>\n1. Avisar al residente si la glucometría pasa de 300 mg/dL\n\n<b>Cama 2 · MLC</b>\n2. Repetir ECG si el potasio sale &gt; 5.5 mEq/L\n3. Ajustar furosemida según balance, con el residente\n\n<b>Cama 3 · ARP</b>\n4. Transfundir solo si Hb &lt; 7 g/dL y lo autoriza el residente\n5. Control de signos vitales cada hora hasta la endoscopia\n\n<b>Cama 4 · CEV</b>\n6. Solicitar BNP",
+    "reply_markup": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "1 · c1 JRM",
+            "callback_data": "t:1012:g.s.1"
+          },
+          {
+            "text": "2 · c2 MLC",
+            "callback_data": "t:1023:g.s.1"
+          }
+        ],
+        [
+          {
+            "text": "3 · c2 MLC",
+            "callback_data": "t:1025:g.s.1"
+          },
+          {
+            "text": "4 · c3 ARP",
+            "callback_data": "t:1032:g.s.1"
+          }
+        ],
+        [
+          {
+            "text": "5 · c3 ARP",
+            "callback_data": "t:1035:g.s.1"
+          },
+          {
+            "text": "6 · c4 CEV",
+            "callback_data": "t:1042:g.s.1"
+          }
+        ],
+        [
+          {
+            "text": "·",
+            "callback_data": "x"
+          },
+          {
+            "text": "1–6 de 27",
+            "callback_data": "x"
+          },
+          {
+            "text": "7–12 ▶",
+            "callback_data": "g:s:2"
+          }
+        ],
+        [
+          {
+            "text": "🗂 Ronda",
+            "callback_data": "r"
+          }
+        ]
+      ]
+    }
+  }
+]

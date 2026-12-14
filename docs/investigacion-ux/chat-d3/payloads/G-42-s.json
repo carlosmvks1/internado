@@ -1,0 +1,60 @@
+[
+  {
+    "parse_mode": "HTML",
+    "text": "<b>🕐 Sin hora · 23</b> · página 1 de 4\nPendientes sin plazo anotado. Por cama; las sin vincular, por lo escrito.\n\n<b>Cama 2 · MLC</b>\n1. Solicitar interconsulta a Nefrología\n\n<b>⚠️ Sin vincular «Cama 1»</b>\n2. hemograma · anotada 08/12\n3. CD4 · anotada 08/12\n4. hemocultivo · anotada 08/12\n5. IC con infecto · anotada 08/12\n6. revisar resultado de hemocultivos · anotada 08/12",
+    "reply_markup": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "1 · c2 MLC",
+            "callback_data": "t:6:g.s.1"
+          },
+          {
+            "text": "2 · ⚠️«Cama 1»",
+            "callback_data": "t:23:g.s.1"
+          }
+        ],
+        [
+          {
+            "text": "3 · ⚠️«Cama 1»",
+            "callback_data": "t:24:g.s.1"
+          },
+          {
+            "text": "4 · ⚠️«Cama 1»",
+            "callback_data": "t:25:g.s.1"
+          }
+        ],
+        [
+          {
+            "text": "5 · ⚠️«Cama 1»",
+            "callback_data": "t:26:g.s.1"
+          },
+          {
+            "text": "6 · ⚠️«Cama 1»",
+            "callback_data": "t:27:g.s.1"
+          }
+        ],
+        [
+          {
+            "text": "·",
+            "callback_data": "x"
+          },
+          {
+            "text": "1–6 de 23",
+            "callback_data": "x"
+          },
+          {
+            "text": "7–12 ▶",
+            "callback_data": "g:s:2"
+          }
+        ],
+        [
+          {
+            "text": "🗂 Ronda",
+            "callback_data": "r"
+          }
+        ]
+      ]
+    }
+  }
+]

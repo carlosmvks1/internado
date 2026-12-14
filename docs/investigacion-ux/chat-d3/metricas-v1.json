@@ -1,0 +1,540 @@
+[
+  {
+    "id": "A-10",
+    "title": "D3-A · Jornada primero · 10 abiertas",
+    "chars": [
+      368
+    ],
+    "msgH": 276,
+    "kbH": 272,
+    "total": 552,
+    "pantallas": 0.83,
+    "desplazamiento": 0,
+    "buttons": 16,
+    "numericOnly": 0,
+    "minBtnW": 111,
+    "clipped": [],
+    "visibleAlLlegar": {
+      "head": {
+        "total": 1,
+        "visible": 1
+      },
+      "inbox": {
+        "total": 1,
+        "visible": 1
+      },
+      "vencH": {
+        "total": 1,
+        "visible": 1
+      },
+      "venc": {
+        "total": 1,
+        "visible": 1
+      },
+      "prox": {
+        "total": 2,
+        "visible": 2
+      }
+    },
+    "visibleSiAnclaArriba": null
+  },
+  {
+    "id": "B-10",
+    "title": "D3-B · Censo primero · 10 abiertas",
+    "chars": [
+      394
+    ],
+    "msgH": 341,
+    "kbH": 226,
+    "total": 571,
+    "pantallas": 0.86,
+    "desplazamiento": 0,
+    "buttons": 14,
+    "numericOnly": 0,
+    "minBtnW": 111,
+    "clipped": [],
+    "visibleAlLlegar": {
+      "head": {
+        "total": 1,
+        "visible": 1
+      },
+      "inbox": {
+        "total": 1,
+        "visible": 1
+      },
+      "pac": {
+        "total": 6,
+        "visible": 6
+      },
+      "proxT": {
+        "total": 2,
+        "visible": 2
+      },
+      "hoyT": {
+        "total": 1,
+        "visible": 1
+      }
+    },
+    "visibleSiAnclaArriba": null
+  },
+  {
+    "id": "A-42",
+    "title": "D3-A · Jornada primero · 42 abiertas",
+    "chars": [
+      538
+    ],
+    "msgH": 385,
+    "kbH": 272,
+    "total": 671,
+    "pantallas": 1.01,
+    "desplazamiento": 6,
+    "buttons": 17,
+    "numericOnly": 0,
+    "minBtnW": 111,
+    "clipped": [],
+    "visibleAlLlegar": {
+      "head": {
+        "total": 1,
+        "visible": 0
+      },
+      "inbox": {
+        "total": 1,
+        "visible": 1
+      },
+      "vencH": {
+        "total": 1,
+        "visible": 1
+      },
+      "venc": {
+        "total": 2,
+        "visible": 2
+      },
+      "prox": {
+        "total": 3,
+        "visible": 3
+      }
+    },
+    "visibleSiAnclaArriba": null
+  },
+  {
+    "id": "B-42",
+    "title": "D3-B · Censo primero · 42 abiertas",
+    "chars": [
+      468
+    ],
+    "msgH": 407,
+    "kbH": 226,
+    "total": 637,
+    "pantallas": 0.96,
+    "desplazamiento": 0,
+    "buttons": 14,
+    "numericOnly": 0,
+    "minBtnW": 111,
+    "clipped": [],
+    "visibleAlLlegar": {
+      "head": {
+        "total": 1,
+        "visible": 1
+      },
+      "inbox": {
+        "total": 1,
+        "visible": 1
+      },
+      "pac": {
+        "total": 6,
+        "visible": 6
+      },
+      "proxT": {
+        "total": 3,
+        "visible": 3
+      },
+      "hoyT": {
+        "total": 2,
+        "visible": 2
+      }
+    },
+    "visibleSiAnclaArriba": null
+  },
+  {
+    "id": "A-60",
+    "title": "D3-A · Jornada primero · 60 abiertas",
+    "chars": [
+      597
+    ],
+    "msgH": 429,
+    "kbH": 272,
+    "total": 715,
+    "pantallas": 1.08,
+    "desplazamiento": 50,
+    "buttons": 17,
+    "numericOnly": 0,
+    "minBtnW": 111,
+    "clipped": [],
+    "visibleAlLlegar": {
+      "head": {
+        "total": 1,
+        "visible": 0
+      },
+      "inbox": {
+        "total": 1,
+        "visible": 0
+      },
+      "vencH": {
+        "total": 1,
+        "visible": 1
+      },
+      "venc": {
+        "total": 2,
+        "visible": 2
+      },
+      "prox": {
+        "total": 3,
+        "visible": 3
+      }
+    },
+    "visibleSiAnclaArriba": null
+  },
+  {
+    "id": "B-60",
+    "title": "D3-B · Censo primero · 60 abiertas",
+    "chars": [
+      572
+    ],
+    "msgH": 494,
+    "kbH": 226,
+    "total": 724,
+    "pantallas": 1.09,
+    "desplazamiento": 59,
+    "buttons": 14,
+    "numericOnly": 0,
+    "minBtnW": 111,
+    "clipped": [],
+    "visibleAlLlegar": {
+      "head": {
+        "total": 1,
+        "visible": 0
+      },
+      "inbox": {
+        "total": 1,
+        "visible": 0
+      },
+      "pac": {
+        "total": 6,
+        "visible": 6
+      },
+      "proxT": {
+        "total": 4,
+        "visible": 4
+      },
+      "hoyT": {
+        "total": 2,
+        "visible": 2
+      }
+    },
+    "visibleSiAnclaArriba": null
+  },
+  {
+    "id": "F-42",
+    "title": "Ficha D3 · Cama 1 · JRM · 42 abiertas",
+    "chars": [
+      690
+    ],
+    "msgH": 516,
+    "kbH": 134,
+    "total": 654,
+    "pantallas": 0.98,
+    "desplazamiento": 0,
+    "buttons": 8,
+    "numericOnly": 0,
+    "minBtnW": 83,
+    "clipped": [],
+    "visibleAlLlegar": {
+      "id": {
+        "total": 1,
+        "visible": 1
+      },
+      "dx": {
+        "total": 1,
+        "visible": 1
+      },
+      "bg": {
+        "total": 1,
+        "visible": 1
+      },
+      "rec": {
+        "total": 1,
+        "visible": 1
+      },
+      "pend": {
+        "total": 1,
+        "visible": 1
+      }
+    },
+    "visibleSiAnclaArriba": {
+      "id": {
+        "total": 1,
+        "visible": 1
+      },
+      "dx": {
+        "total": 1,
+        "visible": 1
+      },
+      "bg": {
+        "total": 1,
+        "visible": 1
+      },
+      "rec": {
+        "total": 1,
+        "visible": 1
+      },
+      "pend": {
+        "total": 1,
+        "visible": 1
+      }
+    }
+  },
+  {
+    "id": "S-42",
+    "title": "Vista global «Sin hora» · página 1 · 42 abiertas",
+    "chars": [
+      377
+    ],
+    "msgH": 407,
+    "kbH": 226,
+    "total": 637,
+    "pantallas": 0.96,
+    "desplazamiento": 0,
+    "buttons": 10,
+    "numericOnly": 0,
+    "minBtnW": 111,
+    "clipped": [],
+    "visibleAlLlegar": {},
+    "visibleSiAnclaArriba": {}
+  },
+  {
+    "id": "F-60",
+    "title": "Ficha D3 · Cama 1 · JRM · 60 abiertas",
+    "chars": [
+      703
+    ],
+    "msgH": 516,
+    "kbH": 134,
+    "total": 664,
+    "pantallas": 1,
+    "desplazamiento": 0,
+    "buttons": 8,
+    "numericOnly": 0,
+    "minBtnW": 83,
+    "clipped": [],
+    "visibleAlLlegar": {
+      "id": {
+        "total": 1,
+        "visible": 0
+      },
+      "dx": {
+        "total": 1,
+        "visible": 1
+      },
+      "bg": {
+        "total": 1,
+        "visible": 1
+      },
+      "rec": {
+        "total": 1,
+        "visible": 1
+      },
+      "pend": {
+        "total": 1,
+        "visible": 1
+      }
+    },
+    "visibleSiAnclaArriba": {
+      "id": {
+        "total": 1,
+        "visible": 1
+      },
+      "dx": {
+        "total": 1,
+        "visible": 1
+      },
+      "bg": {
+        "total": 1,
+        "visible": 1
+      },
+      "rec": {
+        "total": 1,
+        "visible": 1
+      },
+      "pend": {
+        "total": 1,
+        "visible": 1
+      }
+    }
+  },
+  {
+    "id": "S-60",
+    "title": "Vista global «Sin hora» · página 1 · 60 abiertas",
+    "chars": [
+      456
+    ],
+    "msgH": 450,
+    "kbH": 226,
+    "total": 680,
+    "pantallas": 1.02,
+    "desplazamiento": 15,
+    "buttons": 10,
+    "numericOnly": 0,
+    "minBtnW": 111,
+    "clipped": [],
+    "visibleAlLlegar": {},
+    "visibleSiAnclaArriba": {}
+  },
+  {
+    "id": "R-42",
+    "title": "D3-A · regreso después de ✓ Hecha · 42 → 41 abiertas",
+    "chars": [
+      523
+    ],
+    "msgH": 385,
+    "kbH": 318,
+    "total": 717,
+    "pantallas": 1.08,
+    "desplazamiento": 52,
+    "buttons": 17,
+    "numericOnly": 0,
+    "minBtnW": 111,
+    "clipped": [],
+    "visibleAlLlegar": {
+      "head": {
+        "total": 1,
+        "visible": 0
+      },
+      "inbox": {
+        "total": 1,
+        "visible": 0
+      },
+      "vencH": {
+        "total": 1,
+        "visible": 0
+      },
+      "venc": {
+        "total": 2,
+        "visible": 2
+      },
+      "prox": {
+        "total": 2,
+        "visible": 2
+      },
+      "done": {
+        "total": 1,
+        "visible": 1
+      }
+    },
+    "visibleSiAnclaArriba": {
+      "head": {
+        "total": 1,
+        "visible": 1
+      },
+      "inbox": {
+        "total": 1,
+        "visible": 1
+      },
+      "vencH": {
+        "total": 1,
+        "visible": 1
+      },
+      "venc": {
+        "total": 2,
+        "visible": 2
+      },
+      "prox": {
+        "total": 2,
+        "visible": 2
+      },
+      "done": {
+        "total": 1,
+        "visible": 1
+      }
+    }
+  },
+  {
+    "id": "I-42A",
+    "title": "Interrupción: recordatorio de las 11:58 debajo del tablero D3-A",
+    "chars": [
+      538,
+      84
+    ],
+    "msgH": 385,
+    "kbH": 272,
+    "total": 671,
+    "pantallas": 1.01,
+    "desplazamiento": 6,
+    "buttons": 17,
+    "numericOnly": 0,
+    "minBtnW": 111,
+    "clipped": [],
+    "visibleAlLlegar": {
+      "head": {
+        "total": 1,
+        "visible": 0
+      },
+      "inbox": {
+        "total": 1,
+        "visible": 0
+      },
+      "vencH": {
+        "total": 1,
+        "visible": 0
+      },
+      "venc": {
+        "total": 2,
+        "visible": 0
+      },
+      "prox": {
+        "total": 3,
+        "visible": 3
+      }
+    },
+    "visibleSiAnclaArriba": null
+  },
+  {
+    "id": "I-42B",
+    "title": "Interrupción: recordatorio de las 11:58 debajo del tablero D3-B",
+    "chars": [
+      468,
+      84
+    ],
+    "msgH": 407,
+    "kbH": 226,
+    "total": 637,
+    "pantallas": 0.96,
+    "desplazamiento": 0,
+    "buttons": 14,
+    "numericOnly": 0,
+    "minBtnW": 111,
+    "clipped": [],
+    "visibleAlLlegar": {
+      "head": {
+        "total": 1,
+        "visible": 0
+      },
+      "inbox": {
+        "total": 1,
+        "visible": 0
+      },
+      "pac": {
+        "total": 6,
+        "visible": 4
+      },
+      "proxT": {
+        "total": 3,
+        "visible": 2
+      },
+      "hoyT": {
+        "total": 2,
+        "visible": 1
+      }
+    },
+    "visibleSiAnclaArriba": null
+  }
+]

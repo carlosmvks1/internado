@@ -1,0 +1,50 @@
+[
+  {
+    "parse_mode": "HTML",
+    "text": "<b>📋 Pendientes · Cama 1 · JRM</b>\n4 pendientes · ⏸ 1 en espera\n\n1. antes de las <b>12:00</b> · Ajustar esquema de insulina con el residente\n2. a las <b>12:30</b> · Glucometría capilar antes del almuerzo\n3. mañana antes de las <b>09:00</b> · Solicitar Rx de tórax de control\n4. Avisar al residente si la glucometría pasa de 300 mg/dL\n5. ⏸ Reportar resultado de hemocultivos x2 del 12/12",
+    "reply_markup": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "1 · 12:00",
+            "callback_data": "t:1011:p.1"
+          },
+          {
+            "text": "2 · 12:30",
+            "callback_data": "t:1015:p.1"
+          },
+          {
+            "text": "3 · 09:00",
+            "callback_data": "t:1013:p.1"
+          }
+        ],
+        [
+          {
+            "text": "4 · sin hora",
+            "callback_data": "t:1012:p.1"
+          },
+          {
+            "text": "5 · ⏸",
+            "callback_data": "t:1014:p.1"
+          }
+        ],
+        [
+          {
+            "text": "➕ Pendiente",
+            "callback_data": "p:1:a"
+          },
+          {
+            "text": "⬅ Cama 1 · JRM",
+            "callback_data": "p:1"
+          }
+        ],
+        [
+          {
+            "text": "🗂 Ronda",
+            "callback_data": "r"
+          }
+        ]
+      ]
+    }
+  }
+]

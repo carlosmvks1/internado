@@ -1,0 +1,24 @@
+[
+  {
+    "parse_mode": "HTML",
+    "text": "📝 Nota para <b>Cama 1 · JRM</b> · ingreso del 11/12\nRespondé a este mensaje con el texto. Antes de guardarlo verifico que este ingreso siga activo.",
+    "reply_markup": {
+      "force_reply": true,
+      "input_field_placeholder": "Nota para JRM (cama 1)"
+    }
+  },
+  {
+    "parse_mode": "HTML",
+    "text": "⚠️ <b>No guardé la nota.</b> El ingreso de JRM en la cama 1 (del 11/12) ya no está activo.\nTu texto, sin guardar:\n«Familiar refiere que no ha orinado desde las 06:00; revisar balance antes del pase de la tarde»\nNo lo asigno a quien ocupe hoy la cama 1.",
+    "reply_markup": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "🗂 Ronda",
+            "callback_data": "r"
+          }
+        ]
+      ]
+    }
+  }
+]

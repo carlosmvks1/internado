@@ -13,10 +13,12 @@ export function hhmm(m) {
 }
 
 export function buildModel(sc) {
+  const active = sc.episodes.filter((e) => !e.discharged);
   const eps = new Map(sc.episodes.map((e) => [e.id, e]));
-  const T = sc.tasks.map((t) => {
+  // Solo abiertas (el prototipo guarda también las hechas).
+  const T = sc.tasks.filter((t) => t.status !== "hecha").map((t) => {
     const at = t.due ? mins(t.due.d, t.due.t) : null;
-    const owner = t.ep ? "paciente" : t.written ? "sin_vincular" : "general";
+    const owner = t.ep ? (eps.get(t.ep)?.discharged ? "egresado" : "paciente") : t.written ? "sin_vincular" : "general";
     const pend = t.status === "pendiente";
     const when = !pend ? "espera" : at === null ? "sin_hora" : at < NOW_MIN ? "vencida" : t.due.d === NOW.d ? "hoy" : "otro_dia";
     return { ...t, at, owner, when, minutes: at === null ? null : at - NOW_MIN, episode: t.ep ? eps.get(t.ep) : null };
@@ -29,7 +31,8 @@ export function buildModel(sc) {
     vencidas: of("vencida"), hoy: of("hoy"), otroDia: of("otro_dia"), sinHora: of("sin_hora"), espera: of("espera"),
     sinVincular: T.filter((t) => t.owner === "sin_vincular"),
     general: T.filter((t) => t.owner === "general"),
-    perEpisode: sc.episodes.map((e) => {
+    egresados: T.filter((t) => t.owner === "egresado"),
+    perEpisode: active.map((e) => {
       const mine = T.filter((t) => t.ep === e.id);
       return { e, mine, pend: mine.filter((t) => t.status === "pendiente"), wait: mine.filter((t) => t.status === "en_espera") };
     }),
@@ -39,7 +42,7 @@ export function buildModel(sc) {
   // Invariantes (si una falla, el wireframe no se genera).
   const sum = m.vencidas.length + m.hoy.length + m.otroDia.length + m.sinHora.length + m.espera.length;
   if (sum !== T.length) throw new Error(`partición temporal: ${sum} ≠ ${T.length}`);
-  const own = m.perEpisode.reduce((a, p) => a + p.mine.length, 0) + m.sinVincular.length + m.general.length;
+  const own = m.perEpisode.reduce((a, p) => a + p.mine.length, 0) + m.sinVincular.length + m.general.length + m.egresados.length;
   if (own !== T.length) throw new Error(`partición por dueño: ${own} ≠ ${T.length}`);
   return m;
 }
@@ -61,6 +64,7 @@ export function dueText(t, past = false) {
 }
 
 export function who(t) {
+  if (t.episode?.discharged) return `${t.episode.alias} · egresado (era cama ${t.episode.bed})`;
   if (t.episode) return `Cama ${t.episode.bed} · ${t.episode.alias}`;
   if (t.written) return `⚠️ Sin vincular «${t.written}» · anotada ${t.created}`;
   return "📋 Sin paciente";

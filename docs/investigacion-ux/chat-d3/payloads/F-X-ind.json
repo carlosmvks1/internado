@@ -1,0 +1,20 @@
+[
+  {
+    "parse_mode": "HTML",
+    "text": "<b>💊 Indicaciones · Cama 1 · JRM</b>\n4 registrados en este ingreso. La vigencia se confirma en el expediente.\n\n<b>13/12</b>\n💊 15:10 (expediente) Ceftriaxona 2 g IV cada 24 h, día 3\n\n<b>12/12</b>\n💊 07:30 (pase) Insulina NPH 10 U SC antes del desayuno y 6 U antes de la cena; esquema correctivo con insulina cristalina según glucometría\n💊 07:30 (pase) Suspender metformina mientras esté hospitalizado\n\n<b>11/12</b>\n💊 22:00 (expediente) Dieta blanda para diabético; cabecera a 30°\n\n(expediente) = copiado del expediente; (pase) = dicho en el pase de visita.",
+    "reply_markup": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "⬅ Cama 1 · JRM",
+            "callback_data": "p:1"
+          },
+          {
+            "text": "🗂 Ronda",
+            "callback_data": "r"
+          }
+        ]
+      ]
+    }
+  }
+]

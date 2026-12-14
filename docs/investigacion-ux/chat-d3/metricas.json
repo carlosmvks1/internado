@@ -1,9 +1,9 @@
 [
   {
     "id": "A-10",
-    "title": "D3-A · Jornada primero · 10 abiertas",
+    "title": "D3-A · Jornada primero · 10 · 10 abiertas",
     "chars": [
-      368
+      328
     ],
     "msgH": 276,
     "kbH": 272,
@@ -40,7 +40,7 @@
   },
   {
     "id": "B-10",
-    "title": "D3-B · Censo primero · 10 abiertas",
+    "title": "D3-B · Censo primero · 10 · 10 abiertas",
     "chars": [
       394
     ],
@@ -79,15 +79,15 @@
   },
   {
     "id": "A-42",
-    "title": "D3-A · Jornada primero · 42 abiertas",
+    "title": "D3-A · Jornada primero · 42 · 42 abiertas",
     "chars": [
-      538
+      464
     ],
-    "msgH": 385,
+    "msgH": 363,
     "kbH": 272,
-    "total": 671,
-    "pantallas": 1.01,
-    "desplazamiento": 6,
+    "total": 649,
+    "pantallas": 0.98,
+    "desplazamiento": 0,
     "buttons": 17,
     "numericOnly": 0,
     "minBtnW": 111,
@@ -95,7 +95,7 @@
     "visibleAlLlegar": {
       "head": {
         "total": 1,
-        "visible": 0
+        "visible": 1
       },
       "inbox": {
         "total": 1,
@@ -118,7 +118,7 @@
   },
   {
     "id": "B-42",
-    "title": "D3-B · Censo primero · 42 abiertas",
+    "title": "D3-B · Censo primero · 42 · 42 abiertas",
     "chars": [
       468
     ],
@@ -157,9 +157,9 @@
   },
   {
     "id": "A-60",
-    "title": "D3-A · Jornada primero · 60 abiertas",
+    "title": "D3-A · Jornada primero · 60 · 60 abiertas",
     "chars": [
-      597
+      523
     ],
     "msgH": 429,
     "kbH": 272,
@@ -190,13 +190,17 @@
       "prox": {
         "total": 3,
         "visible": 3
+      },
+      "proxMas": {
+        "total": 1,
+        "visible": 1
       }
     },
     "visibleSiAnclaArriba": null
   },
   {
     "id": "B-60",
-    "title": "D3-B · Censo primero · 60 abiertas",
+    "title": "D3-B · Censo primero · 60 · 60 abiertas",
     "chars": [
       572
     ],
@@ -234,97 +238,101 @@
     "visibleSiAnclaArriba": null
   },
   {
-    "id": "F-42",
-    "title": "Ficha D3 · Cama 1 · JRM · 42 abiertas",
+    "id": "A-X",
+    "title": "D3-A · Jornada primero · X exigente · 60 abiertas",
     "chars": [
-      690
+      549
     ],
-    "msgH": 516,
-    "kbH": 134,
-    "total": 654,
-    "pantallas": 0.98,
-    "desplazamiento": 0,
-    "buttons": 8,
+    "msgH": 450,
+    "kbH": 318,
+    "total": 782,
+    "pantallas": 1.18,
+    "desplazamiento": 117,
+    "buttons": 23,
     "numericOnly": 0,
     "minBtnW": 83,
     "clipped": [],
     "visibleAlLlegar": {
-      "id": {
+      "head": {
         "total": 1,
-        "visible": 1
+        "visible": 0
       },
-      "dx": {
+      "inbox": {
         "total": 1,
-        "visible": 1
+        "visible": 0
       },
-      "bg": {
+      "vencH": {
         "total": 1,
-        "visible": 1
+        "visible": 0
       },
-      "rec": {
-        "total": 1,
-        "visible": 1
+      "venc": {
+        "total": 2,
+        "visible": 0
       },
-      "pend": {
+      "prox": {
+        "total": 3,
+        "visible": 3
+      },
+      "proxMas": {
         "total": 1,
         "visible": 1
       }
     },
-    "visibleSiAnclaArriba": {
-      "id": {
-        "total": 1,
-        "visible": 1
-      },
-      "dx": {
-        "total": 1,
-        "visible": 1
-      },
-      "bg": {
-        "total": 1,
-        "visible": 1
-      },
-      "rec": {
-        "total": 1,
-        "visible": 1
-      },
-      "pend": {
-        "total": 1,
-        "visible": 1
-      }
-    }
+    "visibleSiAnclaArriba": null
   },
   {
-    "id": "S-42",
-    "title": "Vista global «Sin hora» · página 1 · 42 abiertas",
+    "id": "B-X",
+    "title": "D3-B · Censo primero · X exigente · 60 abiertas",
     "chars": [
-      377
+      815
     ],
-    "msgH": 407,
-    "kbH": 226,
-    "total": 637,
-    "pantallas": 0.96,
-    "desplazamiento": 0,
-    "buttons": 10,
-    "numericOnly": 0,
-    "minBtnW": 111,
-    "clipped": [],
-    "visibleAlLlegar": {},
-    "visibleSiAnclaArriba": {}
-  },
-  {
-    "id": "F-60",
-    "title": "Ficha D3 · Cama 1 · JRM · 60 abiertas",
-    "chars": [
-      703
-    ],
-    "msgH": 516,
-    "kbH": 134,
-    "total": 664,
-    "pantallas": 1,
-    "desplazamiento": 0,
-    "buttons": 8,
+    "msgH": 624,
+    "kbH": 272,
+    "total": 900,
+    "pantallas": 1.35,
+    "desplazamiento": 235,
+    "buttons": 20,
     "numericOnly": 0,
     "minBtnW": 83,
+    "clipped": [],
+    "visibleAlLlegar": {
+      "head": {
+        "total": 1,
+        "visible": 0
+      },
+      "inbox": {
+        "total": 1,
+        "visible": 0
+      },
+      "pac": {
+        "total": 12,
+        "visible": 8
+      },
+      "proxT": {
+        "total": 10,
+        "visible": 8
+      },
+      "hoyT": {
+        "total": 2,
+        "visible": 1
+      }
+    },
+    "visibleSiAnclaArriba": null
+  },
+  {
+    "id": "F-42",
+    "title": "Ficha · Cama 1 · JRM · escenario 42",
+    "chars": [
+      683
+    ],
+    "msgH": 494,
+    "kbH": 180,
+    "total": 678,
+    "pantallas": 1.02,
+    "desplazamiento": 13,
+    "buttons": 9,
+    "numericOnly": 0,
+    "minBtnW": 111,
     "clipped": [],
     "visibleAlLlegar": {
       "id": {
@@ -372,16 +380,334 @@
     }
   },
   {
-    "id": "S-60",
-    "title": "Vista global «Sin hora» · página 1 · 60 abiertas",
+    "id": "F-X",
+    "title": "Ficha · Cama 1 · JRM · escenario X",
     "chars": [
-      456
+      709
     ],
-    "msgH": 450,
+    "msgH": 516,
+    "kbH": 180,
+    "total": 700,
+    "pantallas": 1.05,
+    "desplazamiento": 35,
+    "buttons": 9,
+    "numericOnly": 0,
+    "minBtnW": 111,
+    "clipped": [],
+    "visibleAlLlegar": {
+      "id": {
+        "total": 1,
+        "visible": 0
+      },
+      "dx": {
+        "total": 1,
+        "visible": 1
+      },
+      "bg": {
+        "total": 1,
+        "visible": 1
+      },
+      "rec": {
+        "total": 1,
+        "visible": 1
+      },
+      "pend": {
+        "total": 1,
+        "visible": 1
+      }
+    },
+    "visibleSiAnclaArriba": {
+      "id": {
+        "total": 1,
+        "visible": 1
+      },
+      "dx": {
+        "total": 1,
+        "visible": 1
+      },
+      "bg": {
+        "total": 1,
+        "visible": 1
+      },
+      "rec": {
+        "total": 1,
+        "visible": 1
+      },
+      "pend": {
+        "total": 1,
+        "visible": 1
+      }
+    }
+  },
+  {
+    "id": "F-X-res",
+    "title": "Ficha → 🧪 Resultados · JRM",
+    "chars": [
+      537
+    ],
+    "msgH": 494,
+    "kbH": 42,
+    "total": 540,
+    "pantallas": 0.81,
+    "desplazamiento": 0,
+    "buttons": 2,
+    "numericOnly": 0,
+    "minBtnW": 169,
+    "clipped": [],
+    "visibleAlLlegar": {},
+    "visibleSiAnclaArriba": {}
+  },
+  {
+    "id": "F-X-ind",
+    "title": "Ficha → 💊 Indicaciones · JRM",
+    "chars": [
+      526
+    ],
+    "msgH": 494,
+    "kbH": 42,
+    "total": 540,
+    "pantallas": 0.81,
+    "desplazamiento": 0,
+    "buttons": 2,
+    "numericOnly": 0,
+    "minBtnW": 169,
+    "clipped": [],
+    "visibleAlLlegar": {},
+    "visibleSiAnclaArriba": {}
+  },
+  {
+    "id": "F-X-evo",
+    "title": "Ficha → 📈 Evolución · JRM · hoy",
+    "chars": [
+      161
+    ],
+    "msgH": 146,
+    "kbH": 134,
+    "total": 284,
+    "pantallas": 0.43,
+    "desplazamiento": 0,
+    "buttons": 7,
+    "numericOnly": 0,
+    "minBtnW": 111,
+    "clipped": [],
+    "visibleAlLlegar": {},
+    "visibleSiAnclaArriba": {}
+  },
+  {
+    "id": "F-X-pen",
+    "title": "Ficha → 📋 Pendientes · JRM",
+    "chars": [
+      358
+    ],
+    "msgH": 298,
+    "kbH": 180,
+    "total": 482,
+    "pantallas": 0.72,
+    "desplazamiento": 0,
+    "buttons": 8,
+    "numericOnly": 0,
+    "minBtnW": 111,
+    "clipped": [],
+    "visibleAlLlegar": {},
+    "visibleSiAnclaArriba": {}
+  },
+  {
+    "id": "G-X-h",
+    "title": "Vista global «Con hora» · escenario X · página 1",
+    "chars": [
+      505
+    ],
+    "msgH": 559,
     "kbH": 226,
-    "total": 680,
-    "pantallas": 1.02,
-    "desplazamiento": 15,
+    "total": 789,
+    "pantallas": 1.19,
+    "desplazamiento": 124,
+    "buttons": 10,
+    "numericOnly": 0,
+    "minBtnW": 111,
+    "clipped": [],
+    "visibleAlLlegar": {},
+    "visibleSiAnclaArriba": {}
+  },
+  {
+    "id": "G-X-s",
+    "title": "Vista global «Sin hora» · escenario X · página 1",
+    "chars": [
+      458
+    ],
+    "msgH": 494,
+    "kbH": 226,
+    "total": 724,
+    "pantallas": 1.09,
+    "desplazamiento": 59,
+    "buttons": 10,
+    "numericOnly": 0,
+    "minBtnW": 111,
+    "clipped": [],
+    "visibleAlLlegar": {},
+    "visibleSiAnclaArriba": {}
+  },
+  {
+    "id": "T-X",
+    "title": "Tarjeta de tarea desde Próximas",
+    "chars": [
+      136
+    ],
+    "msgH": 146,
+    "kbH": 88,
+    "total": 238,
+    "pantallas": 0.36,
+    "desplazamiento": 0,
+    "buttons": 4,
+    "numericOnly": 0,
+    "minBtnW": 169,
+    "clipped": [],
+    "visibleAlLlegar": {},
+    "visibleSiAnclaArriba": {}
+  },
+  {
+    "id": "R-X",
+    "title": "D3-A · regreso después de ✓ Hecha · escenario X",
+    "chars": [
+      597
+    ],
+    "msgH": 494,
+    "kbH": 364,
+    "total": 872,
+    "pantallas": 1.31,
+    "desplazamiento": 207,
+    "buttons": 24,
+    "numericOnly": 0,
+    "minBtnW": 83,
+    "clipped": [],
+    "visibleAlLlegar": {
+      "head": {
+        "total": 1,
+        "visible": 0
+      },
+      "inbox": {
+        "total": 1,
+        "visible": 0
+      },
+      "vencH": {
+        "total": 1,
+        "visible": 0
+      },
+      "venc": {
+        "total": 2,
+        "visible": 0
+      },
+      "prox": {
+        "total": 3,
+        "visible": 3
+      },
+      "proxMas": {
+        "total": 1,
+        "visible": 1
+      },
+      "done": {
+        "total": 1,
+        "visible": 1
+      }
+    },
+    "visibleSiAnclaArriba": {
+      "head": {
+        "total": 1,
+        "visible": 1
+      },
+      "inbox": {
+        "total": 1,
+        "visible": 1
+      },
+      "vencH": {
+        "total": 1,
+        "visible": 1
+      },
+      "venc": {
+        "total": 2,
+        "visible": 2
+      },
+      "prox": {
+        "total": 3,
+        "visible": 3
+      },
+      "proxMas": {
+        "total": 1,
+        "visible": 1
+      },
+      "done": {
+        "total": 1,
+        "visible": 1
+      }
+    }
+  },
+  {
+    "id": "C-X",
+    "title": "📝 Anotar desde la ficha → pedido → guardada",
+    "chars": [
+      140,
+      198
+    ],
+    "msgH": 167,
+    "kbH": 88,
+    "total": 259,
+    "pantallas": 0.39,
+    "desplazamiento": 0,
+    "buttons": 3,
+    "numericOnly": 0,
+    "minBtnW": 169,
+    "clipped": [],
+    "visibleAlLlegar": {},
+    "visibleSiAnclaArriba": null
+  },
+  {
+    "id": "C-X-egr",
+    "title": "📝 Anotar cuando el ingreso dejó de estar activo",
+    "chars": [
+      140,
+      245
+    ],
+    "msgH": 211,
+    "kbH": 42,
+    "total": 257,
+    "pantallas": 0.39,
+    "desplazamiento": 0,
+    "buttons": 1,
+    "numericOnly": 0,
+    "minBtnW": 342,
+    "clipped": [],
+    "visibleAlLlegar": {},
+    "visibleSiAnclaArriba": null
+  },
+  {
+    "id": "G-42-s",
+    "title": "Vista global «Sin hora» · 42 · página 1",
+    "chars": [
+      355
+    ],
+    "msgH": 320,
+    "kbH": 226,
+    "total": 550,
+    "pantallas": 0.83,
+    "desplazamiento": 0,
+    "buttons": 10,
+    "numericOnly": 0,
+    "minBtnW": 111,
+    "clipped": [],
+    "visibleAlLlegar": {},
+    "visibleSiAnclaArriba": {}
+  },
+  {
+    "id": "G-42-u",
+    "title": "Vista global «Sin vincular» · 42",
+    "chars": [
+      403
+    ],
+    "msgH": 320,
+    "kbH": 226,
+    "total": 550,
+    "pantallas": 0.83,
+    "desplazamiento": 0,
     "buttons": 10,
     "numericOnly": 0,
     "minBtnW": 111,
@@ -393,13 +719,13 @@
     "id": "R-42",
     "title": "D3-A · regreso después de ✓ Hecha · 42 → 41 abiertas",
     "chars": [
-      523
+      459
     ],
-    "msgH": 385,
+    "msgH": 363,
     "kbH": 318,
-    "total": 717,
-    "pantallas": 1.08,
-    "desplazamiento": 52,
+    "total": 695,
+    "pantallas": 1.05,
+    "desplazamiento": 30,
     "buttons": 17,
     "numericOnly": 0,
     "minBtnW": 111,
@@ -415,7 +741,7 @@
       },
       "vencH": {
         "total": 1,
-        "visible": 0
+        "visible": 1
       },
       "venc": {
         "total": 2,
@@ -461,14 +787,14 @@
     "id": "I-42A",
     "title": "Interrupción: recordatorio de las 11:58 debajo del tablero D3-A",
     "chars": [
-      538,
-      84
+      464,
+      66
     ],
-    "msgH": 385,
+    "msgH": 363,
     "kbH": 272,
-    "total": 671,
-    "pantallas": 1.01,
-    "desplazamiento": 6,
+    "total": 649,
+    "pantallas": 0.98,
+    "desplazamiento": 0,
     "buttons": 17,
     "numericOnly": 0,
     "minBtnW": 111,
@@ -493,46 +819,6 @@
       "prox": {
         "total": 3,
         "visible": 3
-      }
-    },
-    "visibleSiAnclaArriba": null
-  },
-  {
-    "id": "I-42B",
-    "title": "Interrupción: recordatorio de las 11:58 debajo del tablero D3-B",
-    "chars": [
-      468,
-      84
-    ],
-    "msgH": 407,
-    "kbH": 226,
-    "total": 637,
-    "pantallas": 0.96,
-    "desplazamiento": 0,
-    "buttons": 14,
-    "numericOnly": 0,
-    "minBtnW": 111,
-    "clipped": [],
-    "visibleAlLlegar": {
-      "head": {
-        "total": 1,
-        "visible": 0
-      },
-      "inbox": {
-        "total": 1,
-        "visible": 0
-      },
-      "pac": {
-        "total": 6,
-        "visible": 4
-      },
-      "proxT": {
-        "total": 3,
-        "visible": 2
-      },
-      "hoyT": {
-        "total": 2,
-        "visible": 1
       }
     },
     "visibleSiAnclaArriba": null

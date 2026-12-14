@@ -1,47 +1,51 @@
 [
   {
     "parse_mode": "HTML",
-    "text": "<b>🛏 Cama 1 · JRM</b> · M · 58 años · día 4\nMedicina Interna · Sala B · ingresó 11/12\n<b>🩺 Diagnósticos consignados · 3</b>\n1. Neumonía adquirida en la comunidad\n2. Diabetes mellitus tipo 2 descompensada\n3. Hipertensión arterial crónica\n💭 Sospecha (Dr, 13/12): broncoaspiración como origen de la neumonía\n<b>📁 Antecedentes:</b> DM2 desde hace 10 años, en metformina. HTA en losartán. Niega alergias medicamentosas.\n<b>🗒 Registros desde ayer 07:00 · 3</b>\n🧪 14/12 06:00 Glucometría 286 mg/dL\n🩺 13/12 16:20 (pase) Afebril desde las 08:00; tolera dieta blanda\ny 1 más → 📈 Evolución\n<b>📋 Pendientes · 2</b> · ⏸ 1 en espera\n⏰ antes de las <b>12:00</b> · en 15 min: Ajustar esquema de insulina con el residente\n⚠️ 10 sin vincular «Cama 1»",
+    "text": "<b>🛏 Cama 1 · JRM</b> · M · 58 años · día 4\nMedicina Interna · Sala B · ingresó 11/12\n<b>🩺 Diagnósticos consignados · 3</b>\n1. Neumonía adquirida en la comunidad\n2. Diabetes mellitus tipo 2 descompensada\n3. Hipertensión arterial crónica\n💭 Sospecha (Dr, 13/12): broncoaspiración como origen de la neumonía\n<b>📁 Antecedentes:</b> DM2 desde hace 10 años, en metformina. HTA en losartán. Niega alergias medicamentosas.\n<b>🗒 Registros desde ayer 07:00 · 8</b>\n🩺 14/12 08:10 (pase) Tos menos productiva; SatO2 94 % al aire ambiente\n🧪 14/12 06:00 Glucometría 286 mg/dL\ny 6 más → 📈 Evolución\n<b>📋 Pendientes · 2</b> · ⏸ 1 en espera\n⏰ antes de las <b>12:00</b>: Ajustar esquema de insulina con el residente\n⚠️ 10 sin vincular «Cama 1»",
     "reply_markup": {
       "inline_keyboard": [
         [
           {
             "text": "🧪 Resultados 6",
-            "callback_data": "p:r:1"
+            "callback_data": "p:1:r"
           },
           {
             "text": "💊 Indicaciones 4",
-            "callback_data": "p:i:1"
+            "callback_data": "p:1:i"
           }
         ],
         [
           {
             "text": "📈 Evolución",
-            "callback_data": "p:e:1"
+            "callback_data": "p:1:e:14"
           },
           {
             "text": "📋 Pendientes 3",
-            "callback_data": "p:t:1"
+            "callback_data": "p:1:t"
+          }
+        ],
+        [
+          {
+            "text": "📝 Anotar",
+            "callback_data": "p:1:n"
+          },
+          {
+            "text": "📱 Mini App",
+            "callback_data": "m"
           }
         ],
         [
           {
             "text": "◀ 6 DSG",
-            "callback_data": "p:v:6"
+            "callback_data": "p:6"
           },
           {
             "text": "🗂 Ronda",
-            "callback_data": "v:r:1"
-          },
-          {
-            "text": "📱 App",
-            "web_app": {
-              "url": "https://ronda-md.example/ronda"
-            }
+            "callback_data": "r"
           },
           {
             "text": "2 MLC ▶",
-            "callback_data": "p:v:2"
+            "callback_data": "p:2"
           }
         ]
       ]

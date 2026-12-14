@@ -1,0 +1,102 @@
+[
+  {
+    "parse_mode": "HTML",
+    "text": "<b>🩺 Ronda 14/12 · 11:45</b>\n60 abiertas · 📥 1 nota sin procesar\n🔴 vencidas · ⏰ hoy · 📅 otro día · 🕐 sin hora\n<b>Cama 1 · JRM</b> · 4 pend. · ⏸ 1\n⏰ antes de las 12:00 +1 · 📅 1 · 🕐 1\n<b>Cama 2 · MLC</b> · 4 pend. · ⏸ 1\n🔴 1 desde 08:00 · ⏰ a las 14:00 · 🕐 2\n<b>Cama 3 · ARP</b> · 4 pend. · ⏸ 1\n⏰ antes de las 12:00 +1 · 🕐 2\n<b>Cama 4 · CEV</b> · 4 pend. · ⏸ 1\n🔴 1 desde 10:30 · ⏰ a las 13:00 · 🕐 2\n<b>Cama 5 · RAM</b> · 4 pend. · ⏸ 1\n⏰ antes de las 13:00 +1 · 📅 1 · 🕐 1\n<b>Cama 6 · DSG</b> · 4 pend. · ⏸ 1\n⏰ a las 12:00 +1 · 🕐 2\n<b>Cama 7 · LPA</b> · 5 pend.\n🔴 1 desde 11:00 · ⏰ a las 13:30 · 🕐 3\n<b>Cama 8 · NFR</b> · 4 pend. · ⏸ 1\n⏰ a las 12:15 · 📅 1 · 🕐 2\n<b>Cama 9 · TGM</b> · 4 pend. · ⏸ 1\n⏰ antes de las 12:45 · 🕐 3\n<b>Cama 10 · BCS</b> · 5 pend.\n🔴 1 desde 09:00 · ⏰ a las 13:15 · 🕐 3\n<b>Cama 11 · ORH</b> · 4 pend. · ⏸ 1\n⏰ a las 11:50 +1 · 🕐 2\n<b>Cama 12 · VEZ</b> · 5 pend.\n⏰ antes de las 22:00 · 🕐 4",
+    "reply_markup": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "1 JRM (5)",
+            "callback_data": "p:1"
+          },
+          {
+            "text": "2 MLC (5)",
+            "callback_data": "p:2"
+          },
+          {
+            "text": "3 ARP (5)",
+            "callback_data": "p:3"
+          },
+          {
+            "text": "4 CEV (5)",
+            "callback_data": "p:4"
+          }
+        ],
+        [
+          {
+            "text": "5 RAM (5)",
+            "callback_data": "p:5"
+          },
+          {
+            "text": "6 DSG (5)",
+            "callback_data": "p:6"
+          },
+          {
+            "text": "7 LPA (5)",
+            "callback_data": "p:7"
+          },
+          {
+            "text": "8 NFR (5)",
+            "callback_data": "p:8"
+          }
+        ],
+        [
+          {
+            "text": "9 TGM (5)",
+            "callback_data": "p:9"
+          },
+          {
+            "text": "10 BCS (5)",
+            "callback_data": "p:10"
+          },
+          {
+            "text": "11 ORH (5)",
+            "callback_data": "p:11"
+          },
+          {
+            "text": "12 VEZ (5)",
+            "callback_data": "p:12"
+          }
+        ],
+        [
+          {
+            "text": "Vencidas 4",
+            "callback_data": "g:v:1"
+          },
+          {
+            "text": "Con hora 20",
+            "callback_data": "g:h:1"
+          },
+          {
+            "text": "Sin hora 27",
+            "callback_data": "g:s:1"
+          }
+        ],
+        [
+          {
+            "text": "⏸ En espera 9",
+            "callback_data": "g:e:1"
+          },
+          {
+            "text": "⚠️ Sin vincular 0",
+            "callback_data": "g:u:1"
+          }
+        ],
+        [
+          {
+            "text": "📥 Nota 1",
+            "callback_data": "k"
+          },
+          {
+            "text": "🔄 11:45",
+            "callback_data": "r"
+          },
+          {
+            "text": "📱 Mini App",
+            "callback_data": "m"
+          }
+        ]
+      ]
+    }
+  }
+]

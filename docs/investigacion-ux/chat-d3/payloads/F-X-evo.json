@@ -1,0 +1,44 @@
+[
+  {
+    "parse_mode": "HTML",
+    "text": "<b>📈 Evolución · Cama 1 · JRM</b>\n<b>14/12 · día 4 de ingreso</b> · 2 registros\n\n06:00 🧪 Glucometría 286 mg/dL\n08:10 (pase) 🩺 Tos menos productiva; SatO2 94 % al aire ambiente",
+    "reply_markup": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "◀ 13/12",
+            "callback_data": "p:1:e:13"
+          },
+          {
+            "text": "14/12",
+            "callback_data": "x"
+          },
+          {
+            "text": "·",
+            "callback_data": "x"
+          }
+        ],
+        [
+          {
+            "text": "📝 Anotar",
+            "callback_data": "p:1:n"
+          },
+          {
+            "text": "📱 Mini App",
+            "callback_data": "m"
+          }
+        ],
+        [
+          {
+            "text": "⬅ Cama 1 · JRM",
+            "callback_data": "p:1"
+          },
+          {
+            "text": "🗂 Ronda",
+            "callback_data": "r"
+          }
+        ]
+      ]
+    }
+  }
+]
