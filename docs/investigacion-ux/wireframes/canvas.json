@@ -1,0 +1,138 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-14T18:17:45Z"
+ },
+ "title": "Ronda MD · Wireframes de rediseño (propuesta)",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "1 · Inicio: Ahora (Mini App)",
+   "is_interactive": true
+  },
+  "Ronda.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "2 · Respuesta de /ronda (chat)"
+  },
+  "Pacientes.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "3 · Pacientes: censo"
+  },
+  "Ficha.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "4 · Ficha individual"
+  },
+  "Evolucion.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "5 · Evolución longitudinal"
+  },
+  "Resultados.dc.html": {
+   "x": 2350,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "6 · Resultados"
+  },
+  "Pendientes.dc.html": {
+   "x": 0,
+   "y": 1164,
+   "w": 390,
+   "h": 844,
+   "title": "7 · Pendientes del paciente"
+  },
+  "Horarios.dc.html": {
+   "x": 470,
+   "y": 1164,
+   "w": 390,
+   "h": 844,
+   "title": "8 · Organización por horarios"
+  },
+  "Espera.dc.html": {
+   "x": 940,
+   "y": 1164,
+   "w": 390,
+   "h": 844,
+   "title": "9 · Gestiones en espera"
+  },
+  "Captura.dc.html": {
+   "x": 1410,
+   "y": 1164,
+   "w": 390,
+   "h": 844,
+   "title": "10 · Captura rápida en el pase"
+  },
+  "Notificaciones.dc.html": {
+   "x": 1880,
+   "y": 1164,
+   "w": 390,
+   "h": 844,
+   "title": "11 · Notificaciones"
+  },
+  "Revisar.dc.html": {
+   "x": 2350,
+   "y": 1164,
+   "w": 390,
+   "h": 844,
+   "title": "12 · Para revisar"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Ronda.dc.html",
+  "Pacientes.dc.html",
+  "Ficha.dc.html",
+  "Evolucion.dc.html",
+  "Resultados.dc.html",
+  "Pendientes.dc.html",
+  "Horarios.dc.html",
+  "Espera.dc.html",
+  "Captura.dc.html",
+  "Notificaciones.dc.html",
+  "Revisar.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": -300,
+   "text": "Mini App y chat · lo que ves primero",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "t2": {
+   "x": 0,
+   "y": 864,
+   "text": "Trabajo del día · captura · avisos · revisión",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "n1": {
+   "x": -420,
+   "y": 0,
+   "w": 340,
+   "size": "m",
+   "fill": "teal",
+   "text": "Propuesta B: el chat sirve para capturar y avisar; la Mini App, para consultar y decidir.\nTodos los datos son ficticios.\nModo oscuro = tema de Telegram (themeParams).\nLa barra inferior corresponde al BottomButton nativo + navegación.\nEl tablero 1 es interactivo: cambiá el escenario (10/30/60 tareas) en Tweaks."
+  }
+ },
+ "designSystems": []
+}

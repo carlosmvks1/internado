@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Notificaciones</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.b{background:#182533;border-radius:16px 16px 16px 4px;padding:10px 12px;font-size:15px;line-height:1.4}
+.t{font-size:12px;color:#a7b6c4;text-align:right}
+.ks{display:flex;gap:6px;margin-top:6px}
+.k{flex:1;min-height:44px;border:0;border-radius:10px;background:#26384a;color:#f1f5f9;font:inherit;font-size:14px;font-weight:600}
+.cap{font-size:11px;font-weight:700;letter-spacing:.6px;color:#5fd4bd;margin:0 0 4px}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#0e1621;color:#f1f5f9;font-family:Inter,system-ui,sans-serif;padding:12px;display:flex;flex-direction:column;gap:12px">
+<div>
+<p class="cap">A · AVISO PREVIO, CON HORA ABSOLUTA</p>
+<div class="b"><strong>12:00</strong> · c1 JRM · Ajustar insulina con residente <span style="color:#a7b6c4">(antes de)</span><div class="t">enviado 11:45</div></div>
+<div class="ks"><button class="k" style="background:#5fd4bd;color:#06231d">✓ Hecha</button><button class="k">+15 min</button><button class="k">+1 h</button><button class="k">Plazo</button></div>
+</div>
+<div>
+<p class="cap">B · EL MISMO AVISO DESPUÉS DE ACTUAR (EDITADO)</p>
+<div class="b" style="opacity:.8">✓ <strong>Hecha 11:52</strong> · c6 DSG · Sodio sérico de control <span style="color:#a7b6c4">· sin botones</span><div class="t">editado 11:52</div></div>
+</div>
+<div>
+<p class="cap">C · SEGUIMIENTO DE ALGO EN ESPERA</p>
+<div class="b"><strong>Control 12:44</strong> · c1 JRM · ¿Llegaron los hemocultivos x2 del 12/12? <span style="color:#a7b6c4">Esperando desde 09:44</span></div>
+<div class="ks"><button class="k" style="background:#5fd4bd;color:#06231d">Llegó</button><button class="k">Reclamé</button><button class="k">+1 h</button></div>
+</div>
+<div>
+<p class="cap">D · RESUMEN AL SALIR DEL PASE (1 SOLO MENSAJE)</p>
+<div class="b">Durante el pase (07:35–09:30) junté <strong>2 avisos</strong>:<br>· 08:00 c2 MLC · ECG de control · <span style="color:#ffcf9a">vencida</span><br>· 09:00 c4 CEV · recordatorio de balance<br><span style="color:#a7b6c4">Tenés 3 notas del pase sin procesar.</span></div>
+<div class="ks"><button class="k">Procesar notas</button><button class="k" style="background:#5fd4bd;color:#06231d">Abrir Ahora</button></div>
+</div>
+<div style="border:1.5px dashed #33475b;border-radius:12px;padding:10px 12px;font-size:13px;color:#a7b6c4;line-height:1.45">
+Reglas: ≤ 8 avisos con sonido por turno · nunca por lo atrasado más de 24 h (va a Revisar) · sin sonido en modo pase · hora absoluta, no «en 14 min» · cada aviso se edita al resolverse.
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

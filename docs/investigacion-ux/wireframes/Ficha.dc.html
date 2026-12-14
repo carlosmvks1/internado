@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Ficha individual</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.h{font-size:12px;font-weight:700;letter-spacing:.6px;color:#a7b6c4;margin:0}
+.box{background:#182533;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.l{margin:0;font-size:14px;line-height:1.35}
+.st{font-size:11px;font-weight:700;border-radius:5px;padding:1px 5px;margin-right:6px}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#0e1621;color:#f1f5f9;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column">
+<div style="background:#131e2a;padding:10px 16px 0;border-bottom:1px solid #22313f">
+<div style="display:flex;justify-content:space-between;color:#a7b6c4;font-size:13px"><span>‹ Pacientes (Atrás nativo)</span><span>Ingreso #12 · desde 12/12</span></div>
+<div style="display:flex;gap:12px;align-items:center;margin-top:8px">
+<div style="min-width:46px;height:46px;border-radius:12px;background:#24384c;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px">1</div>
+<div style="flex:1"><div style="font-size:20px;font-weight:700">JRM <span style="font-size:15px;font-weight:400;color:#a7b6c4">M · 58 a · día 3</span></div>
+<div style="font-size:14px;color:#dbe7f1">NAC + DM2 descompensada</div></div>
+<div style="text-align:right"><div style="font-size:13px;font-weight:700;color:#ffcf9a">Vigilar</div><div style="font-size:11px;color:#a7b6c4">marcado 07:10</div></div>
+</div>
+<div style="display:flex;gap:16px;margin-top:10px;font-size:14px;overflow:hidden">
+<a href="Ficha.dc.html" style="color:#5fd4bd;font-weight:700;border-bottom:3px solid #5fd4bd;padding:6px 0;text-decoration:none">Resumen</a>
+<a href="Ficha.dc.html" style="color:#a7b6c4;padding:6px 0;text-decoration:none">Presentar</a>
+<a href="Evolucion.dc.html" style="color:#a7b6c4;padding:6px 0;text-decoration:none">Evolución</a>
+<a href="Resultados.dc.html" style="color:#a7b6c4;padding:6px 0;text-decoration:none">Resultados</a>
+<a href="Pendientes.dc.html" style="color:#a7b6c4;padding:6px 0;text-decoration:none">Pend.</a>
+</div>
+</div>
+<div style="flex:1;overflow:hidden;padding:12px 16px;display:flex;flex-direction:column;gap:10px">
+<p class="h">PROBLEMAS ACTIVOS</p>
+<div class="box">
+<p class="l"><span class="st" style="background:#173b34;color:#9ef0dd">CONFIRMADO</span>Neumonía adquirida en la comunidad, LID</p>
+<p class="l"><span class="st" style="background:#173b34;color:#9ef0dd">CONFIRMADO</span>DM2 con hiperglucemia (glucometrías 280–340)</p>
+<p class="l"><span class="st" style="background:#3a2a17;color:#ffcf9a">SOSPECHA DR</span>Derrame paraneumónico · 13/12</p>
+<p class="l" style="color:#7f93a6"><span class="st" style="background:#26303a;color:#a7b6c4">DESCARTADO</span><s>TEP</s> · 12/12, angio-TAC negativa</p>
+</div>
+<p class="h">NUEVO DESDE AYER 07:00</p>
+<div class="box">
+<p class="l"><strong>Resultado</strong> · Hemocultivo x2: sin crecimiento a 48 h <span style="color:#a7b6c4">· 14/12 09:30</span></p>
+<p class="l"><strong>Indicación Dr</strong> · Rx tórax de control mañana <span style="color:#a7b6c4">· pase 14/12</span></p>
+<p class="l"><strong>Dato</strong> · Afebril desde 13/12 18:00 <span style="color:#a7b6c4">· expediente</span></p>
+</div>
+<p class="h">PENDIENTE CON ÉL · 2 + 1 ESPERANDO</p>
+<div class="box">
+<p class="l"><span style="color:#ffcf9a;font-weight:600">antes 12:00</span> · Ajustar insulina con residente</p>
+<p class="l"><span style="color:#a7b6c4">mañana 09:00</span> · Solicitar Rx tórax de control</p>
+<p class="l" style="color:#b9dbff">Esperando · Reportar hemocultivos · control 12:44</p>
+</div>
+</div>
+<div style="padding:8px 16px 22px;background:#131e2a;border-top:1px solid #22313f;display:flex;gap:8px">
+<a href="Captura.dc.html" style="flex:1;background:#5fd4bd;color:#06231d;font-weight:700;border-radius:12px;min-height:48px;display:flex;align-items:center;justify-content:center;text-decoration:none">Anotar en JRM (BottomButton)</a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

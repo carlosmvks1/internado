@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Inicio · Ahora</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.card{background:#182533;border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:12px}
+.time{min-width:52px;text-align:center;font-variant-numeric:tabular-nums}
+.who{display:inline-block;background:#24384c;color:#dbe7f1;border-radius:6px;padding:1px 6px;font-size:12px;font-weight:600}
+.done{width:44px;height:44px;border-radius:22px;border:2px solid #4b6178;background:transparent;flex:none}
+.tile{background:#182533;border-radius:14px;padding:10px 12px;text-align:left;border:0;color:#f1f5f9;font:inherit;min-height:56px}
+.tab{flex:1;background:none;border:0;color:#a7b6c4;font:inherit;font-size:12px;min-height:48px}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#0e1621;color:#f1f5f9;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column">
+<div style="padding:12px 16px 0;display:flex;flex-direction:column;gap:8px;flex:1;overflow:hidden">
+<div style="display:flex;justify-content:space-between;align-items:baseline">
+<h1 style="margin:0;font-size:26px;letter-spacing:-0.5px">Ahora</h1>
+<span style="color:#a7b6c4;font-size:13px">lun 14/12 · 11:45 · {{label}}</span>
+</div>
+<div style="display:flex;gap:6px;flex-wrap:wrap;font-size:13px">
+<span style="background:#3a2a17;color:#ffcf9a;border-radius:8px;padding:4px 8px;font-weight:600">{{overdue}} vencidas hoy</span>
+<span style="background:#182533;border-radius:8px;padding:4px 8px">{{dueToday}} con hora hoy</span>
+<span style="background:#16283b;color:#b9dbff;border-radius:8px;padding:4px 8px">{{waiting}} esperando</span>
+</div>
+<sc-if value="{{hasReview}}" hint-placeholder-val="{{ true }}">
+<a href="Revisar.dc.html" style="text-decoration:none;color:#f1f5f9;border:1.5px dashed #ffb86b;border-radius:14px;padding:9px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px">
+<span><strong>{{review}} para revisar</strong><br><span style="color:#a7b6c4;font-size:13px">Antiguas o sin vincular · no son de hoy</span></span>
+<span style="color:#ffb86b;font-weight:600;font-size:14px">Revisar ›</span>
+</a>
+</sc-if>
+<div style="font-size:12px;font-weight:700;letter-spacing:.6px;color:#a7b6c4;margin-top:2px">VENCIDAS HOY</div>
+<sc-for list="{{late}}" as="t" hint-placeholder-count="2">
+<div class="card" style="box-shadow:inset 3px 0 0 #ffb86b">
+<div class="time"><div style="font-size:11px;color:#ffcf9a">antes de</div><div style="font-size:17px;font-weight:700;color:#ffcf9a">{{t.time}}</div></div>
+<div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;line-height:1.25">{{t.action}}</div><div style="font-size:13px;color:#a7b6c4;margin-top:2px"><span class="who">{{t.who}}</span> · {{t.meta}}</div></div>
+<button class="done" aria-label="Marcar hecha"></button>
+</div>
+</sc-for>
+<div style="font-size:12px;font-weight:700;letter-spacing:.6px;color:#a7b6c4;margin-top:2px">PRÓXIMAS · POR HORA ANOTADA</div>
+<sc-for list="{{next}}" as="t" hint-placeholder-count="3">
+<div class="card">
+<div class="time"><div style="font-size:11px;color:#a7b6c4">{{t.rel}}</div><div style="font-size:17px;font-weight:700">{{t.time}}</div></div>
+<div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;line-height:1.25">{{t.action}}</div><div style="font-size:13px;color:#a7b6c4;margin-top:2px"><span class="who">{{t.who}}</span> · {{t.meta}}</div></div>
+<button class="done" aria-label="Marcar hecha"></button>
+</div>
+</sc-for>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:2px">
+<a href="Horarios.dc.html" class="tile" style="text-decoration:none"><div style="font-size:15px;font-weight:600">Más tarde hoy</div><div style="font-size:13px;color:#a7b6c4">{{later}} con hora ›</div></a>
+<a href="Pendientes.dc.html" class="tile" style="text-decoration:none"><div style="font-size:15px;font-weight:600">Sin hora</div><div style="font-size:13px;color:#a7b6c4">{{nohour}} por paciente ›</div></a>
+<a href="Espera.dc.html" class="tile" style="text-decoration:none"><div style="font-size:15px;font-weight:600">Esperando</div><div style="font-size:13px;color:#b9dbff">{{waitingLine}} ›</div></a>
+<a href="Horarios.dc.html" class="tile" style="text-decoration:none"><div style="font-size:15px;font-weight:600">Mañana</div><div style="font-size:13px;color:#a7b6c4">{{tomorrow}} programadas ›</div></a>
+</div>
+</div>
+<nav style="display:flex;align-items:center;background:#131e2a;border-top:1px solid #22313f;padding:4px 8px 18px" aria-label="Navegación">
+<a href="Main.dc.html" class="tab" style="color:#5fd4bd;font-weight:700;text-decoration:none;text-align:center;padding-top:14px">Ahora</a>
+<a href="Pacientes.dc.html" class="tab" style="text-decoration:none;text-align:center;padding-top:14px">Pacientes</a>
+<a href="Captura.dc.html" style="flex:1.2;text-decoration:none;background:#5fd4bd;color:#06231d;font-weight:700;border-radius:24px;min-height:48px;display:flex;align-items:center;justify-content:center;font-size:15px">+ Anotar</a>
+<a href="Revisar.dc.html" class="tab" style="text-decoration:none;text-align:center;padding-top:14px">Revisar <span style="color:#ffb86b">{{review}}</span></a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"scenario":{"editor":"enum","options":["10 tareas","30 tareas","60 tareas (hoy)"],"default":"60 tareas (hoy)"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.props.scenario ?? '60 tareas (hoy)';
+    const late = [
+      { time: '08:00', action: 'ECG de control', who: 'c2 MLC', meta: 'hace 3 h 45 min' },
+      { time: '10:30', action: 'Peso y balance 24 h', who: 'c4 CEV', meta: 'hace 1 h 15 min' }
+    ];
+    const next = [
+      { rel: 'antes de', time: '12:00', action: 'Ajustar insulina con residente', who: 'c1 JRM', meta: 'en 15 min' },
+      { rel: 'a las', time: '12:00', action: 'Sodio sérico de control', who: 'c6 DSG', meta: 'en 15 min' },
+      { rel: 'antes de', time: '13:00', action: 'USG renal', who: 'c5 RAM', meta: 'en 1 h 15 min' }
+    ];
+    const S = {
+      '10 tareas': { label: '10 abiertas', overdue: 1, dueToday: 3, waiting: 2, review: 0, later: 1, nohour: 3, waitingLine: '2 · todas con control', tomorrow: 1, late: late.slice(0,1), next: next.slice(0,2) },
+      '30 tareas': { label: '30 abiertas', overdue: 2, dueToday: 7, waiting: 8, review: 3, later: 4, nohour: 11, waitingLine: '8 · 3 sin control', tomorrow: 4, late, next },
+      '60 tareas (hoy)': { label: '60 abiertas', overdue: 2, dueToday: 5, waiting: 5, review: 24, later: 2, nohour: 20, waitingLine: '5 · 2 sin control', tomorrow: 2, late, next }
+    }[s];
+    return { ...S, hasReview: S.review > 0 };
+  }
+}
+</script>
+</body>
+</html>

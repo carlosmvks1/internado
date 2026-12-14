@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Evolución longitudinal</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.day{font-size:13px;font-weight:700;color:#dbe7f1;margin:4px 0 0}
+.e{display:flex;gap:10px;padding:8px 0;border-top:1px solid #22313f}
+.t{min-width:42px;font-size:13px;color:#a7b6c4;font-variant-numeric:tabular-nums}
+.k{font-size:11px;font-weight:700;color:#a7b6c4;letter-spacing:.4px}
+.x{margin:2px 0 0;font-size:14px;line-height:1.35}
+.chip{font-size:13px;border-radius:8px;padding:5px 10px;background:#182533}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#0e1621;color:#f1f5f9;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column">
+<div style="background:#131e2a;padding:10px 16px;border-bottom:1px solid #22313f">
+<div style="font-size:13px;color:#a7b6c4">‹ Ficha · Cama 1 · <strong style="color:#f1f5f9">JRM</strong> · M 58 a · Ingreso #12</div>
+<div style="font-size:20px;font-weight:700;margin-top:4px">Evolución</div>
+<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+<span class="chip" style="background:#5fd4bd;color:#06231d;font-weight:700">Todo</span><span class="chip">Indicaciones</span><span class="chip">Resultados</span><span class="chip">Impresiones</span>
+</div>
+</div>
+<div style="flex:1;overflow:hidden;padding:8px 16px;display:flex;flex-direction:column;gap:2px">
+<p class="day">Hoy · dom 14/12 · día 3 <span style="color:#5fd4bd;font-weight:600">· 3 nuevos desde ayer</span></p>
+<div class="e" style="box-shadow:inset 3px 0 0 #5fd4bd;padding-left:8px"><div class="t">09:30</div><div><div class="k">RESULTADO · ACTUAL · fuente: resultado</div><p class="x">Hemocultivo x2: sin crecimiento a 48 h</p></div></div>
+<div class="e" style="box-shadow:inset 3px 0 0 #5fd4bd;padding-left:8px"><div class="t">08:10</div><div><div class="k">INDICACIÓN DR · pase</div><p class="x">Rx tórax de control mañana. Mantener ceftriaxona + azitromicina.</p></div></div>
+<div class="e" style="box-shadow:inset 3px 0 0 #5fd4bd;padding-left:8px"><div class="t">07:05</div><div><div class="k">DATO · expediente</div><p class="x">Afebril desde 13/12 18:00. SatO₂ 94 % aire ambiente.</p></div></div>
+<p class="day" style="margin-top:8px">Ayer · sáb 13/12 · día 2</p>
+<div class="e"><div class="t">08:20</div><div><div class="k" style="color:#ffcf9a">IMPRESIÓN DR · SOSPECHA · por verificar</div><p class="x">¿Derrame paraneumónico? Pidió USG de tórax.</p></div></div>
+<div class="e"><div class="t">07:00</div><div><div class="k">DATO · HISTÓRICO</div><p class="x">Fiebre 38,6 °C a las 04:00.</p></div></div>
+<p class="day" style="margin-top:8px">Vie 12/12 · ingreso</p>
+<div class="e"><div class="t">22:40</div><div><div class="k" style="color:#a7b6c4">IMPRESIÓN DR · DESCARTADA 12/12</div><p class="x" style="color:#7f93a6"><s>TEP</s> · angio-TAC negativa</p></div></div>
+<div class="e"><div class="t">18:15</div><div><div class="k">MOTIVO · expediente</div><p class="x">Tos productiva y fiebre de 4 días; glucemia 412 al ingreso.</p></div></div>
+<p style="margin:8px 0 0;font-size:13px;color:#a7b6c4">Cada dato muestra la fecha en que ocurrió, no solo cuándo se cargó. Lo descartado se tacha; nunca se borra.</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

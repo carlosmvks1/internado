@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Pendientes del paciente</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.h{font-size:12px;font-weight:700;letter-spacing:.6px;color:#a7b6c4;margin:0}
+.task{background:#182533;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.acts{display:flex;gap:6px}
+.a{flex:1;min-height:44px;border:0;border-radius:10px;background:#24384c;color:#f1f5f9;font:inherit;font-size:14px;font-weight:600}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#0e1621;color:#f1f5f9;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column">
+<div style="background:#131e2a;padding:10px 16px;border-bottom:1px solid #22313f">
+<div style="font-size:13px;color:#a7b6c4">‹ Ficha · Cama 2 · <strong style="color:#f1f5f9">MLC</strong> · F 71 a · ERC 4 + hiperkalemia · día 2</div>
+<div style="font-size:20px;font-weight:700;margin-top:4px">Pendientes · 3 abiertas</div>
+<div style="font-size:13px;color:#a7b6c4;margin-top:2px">Todas visibles. Nada se recorta sin decir cuántas faltan.</div>
+</div>
+<div style="flex:1;overflow:hidden;padding:12px 16px;display:flex;flex-direction:column;gap:10px">
+<p class="h">CON HORA</p>
+<div class="task" style="box-shadow:inset 3px 0 0 #ffb86b">
+<div style="display:flex;justify-content:space-between;gap:8px"><strong style="font-size:16px">ECG de control</strong><span style="color:#ffcf9a;font-size:13px;font-weight:600;white-space:nowrap">vencida · antes 08:00</span></div>
+<div style="font-size:13px;color:#a7b6c4">Indicado en el pase 14/12 · desde tu nota de las 08:12</div>
+<div class="acts"><button class="a" style="background:#5fd4bd;color:#06231d">✓ Hecha</button><button class="a">Esperando</button><button class="a">Plazo</button></div>
+</div>
+<div class="task">
+<div style="display:flex;justify-content:space-between;gap:8px"><strong style="font-size:16px">Control de potasio sérico</strong><span style="font-size:13px;font-weight:600;white-space:nowrap">a las 14:00</span></div>
+<div style="font-size:13px;color:#a7b6c4">Último K⁺ 5,9 · 14/12 06:30</div>
+<div class="acts"><button class="a">✓ Hecha</button><button class="a">Esperando</button><button class="a">Plazo</button></div>
+</div>
+<p class="h">SIN HORA</p>
+<div class="task">
+<strong style="font-size:16px">Solicitar IC a Nefrología</strong>
+<div style="font-size:13px;color:#a7b6c4">Indicado en el pase 14/12</div>
+<div class="acts"><button class="a">✓ Hecha</button><button class="a">Esperando</button><button class="a">Plazo</button></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px;margin-top:2px">
+<div style="background:#182533;border-radius:12px;padding:12px;display:flex;justify-content:space-between;font-size:15px"><span>Hechas hoy</span><span style="color:#a7b6c4">1 ›</span></div>
+<div style="border:1.5px dashed #33475b;border-radius:12px;padding:10px 12px;font-size:13px;color:#a7b6c4">Tareas anotadas como «Cama 2» antes de este ingreso: <strong style="color:#ffcf9a">5</strong>. No se muestran acá porque no sé si son de MLC. Están en Revisar.</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
