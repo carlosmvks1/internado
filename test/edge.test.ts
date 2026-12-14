@@ -229,7 +229,7 @@ test("E4a · Telegram caído: reintentos espaciados durante horas; luego 'failed
   c.clock.now = new Date("2026-12-05T22:15:00Z");
   await runScheduled("*/15 * * * *", c.deps);
   assert.equal(reports(c).length, 1);
-  assert.match(reports(c)[0]!.text, /^⚠️ No pude entregarte este aviso:\n• A · Rx \(vencida, 05\/12 11:00 \(hoy\)\)$/);
+  assert.match(reports(c)[0]!.text, /^⚠️ No pude entregarte este aviso:\n• A · cama 90 · Rx \(vencida, 05\/12 11:00 \(hoy\)\)$/);
   assert.deepEqual(reports(c)[0]!.opts!.keyboard!.flat().map((b) => b.text), ["📋 Ver pendientes"]);
   await runScheduled("*/15 * * * *", c.deps);
   assert.equal(reports(c).length, 1, "no se repite");

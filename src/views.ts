@@ -1,6 +1,6 @@
 /** Cómo se ven tareas, borradores y listas en Telegram (texto plano + botones). */
 import type { Batch, DraftItem, PieceKind, Task, TaskFields, TaskStatus } from "./db";
-import { CERTAINTY_LABEL, KIND_ICON, KIND_LABEL, SOURCE_LABEL, pieceText, type Certainty } from "./patients";
+import { CERTAINTY_LABEL, KIND_ICON, KIND_LABEL, SOURCE_LABEL, pieceText, unlinkedLabel, type Certainty } from "./patients";
 import type { InlineButton, Keyboard } from "./telegram";
 import { dayLabel, localDate } from "./time";
 
@@ -55,8 +55,13 @@ export function isOverdue(task: Pick<Task, "status" | "due_at">, now: Date): boo
   return task.status !== "hecha" && !!task.due_at && Date.parse(task.due_at) <= now.getTime();
 }
 
-function title(f: Pick<TaskFields, "patient" | "action">): string {
-  return f.patient ? `${f.patient} · ${f.action}` : f.action;
+/**
+ * F0: lo vinculado con la etiqueta del ingreso; lo escrito sin ingreso, entre comillas y marcado,
+ * para que «5» no se lea como el paciente que hoy ocupa la cama 5.
+ */
+function title(f: Pick<TaskFields, "patient" | "action"> & { patient_label?: string | null }): string {
+  if (f.patient_label) return `${f.patient_label} · ${f.action}`;
+  return f.patient ? `${unlinkedLabel(f.patient)} · ${f.action}` : f.action;
 }
 
 function detailLine(f: TaskFields, ctx?: TimeCtx): string {

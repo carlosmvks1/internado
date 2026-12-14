@@ -20,7 +20,7 @@
 import { sortByAttention, taskCb, type BoardRef } from "./board";
 import type { Repo, Task } from "./db";
 import { formatTime } from "./messages";
-import { patientCb, type EpisodeView } from "./patients";
+import { patientCb, shortDate, unlinkedLabel, type EpisodeView } from "./patients";
 import type { InlineButton, Keyboard } from "./telegram";
 import { addDays, localDate, localToUtc } from "./time";
 import { dueLabel, formatWhen, isOverdue, type TimeCtx } from "./views";
@@ -28,8 +28,8 @@ import { dueLabel, formatWhen, isOverdue, type TimeCtx } from "./views";
 export const RONDA_REF: BoardRef = { view: "r", page: 1 };
 /** Límite práctico de un mensaje de Telegram (4096), con margen. */
 const MAX_TEXT = 3800;
-/** Botones de tarea como máximo (el resto se abre desde el paciente o /pendientes). */
-const MAX_TASK_BUTTONS = 30;
+/** Botones de tarea por página; con más tareas, ◀ ▶ recorren las páginas (F0: ninguna queda sin botón). */
+export const TASK_BUTTONS_PER_PAGE = 30;
 
 // ───────────── Datos ─────────────
 
@@ -58,8 +58,17 @@ export interface RondaTask {
   id: number;
   action: string;
   status: "pendiente" | "en_espera";
-  /** Quién, tal como corresponde: «cama 1 · ABC», «DEF (egresado)», lo escrito sin vincular, o null. */
+  /**
+   * Quién, tal como corresponde: «Cama 1 · ABC», «DEF · egresado», «⚠️ Sin vincular «5» · anotada 07/12»
+   * (nunca lo escrito suelto, que se confundiría con el ocupante actual de la cama), o null.
+   */
   who: string | null;
+  /** F0: anotada solo con cama o siglas, sin ingreso. */
+  unlinked: boolean;
+  /** Lo escrito en la nota («5», «Cama 1»), si no está vinculada; null si lo está. */
+  written: string | null;
+  /** Cuándo se anotó (ISO). */
+  createdAt: string;
   /** Plazo anotado («antes de las 11:00»), o "" si no hay. */
   due: string;
   dueAt: string | null;
@@ -166,13 +175,23 @@ export function buildRonda(input: RondaInput): RondaModel {
 
   const toRonda = (t: Task, n: number): RondaTask => {
     const ep = t.episode_id !== null ? active.get(t.episode_id) : undefined;
-    const who = ep ? bedLabel(ep) : t.episode_id !== null ? (t.patient_label ?? t.patient) : t.patient;
+    const unlinked = t.episode_id === null && !!t.patient;
+    const who = ep
+      ? bedLabel(ep)
+      : t.episode_id !== null
+        ? (t.patient_label ?? `ingreso #${t.episode_id}`)
+        : unlinked
+          ? `${unlinkedLabel(t.patient!)} · anotada ${shortDate(t.created_at, timeZone)}`
+          : null;
     return {
       n,
       id: t.id,
       action: t.action,
       status: t.status === "en_espera" ? "en_espera" : "pendiente",
       who,
+      unlinked,
+      written: unlinked ? t.patient : null,
+      createdAt: t.created_at,
       due: dueLabel(t, now, timeZone),
       dueAt: t.due_at,
       overdue: isOverdue(t, now),
@@ -306,7 +325,8 @@ export function rondaText(m: RondaModel, compact = false): string {
       const d = r.due ? ` · ${r.overdue ? "🔴" : "⏰"} ${r.due}` : "";
       L.push(`   ${taskLine(r, false)}${d}`);
     }
-    if (list.length < p.pending.length) L.push(`   … y ${p.pending.length - list.length} más`);
+    const rest = p.pending.slice(list.length);
+    if (rest.length) L.push(`   … y ${rest.length} más: ${rest.map((r) => r.n).join(", ")} (tocá su número abajo)`);
     if (p.waiting.length) L.push(`   ⏸ en espera: ${p.waiting.map((r) => r.n).join(", ")}`);
   }
   if (m.quiet.length) L.push(`Sin pendientes: ${m.quiet.map((q) => (q.bed ? `cama ${q.bed} ${q.alias}` : q.alias)).join(", ")}`);
@@ -328,38 +348,93 @@ export function rondaText(m: RondaModel, compact = false): string {
   if (m.unlinked.length) {
     L.push("", "🔗 ANOTADAS SOLO CON CAMA O SIGLAS");
     L.push("No las atribuyo a quien ocupa hoy esa cama. Vinculalas con /vincular.");
-    for (const r of m.unlinked) L.push(`${r.n}. «${r.who}» · ${r.action}`);
+    for (const r of m.unlinked)
+      L.push(`${r.n}. «${r.written}» · anotada ${shortDate(r.createdAt, m.timeZone)} · ${r.action}${r.status === "en_espera" ? " · ⏸" : ""}`);
   }
 
   L.push("", "Tocá un número para abrir la tarea (✓ Hecha, ⏸ En espera…) o un paciente para su ficha.");
   return L.join("\n");
 }
 
-export function rondaKeyboard(m: RondaModel, banner?: Keyboard): Keyboard {
-  const rows: Keyboard = [...(banner ?? [])];
-  const numbered = [
+/** Todas las tareas con número, una vez cada una, en orden. */
+function numbered(m: RondaModel): RondaTask[] {
+  const list = [
     ...m.overdue,
     ...m.upcoming,
     ...m.patients.flatMap((p) => [...p.pending, ...p.waiting]),
     ...m.discharged,
+    ...m.waiting,
     ...m.general,
     ...m.unlinked,
   ];
   const seen = new Set<number>();
-  const tasks = numbered.filter((r) => !seen.has(r.n) && seen.add(r.n)).sort((a, b) => a.n - b.n).slice(0, MAX_TASK_BUTTONS);
-  const tb = tasks.map((r) => btn(`${r.n}`, taskCb("v", r.id, RONDA_REF)));
+  return list.filter((r) => !seen.has(r.n) && seen.add(r.n)).sort((a, b) => a.n - b.n);
+}
+
+export function taskPages(m: RondaModel): number {
+  return Math.max(1, Math.ceil(numbered(m).length / TASK_BUTTONS_PER_PAGE));
+}
+
+/**
+ * Botones: números de la página pedida (30 por página), ◀ ▶ si hay más, pacientes, tablero.
+ * F0: toda tarea numerada tiene botón en alguna página.
+ */
+export function rondaKeyboard(m: RondaModel, banner?: Keyboard, page = 1): Keyboard {
+  const rows: Keyboard = [...(banner ?? [])];
+  const all = numbered(m);
+  const pages = taskPages(m);
+  const p = Math.min(Math.max(1, page), pages);
+  const ref: BoardRef = { view: "r", page: p };
+  const tasks = all.slice((p - 1) * TASK_BUTTONS_PER_PAGE, p * TASK_BUTTONS_PER_PAGE);
+  const tb = tasks.map((r) => btn(`${r.n}`, taskCb("v", r.id, ref)));
   for (let i = 0; i < tb.length; i += 6) rows.push(tb.slice(i, i + 6));
-  const pb = [...m.patients, ...m.quiet].map((p) => btn(`🛏 ${p.bed ? `c${p.bed} ` : ""}${p.alias}`.slice(0, 24), patientCb("v", p.episodeId)));
+  if (pages > 1) {
+    const first = tasks[0]?.n ?? 0;
+    const last = tasks.at(-1)?.n ?? 0;
+    rows.push([
+      p > 1 ? btn(`◀ ${all[(p - 2) * TASK_BUTTONS_PER_PAGE]!.n}–${all[(p - 1) * TASK_BUTTONS_PER_PAGE - 1]!.n}`, `v:r:${p - 1}`) : btn("·", "v:x:0"),
+      btn(`${first}–${last} de ${all.length}`, "v:x:0"),
+      p < pages ? btn(`${all[p * TASK_BUTTONS_PER_PAGE]!.n}–${all[Math.min(all.length, (p + 1) * TASK_BUTTONS_PER_PAGE) - 1]!.n} ▶`, `v:r:${p + 1}`) : btn("·", "v:x:0"),
+    ]);
+  }
+  const pb = [...m.patients, ...m.quiet].map((x) => btn(`🛏 ${x.bed ? `c${x.bed} ` : ""}${x.alias}`.slice(0, 24), patientCb("v", x.episodeId)));
   for (let i = 0; i < pb.length; i += 3) rows.push(pb.slice(i, i + 3));
-  rows.push([btn("📋 Tablero", "v:t:1"), btn("🔄 Actualizar", "v:r:1")]);
+  rows.push([btn("📋 Tablero", "v:t:1"), btn("🔄 Actualizar", `v:r:${p}`)]);
   return rows;
 }
 
-/** Texto y botones; si no entra en un mensaje, la lista por paciente se acorta. */
-export function rondaView(m: RondaModel, banner?: { text: string; rows?: Keyboard }): { text: string; keyboard: Keyboard } {
+/**
+ * Recorta por líneas completas (F0): nunca corta una línea a la mitad y dice qué quedó afuera.
+ * Una tarea de dos líneas (acción + plazo) se conserva entera o se omite entera.
+ */
+export function fitLines(text: string, max: number, m: RondaModel): string {
+  if (text.length <= max) return text;
+  const lines = text.split("\n");
+  const total = numbered(m).length;
+  const footer = (omitted: number, firstOmitted: number | null) =>
+    [
+      "",
+      `✂️ No entra todo en un mensaje: faltan ${omitted} ${omitted === 1 ? "línea" : "líneas"}${firstOmitted !== null ? ` desde la tarea ${firstOmitted}` : ""}.`,
+      `Las ${total} tareas tienen su número en los botones${total > TASK_BUTTONS_PER_PAGE ? " (◀ ▶ cambian de página)" : ""}; la lista completa está en /pendientes.`,
+    ].join("\n");
+  let keep = lines.length;
+  while (keep > 0) {
+    // No dejar la acción de una tarea sin su línea de detalle (las de detalle empiezan con espacios).
+    while (keep > 0 && keep < lines.length && /^\s{3}/.test(lines[keep]!)) keep--;
+    const omittedLines = lines.slice(keep);
+    const firstNum = omittedLines.map((l) => /^(\d+)\. /.exec(l)?.[1]).find(Boolean);
+    const candidate = lines.slice(0, keep).join("\n").trimEnd() + "\n" + footer(omittedLines.filter((l) => l.trim()).length, firstNum ? Number(firstNum) : null);
+    if (candidate.length <= max) return candidate;
+    keep--;
+  }
+  return footer(lines.length, null).trim();
+}
+
+/** Texto y botones; si no entra en un mensaje, primero se acorta la lista por paciente y luego se recorta por líneas. */
+export function rondaView(m: RondaModel, banner?: { text: string; rows?: Keyboard }, page = 1): { text: string; keyboard: Keyboard } {
   const head = banner ? `${banner.text}\n\n` : "";
   let text = head + rondaText(m);
   if (text.length > MAX_TEXT) text = head + rondaText(m, true);
-  if (text.length > MAX_TEXT) text = `${text.slice(0, MAX_TEXT - 40)}\n…\n(Lista recortada: abrí /pendientes.)`;
-  return { text, keyboard: rondaKeyboard(m, banner?.rows) };
+  text = fitLines(text, MAX_TEXT, m);
+  return { text, keyboard: rondaKeyboard(m, banner?.rows, page) };
 }

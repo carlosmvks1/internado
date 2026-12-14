@@ -773,14 +773,20 @@ export class Repo {
   }
 
   /** Avisos fallidos de los que el usuario todavía no se enteró, con la tarea. */
-  async unreportedFailures(limit = 20): Promise<(Reminder & { patient: string | null; action: string; task_status: TaskStatus })[]> {
+  async unreportedFailures(limit = 20): Promise<(Reminder & FailureTask)[]> {
+    // F0: con el ingreso y su etiqueta, para nombrar al paciente igual que en el tablero.
     const r = await this.db
       .prepare(
-        `SELECT r.*, t.patient, t.action, t.status AS task_status FROM reminders r JOIN tasks t ON t.id = r.task_id
+        `SELECT r.*, t.patient, t.action, t.episode_id, t.status AS task_status, CASE WHEN e.id IS NULL THEN NULL
+             WHEN e.status = 'egresado' THEN p.alias || ' · egresado'
+             WHEN e.bed IS NULL THEN p.alias || ' · sin cama'
+             ELSE p.alias || ' · cama ' || e.bed END AS patient_label
+         FROM reminders r JOIN tasks t ON t.id = r.task_id
+         LEFT JOIN episodes e ON e.id = t.episode_id LEFT JOIN patients p ON p.id = e.patient_id
          WHERE r.status = 'failed' AND r.reported_at IS NULL ORDER BY r.chat_id, r.fire_at LIMIT ?`,
       )
       .bind(limit)
-      .all<Reminder & { patient: string | null; action: string; task_status: TaskStatus }>();
+      .all<Reminder & FailureTask>();
     return r.results;
   }
 
@@ -1505,6 +1511,14 @@ export class Repo {
 const EP_SELECT = `SELECT e.*, p.alias, p.sex, p.background FROM episodes e JOIN patients p ON p.id = e.patient_id AND p.chat_id = e.chat_id`;
 
 /** Tareas con la etiqueta actual de su paciente ("ABC · cama 8") si están vinculadas. */
+export interface FailureTask {
+  patient: string | null;
+  action: string;
+  episode_id: number | null;
+  patient_label: string | null;
+  task_status: TaskStatus;
+}
+
 const TASK_SELECT = `SELECT t.*, CASE WHEN e.id IS NULL THEN NULL
     WHEN e.status = 'egresado' THEN p.alias || ' · egresado'
     WHEN e.bed IS NULL THEN p.alias || ' · sin cama'

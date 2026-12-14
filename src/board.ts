@@ -8,6 +8,7 @@
 import type { Task, TaskStatus } from "./db";
 import { formatTime } from "./messages";
 import type { InlineButton, Keyboard } from "./telegram";
+import { taskTitle, taskWho } from "./patients";
 import { dayLabel } from "./time";
 import { dueLabel, formatWhen, isOverdue, type TimeCtx } from "./views";
 
@@ -40,15 +41,9 @@ const btn = (text: string, data: string): InlineButton => ({ text, callback_data
 export const taskCb = (op: string, id: number, ref: BoardRef, arg = "") => `t:${op}:${id}:${arg}:${refCode(ref)}`;
 const boardCb = (view: BoardView, page: number) => `v:${view}:${page}`;
 
-/** Quién: la etiqueta actual del paciente vinculado ("ABC · cama 8") o lo escrito («5»). */
-function who(t: Pick<Task, "patient"> & { patient_label?: string | null }): string | null {
-  return t.patient_label ?? t.patient;
-}
-
-function title(t: Pick<Task, "patient" | "action"> & { patient_label?: string | null }): string {
-  const w = who(t);
-  return w ? `${w} · ${t.action}` : t.action;
-}
+/** Quién (F0): la etiqueta del ingreso vinculado o «⚠️ Sin vincular «5»»; nunca lo escrito suelto. */
+const who = taskWho;
+const title = taskTitle;
 
 /** Nombre corto para el botón: las primeras letras de la acción. */
 export function shortName(action: string, n = SHORT_NAME): string {

@@ -9,6 +9,7 @@ import type { Deps } from "./bot";
 import type { Reminder, ReminderKind, Task, TaskFields } from "./db";
 import { formatTime } from "./messages";
 import { TelegramApiError, type Keyboard } from "./telegram";
+import { taskTitle } from "./patients";
 import { localDate, localToUtc, resolveDue } from "./time";
 import { dueLabel, formatWhen } from "./views";
 
@@ -352,10 +353,8 @@ export async function reportFailures(deps: Deps): Promise<number> {
 
 // ───────────── Mensajes y botones ─────────────
 
-function title(task: Pick<Task, "patient" | "action"> & { patient_label?: string | null }): string {
-  const who = task.patient_label ?? task.patient;
-  return who ? `${who} · ${task.action}` : task.action;
-}
+/** F0: el mismo nombre del paciente que en el tablero; lo no vinculado, marcado como tal. */
+const title = taskTitle;
 
 /** Texto y botones de un aviso, según qué es y cómo está la tarea ahora. */
 export async function reminderView(r: Reminder, task: Task, deps: Deps): Promise<{ text: string; keyboard: Keyboard }> {

@@ -240,6 +240,32 @@ export function episodeLabel(e: Pick<EpisodeView, "alias" | "bed" | "status">): 
   return e.bed ? `${e.alias} · cama ${e.bed}` : `${e.alias} · sin cama`;
 }
 
+/**
+ * F0 · Identificación inequívoca del paciente de una tarea, igual en todas las vistas del bot.
+ *
+ * - Vinculada a un ingreso: la etiqueta actual del ingreso («ABC · cama 8», «ABC · egresado»).
+ * - Anotada solo con cama o siglas, sin ingreso: «⚠️ Sin vincular «Cama 1»». Nunca con el formato
+ *   de un paciente vinculado, para que no parezca de quien ocupa hoy esa cama.
+ * - Sin paciente: null (tarea general).
+ */
+export const UNLINKED_MARK = "⚠️ Sin vincular";
+export interface TaskIdentity {
+  episode_id: number | null;
+  patient: string | null;
+  patient_label?: string | null;
+}
+export function unlinkedLabel(written: string): string {
+  return `${UNLINKED_MARK} «${written}»`;
+}
+export function taskWho(t: TaskIdentity): string | null {
+  if (t.episode_id !== null) return t.patient_label ?? `ingreso #${t.episode_id}`;
+  return t.patient ? unlinkedLabel(t.patient) : null;
+}
+export function taskTitle(t: TaskIdentity & { action: string }): string {
+  const who = taskWho(t);
+  return who ? `${who} · ${t.action}` : t.action;
+}
+
 function parts(iso: string, timeZone: string): Record<string, string> {
   const f = new Intl.DateTimeFormat("en-GB", {
     timeZone, day: "numeric", month: "numeric", hour: "numeric", minute: "numeric", hourCycle: "h23",

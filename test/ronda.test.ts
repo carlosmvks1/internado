@@ -92,7 +92,8 @@ test("R5 · cama reutilizada: el nuevo ocupante no hereda; lo del egresado y lo 
   assert.deepEqual(m.quiet.map((q) => q.alias), ["STU"]);
   assert.deepEqual(m.patients, []);
   assert.deepEqual(m.discharged.map((r) => r.who), ["MNO · egresado"]);
-  assert.deepEqual(m.unlinked.map((r) => r.who), ["cama 5"]);
+  assert.deepEqual(m.unlinked.map((r) => r.written), ["cama 5"]);
+  assert.match(m.unlinked[0]!.who!, /^⚠️ Sin vincular «cama 5» · anotada \d\d\/\d\d$/);
   assert.match(rondaView(m).text, /No las atribuyo a quien ocupa hoy esa cama/);
 });
 

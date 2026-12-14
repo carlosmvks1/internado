@@ -29,7 +29,7 @@ import {
   formatTime,
 } from "./messages";
 import { cleanFromTask, composeCommand, composeFromTask, parseComposeRequest } from "./compose";
-import { episodeLabel } from "./patients";
+import { episodeLabel, unlinkedLabel } from "./patients";
 import { applyPatientInput, handleLinkButton, handlePatientButton, patientCommand } from "./patientFlow";
 import { parseDue } from "./priority";
 import { activeFollowup, changeTask, dueFields, reminderView, setFollowup, snooze } from "./reminders";
@@ -300,14 +300,14 @@ async function show(chatId: number, messageId: number | undefined, view: { text:
 }
 
 /** /ronda (v0.6): resumen de la jornada con los mismos datos del tablero. Sin IA. */
-async function showRonda(chatId: number, messageId: number | undefined, deps: Deps, banner?: Banner) {
+async function showRonda(chatId: number, messageId: number | undefined, deps: Deps, banner?: Banner, page = 1) {
   const input = await loadRonda(deps.repo, chatId, timeCtx(deps), (id) => activeFollowup(id, deps));
-  await show(chatId, messageId, rondaView(buildRonda(input), banner), deps, deps.config.miniAppUrl);
+  await show(chatId, messageId, rondaView(buildRonda(input), banner, page), deps, deps.config.miniAppUrl);
 }
 
 /** Tablero (UX 2.0): vista + página, 6 tareas, ordenado por atención. Sin messageId, mensaje nuevo. */
 async function showBoard(chatId: number, messageId: number | undefined, ref: BoardRef, deps: Deps, banner?: Banner) {
-  if (ref.view === "r") return showRonda(chatId, messageId, deps, banner);
+  if (ref.view === "r") return showRonda(chatId, messageId, deps, banner, ref.page);
   const { repo } = deps;
   const ctx = timeCtx(deps);
   const raw = await repo.listTasks(chatId, VIEW_STATUSES[ref.view], ref.view === "d" ? 20 : 100);
@@ -818,7 +818,9 @@ async function askInput(
 ): Promise<void> {
   const field = FIELD_OF[arg as keyof typeof FIELD_OF];
   if (!field) return;
-  const now = current.patient ? `${current.patient} · ${current.action}` : current.action;
+  // F0: el paciente con su etiqueta; lo escrito sin ingreso, marcado como no vinculado.
+  const label = (current as { patient_label?: string | null }).patient_label;
+  const now = label ? `${label} · ${current.action}` : current.patient ? `${unlinkedLabel(current.patient)} · ${current.action}` : current.action;
   const messageId = await deps.tg.sendMessage(
     current.chat_id,
     `✏️ Respondé a ESTE mensaje con ${ASK[field]}.\nTarea: ${now}`,

@@ -97,7 +97,7 @@ test("U2 · botones en 2 columnas con número y nombre corto; descripción compl
     assert.ok([...name].length <= 16, `nombre corto: ${b.text}`);
   }
   assert.equal(rows[0]![0]!.text, "1 · reclamar result…");
-  assert.match(text, /1\. Cama 12 · reclamar resultado de hemocultivos del día/);
+  assert.match(text, /1\. ⚠️ Sin vincular «Cama 12» · reclamar resultado de hemocultivos del día/);
   assert.match(text, /3\. interconsulta a Cardiología por soplo nuevo/);
   assert.equal(shortName("ECG"), "ECG");
 });
@@ -133,7 +133,7 @@ test("U4 · orden por atención: vencidas primero, plazo próximo, resto (por cr
   ]);
   await handleUpdate(textUpdate("/pendientes"), c.deps);
   const { text } = c.tg.sent.at(-1)!;
-  const onPage = (t: string) => [...t.matchAll(/^\d+\. Cama 1 · (.+)$/gm)].map((m) => m[1]);
+  const onPage = (t: string) => [...t.matchAll(/^\d+\. ⚠️ Sin vincular «Cama 1» · (.+)$/gm)].map((m) => m[1]);
   await tap(c, "v:t:2");
   assert.deepEqual([...onPage(text), ...onPage(lastScreen(c).text)], [
     "vencida 06:00", "plazo 07:30", "plazo 10:00", "sin plazo", "urgente", "baja", "en espera",
@@ -185,14 +185,14 @@ test("U8 · dos toques: número → ✓ Hecha deja el tablero actualizado en el 
   const sentBefore = c.tg.sent.length;
   await tap(c, taskButtons(board.opts!.keyboard)[0]!.callback_data); // toque 1
   const ficha = lastScreen(c);
-  assert.match(ficha.text, /^🛏 Cama 1\nreclamar hemograma\n\nEstado: Pendiente/);
+  assert.match(ficha.text, /^🛏 ⚠️ Sin vincular «Cama 1»\nreclamar hemograma\n\nEstado: Pendiente/);
   const hecha = ficha.keyboard!.flat().find((b) => b.text === "✓ Hecha")!;
   await tap(c, hecha.callback_data); // toque 2
   assert.equal((await c.deps.repo.getTask(a!))!.status, "hecha");
   assert.equal(c.tg.sent.length, sentBefore, "no se envían mensajes nuevos");
   assert.ok(c.tg.edits.every((e) => e.messageId === BOARD_MSG));
   const after = lastScreen(c);
-  assert.match(after.text, /^✓ Hecha: Cama 1 · reclamar hemograma\n\n📋 Todas las tareas · 1\n/);
+  assert.match(after.text, /^✓ Hecha: ⚠️ Sin vincular «Cama 1» · reclamar hemograma\n\n📋 Todas las tareas · 1\n/);
   assert.deepEqual(taskButtons(after.keyboard).map((b) => b.text), ["1 · ECG"]);
   assert.equal(c.tg.answers.at(-1), "✓ Hecha");
 });
@@ -202,14 +202,14 @@ test("U9 · ⏸ En espera vuelve al tablero y ofrece el seguimiento; 🔔 1 h co
   const [a] = seed(c, [{ action: "verificar ultrasonido", patient: "Cama 7" }]);
   await tap(c, `t:w:${a}::t1`);
   const board = lastScreen(c);
-  assert.match(board.text, /^⏸ En espera: Cama 7 · verificar ultrasonido\n¿Te recuerdo revisarla\?/);
+  assert.match(board.text, /^⏸ En espera: ⚠️ Sin vincular «Cama 7» · verificar ultrasonido\n¿Te recuerdo revisarla\?/);
   assert.deepEqual(board.keyboard!.slice(0, 2).map((r) => r.map((b) => b.text)), [
     ["🔔 1 h", "🔔 2 h"],
     ["🔔 4 h", "🔔 Próximas 7:00"],
   ]);
   await tap(c, board.keyboard![0]![0]!.callback_data);
   assert.equal(c.tg.answers.at(-1), "🔔 Te aviso el 05/12 08:00 (hoy)");
-  assert.match(lastScreen(c).text, /^🔔 Te aviso el 05\/12 08:00 \(hoy\): Cama 7 · verificar ultrasonido/);
+  assert.match(lastScreen(c).text, /^🔔 Te aviso el 05\/12 08:00 \(hoy\): ⚠️ Sin vincular «Cama 7» · verificar ultrasonido/);
   assert.match(lastScreen(c).text, /verificar ultrasonido\n   ⏸ En espera · 🔔 05\/12 08:00 \(hoy\)/);
   // Ficha en espera: seguimiento visible y opciones detrás de "🔔 Seguimiento…".
   await tap(c, `t:v:${a}::t1`);
@@ -230,7 +230,7 @@ test("U11 · ⬅ Volver regresa a la misma vista y página; si ya no existe, a l
   assert.match(lastScreen(c).text, /\(página 2 de 2\)/);
   // Completar la única tarea de la página 2: el tablero vuelve a la página 1 (ya no hay 2).
   await tap(c, `t:h:${ids[6]}::t2`);
-  assert.match(lastScreen(c).text, /^✓ Hecha: Cama 1 · tarea número 7\n\n📋 Todas las tareas · 6\n/);
+  assert.match(lastScreen(c).text, /^✓ Hecha: ⚠️ Sin vincular «Cama 1» · tarea número 7\n\n📋 Todas las tareas · 6\n/);
   assert.equal(taskButtons(lastScreen(c).keyboard).length, PAGE_SIZE);
 });
 
@@ -239,30 +239,30 @@ test("U14 · si el mensaje ya no se puede editar, la vista llega en un mensaje n
   const [a] = seed(c, [{ action: "BH" }]);
   c.tg.failEdits = true;
   await tap(c, `t:v:${a}::t1`);
-  assert.match(c.tg.sent.at(-1)!.text, /^🛏 Cama 1\nBH/);
+  assert.match(c.tg.sent.at(-1)!.text, /^🛏 ⚠️ Sin vincular «Cama 1»\nBH/);
   await tap(c, `t:h:${a}::t1`);
-  assert.match(c.tg.sent.at(-1)!.text, /^✓ Hecha: Cama 1 · BH/);
+  assert.match(c.tg.sent.at(-1)!.text, /^✓ Hecha: ⚠️ Sin vincular «Cama 1» · BH/);
 });
 
 test("U14b · botones de versiones anteriores siguen funcionando", async () => {
   const c = makeDepsWithFichas(new FakeAi({}), T0);
   const [a, b] = seed(c, [{ action: "BH" }, { action: "ECG" }]);
   await tap(c, `t:v:${a}`); // lista vieja: la ficha llega como mensaje nuevo
-  assert.match(c.tg.sent.at(-1)!.text, /^🛏 Cama 1\nBH/);
+  assert.match(c.tg.sent.at(-1)!.text, /^🛏 ⚠️ Sin vincular «Cama 1»\nBH/);
   await tap(c, `t:h:${b}`); // ficha vieja: vuelve a "Todas"
   assert.equal((await c.deps.repo.getTask(b!))!.status, "hecha");
-  assert.match(lastScreen(c).text, /^✓ Hecha: Cama 1 · ECG\n\n📋 Todas las tareas · 1/);
+  assert.match(lastScreen(c).text, /^✓ Hecha: ⚠️ Sin vincular «Cama 1» · ECG\n\n📋 Todas las tareas · 1/);
   await tap(c, "l:p");
   assert.match(c.tg.sent.at(-1)!.text, /^📋 Todas las tareas · 1/);
   await tap(c, "l:d");
-  assert.match(c.tg.sent.at(-1)!.text, /^✅ Completadas · últimas 1\n\n1\. Cama 1 · ECG\n   ✅ 07:00/);
+  assert.match(c.tg.sent.at(-1)!.text, /^✅ Completadas · últimas 1\n\n1\. ⚠️ Sin vincular «Cama 1» · ECG\n   ✅ 07:00/);
 });
 
 test("U19 · /espera y /pendientes abren el tablero; una nota se sigue guardando con 👍", async () => {
   const c = makeDepsWithFichas(new FakeAi({}), T0);
   seed(c, [{ action: "BH" }, { action: "US", status: "en_espera" }]);
   await handleUpdate(textUpdate("/espera"), c.deps);
-  assert.match(c.tg.sent.at(-1)!.text, /^⏸ En espera · 1\n\n1\. Cama 1 · US\n   ⏸ En espera · sin seguimiento/);
+  assert.match(c.tg.sent.at(-1)!.text, /^⏸ En espera · 1\n\n1\. ⚠️ Sin vincular «Cama 1» · US\n   ⏸ En espera · sin seguimiento/);
   assert.ok(c.tg.sent.at(-1)!.opts!.keyboard!.flat().some((b) => b.text === "📋 Ver todas (2)"));
   await handleUpdate(textUpdate("Cama 3 BH control"), c.deps);
   assert.equal(await c.deps.repo.countInbox(CHAT), 1);
@@ -295,7 +295,7 @@ test("U10 · ↩ Deshacer dentro de 15 min devuelve el estado y los avisos, sin 
   await tap(c, undo.callback_data);
   assert.equal((await c.deps.repo.getTask(a!))!.status, "pendiente");
   assert.equal(c.tg.answers.at(-1), "↩ Deshecho");
-  assert.match(lastScreen(c).text, /^↩ Deshecho: Cama 1 · BH vuelve a pendientes\n/);
+  assert.match(lastScreen(c).text, /^↩ Deshecho: ⚠️ Sin vincular «Cama 1» · BH vuelve a pendientes\n/);
   assert.ok(!lastScreen(c).keyboard!.flat().some((b) => b.text === "↩ Deshacer"), "no se deshace lo deshecho");
   const states = c.raw.prepare("SELECT kind, status FROM reminders ORDER BY id").all();
   assert.deepEqual(states.map((r) => `${r.kind}:${r.status}`), ["due:sent", "overdue:cancelled", "overdue:scheduled"]);
@@ -329,7 +329,7 @@ test("U10c · deshacer «Hecha» de una tarea en espera la devuelve a espera y v
   await tap(c, `t:h:${a}::w1`);
   await tap(c, lastScreen(c).keyboard!.flat().find((x) => x.text === "↩ Deshacer")!.callback_data);
   assert.equal((await c.deps.repo.getTask(a!))!.status, "en_espera");
-  assert.match(lastScreen(c).text, /^↩ Deshecho: Cama 1 · US vuelve a en espera\n¿Te recuerdo revisarla\?/);
+  assert.match(lastScreen(c).text, /^↩ Deshecho: ⚠️ Sin vincular «Cama 1» · US vuelve a en espera\n¿Te recuerdo revisarla\?/);
   assert.deepEqual(lastScreen(c).keyboard!.slice(0, 2).flat().map((x) => x.text), ["🔔 1 h", "🔔 2 h", "🔔 4 h", "🔔 Próximas 7:00"]);
 });
 
@@ -338,13 +338,13 @@ test("U12 · Editar: solo acción y paciente; un botón de prioridad viejo no ca
   const [a] = seed(c, [{ action: "BH", priority: "P2", due_time: "11:00", due_at: "2026-12-05T17:00:00.000Z" }]);
   await tap(c, `t:e:${a}::t1`);
   const edit = lastScreen(c);
-  assert.match(edit.text, /^✏️ Editar · Cama 1 · BH\n\nTocá lo que querés cambiar\.$/);
+  assert.match(edit.text, /^✏️ Editar · ⚠️ Sin vincular «Cama 1» · BH\n\nTocá lo que querés cambiar\.$/);
   assert.deepEqual(edit.keyboard!.map((r) => r.map((b) => b.text)), [["✏️ Acción", "🛏 Paciente"], ["⬅ Listo"]]);
   await tap(c, `t:p:${a}:P1:t1`);
   assert.equal((await c.deps.repo.getTask(a!))!.priority, "P2");
   assert.match(c.tg.answers.at(-1)!, /prioridades se quitaron/);
   await tap(c, `t:b:${a}::t1`); // ⬅ Listo → ficha
-  assert.match(lastScreen(c).text, /^🛏 Cama 1\nBH/);
+  assert.match(lastScreen(c).text, /^🛏 ⚠️ Sin vincular «Cama 1»\nBH/);
 });
 
 test("U13 · 📝 Nota original muestra hora y texto; la ficha ya no repite la nota", async () => {

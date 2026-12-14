@@ -271,7 +271,7 @@ test("A18 · tareas anteriores a la v0.4 (hora sin fecha): sin avisos y se ven c
   assert.equal(reminders(ctx).length, 0);
   ctx.clock.now = at("2026-12-05T20:00:00Z");
   await handleUpdate(textUpdate("/pendientes"), ctx.deps);
-  assert.match(ctx.tg.sent.at(-1)!.text, /\n1\. C · Rx\n   ⏰ antes de las 11:00$/m); // v0.4.2: plazo en su línea
+  assert.match(ctx.tg.sent.at(-1)!.text, /\n1\. ⚠️ Sin vincular «C» · Rx\n   ⏰ antes de las 11:00$/m); // v0.4.2: plazo en su línea
   assert.ok(!sentTexts(ctx).at(-1)!.includes("🔴"));
 });
 

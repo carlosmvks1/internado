@@ -1,0 +1,105 @@
+🩺 Ronda · 11:45
+🛏 6 pacientes activos · 6 con pendientes
+📌 35 pendientes · 🔴 7 vencidas · ⏰ 5 con hora hoy · ⏸ 5 en espera
+
+⏰ PRIMERO, SEGÚN LOS HORARIOS ANOTADOS
+17. ⚠️ Sin vincular «Cama 1» · anotada 07/12 · reclamar hemograma
+   🔴 vencida · era antes de las 00:30 · 07/12 (hace 179 h 15 min)
+18. ⚠️ Sin vincular «Cama 2» · anotada 07/12 · conseguir ECG
+   🔴 vencida · era antes de las 00:35 · 07/12 (hace 179 h 10 min)
+19. ⚠️ Sin vincular «Cama 1» · anotada 08/12 · IC inmunología
+   🔴 vencida · era a las 08:20 · 08/12 (hace 147 h 25 min)
+20. ⚠️ Sin vincular «Cama 2» · anotada 12/12 · lipasa
+   🔴 vencida · era a las 08:34 · 12/12 (hace 51 h 11 min)
+21. ⚠️ Sin vincular «Cama 1» · anotada 12/12 · troponinas
+   🔴 vencida · era a las 08:35 · 12/12 (hace 51 h 10 min)
+4. Cama 2 · MLC · ECG de control
+   🔴 vencida · era antes de las 08:00 (hace 3 h 45 min)
+10. Cama 4 · CEV · Registrar peso y balance hídrico de 24 h
+   🔴 vencida · era antes de las 10:30 (hace 1 h 15 min)
+1. Cama 1 · JRM · Ajustar esquema de insulina con el residente
+   ⏰ antes de las 12:00 (en 15 min)
+15. Cama 6 · DSG · Sodio sérico de control
+   ⏰ a las 12:00 (en 15 min)
+12. Cama 5 · RAM · USG renal
+   ⏰ antes de las 13:00 (en 1 h 15 min)
+5. Cama 2 · MLC · Control de potasio sérico
+   ⏰ a las 14:00 (en 2 h 15 min)
+7. Cama 3 · ARP · Hemoglobina de control
+   ⏰ a las 16:00 (en 4 h 15 min)
+(Orden por hora anotada, no por prioridad clínica.)
+
+🛏 POR PACIENTE
+▸ Cama 1 · JRM — 2 pend., 1 en espera
+   1. Ajustar esquema de insulina con el residente · ⏰ antes de las 12:00
+   2. Solicitar Rx de tórax de control · ⏰ antes de las 09:00 · mañana
+   ⏸ en espera: 3
+▸ Cama 2 · MLC — 3 pend.
+   4. ECG de control · 🔴 antes de las 08:00
+   5. Control de potasio sérico · ⏰ a las 14:00
+   … y 1 más: 6 (tocá su número abajo)
+▸ Cama 3 · ARP — 2 pend., 1 en espera
+   7. Hemoglobina de control · ⏰ a las 16:00
+   8. Reservar 2 unidades de glóbulos rojos cruzadas
+   ⏸ en espera: 9
+▸ Cama 4 · CEV — 1 pend., 1 en espera
+   10. Registrar peso y balance hídrico de 24 h · 🔴 antes de las 10:30
+   ⏸ en espera: 11
+▸ Cama 5 · RAM — 2 pend., 1 en espera
+   12. USG renal · ⏰ antes de las 13:00
+   13. Valorar paso a vía oral si cumple 48 h afebril · ⏰ a las 08:00 · mañana
+   ⏸ en espera: 14
+▸ Cama 6 · DSG — 2 pend.
+   15. Sodio sérico de control · ⏰ a las 12:00
+   16. Solicitar TSH y cortisol AM
+
+⏸ EN ESPERA DE RESPUESTA
+Aceptadas o en trámite, sin resolver: siguen abiertas hasta marcarlas ✓ Hecha.
+3. Cama 1 · JRM · Reportar resultado de hemocultivos x2 del 12/12
+   sin seguimiento
+9. Cama 3 · ARP · Endoscopia digestiva alta: confirmar hora con Gastroenterología
+   sin seguimiento
+11. Cama 4 · CEV · Ecocardiograma transtorácico: pendiente de cupo
+   sin seguimiento
+14. Cama 5 · RAM · Reportar urocultivo y antibiograma
+   sin seguimiento
+40. ⚠️ Sin vincular «Cama 7» · anotada 13/12 · verificar ultrasonido
+   sin seguimiento
+
+📋 GENERALES (sin paciente)
+Ninguna.
+
+🔗 ANOTADAS SOLO CON CAMA O SIGLAS
+No las atribuyo a quien ocupa hoy esa cama. Vinculalas con /vincular.
+17. «Cama 1» · anotada 07/12 · reclamar hemograma
+18. «Cama 2» · anotada 07/12 · conseguir ECG
+19. «Cama 1» · anotada 08/12 · IC inmunología
+20. «Cama 2» · anotada 12/12 · lipasa
+21. «Cama 1» · anotada 12/12 · troponinas
+22. «Cama 1» · anotada 08/12 · hemograma
+23. «Cama 1» · anotada 08/12 · CD4
+24. «Cama 1» · anotada 08/12 · hemocultivo
+25. «Cama 1» · anotada 08/12 · IC con infecto
+26. «Cama 1» · anotada 08/12 · revisar resultado de hemocultivos
+27. «Cama 1» · anotada 08/12 · solicitar Complemento C3 y C5a
+28. «Cama 1» · anotada 08/12 · solicitar ANA y ANCA
+
+✂️ No entra todo en un mensaje: faltan 13 líneas desde la tarea 29.
+Las 40 tareas tienen su número en los botones (◀ ▶ cambian de página); la lista completa está en /pendientes.
+---- botones
+[1] [2] [3] [4] [5] [6]
+[7] [8] [9] [10] [11] [12]
+[13] [14] [15] [16] [17] [18]
+[19] [20] [21] [22] [23] [24]
+[25] [26] [27] [28] [29] [30]
+[·] [1–30 de 40] [31–40 ▶]
+[🛏 c1 JRM] [🛏 c2 MLC] [🛏 c3 ARP]
+[🛏 c4 CEV] [🛏 c5 RAM] [🛏 c6 DSG]
+[📋 Tablero] [🔄 Actualizar]
+---- página 2
+[31] [32] [33] [34] [35] [36]
+[37] [38] [39] [40]
+[◀ 1–30] [31–40 de 40] [·]
+[🛏 c1 JRM] [🛏 c2 MLC] [🛏 c3 ARP]
+[🛏 c4 CEV] [🛏 c5 RAM] [🛏 c6 DSG]
+[📋 Tablero] [🔄 Actualizar]
