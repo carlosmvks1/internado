@@ -115,11 +115,11 @@ test("el botón /ronda está condicionado al origen HTTPS y al chat autorizado",
   assert.equal(workerDeps({...env,MINI_APP_ORIGIN:"http://prueba.test"}).config.miniAppUrl,undefined);
   assert.equal(workerDeps({...env,MINI_APP_ORIGIN:"https://prueba.test/otra"}).config.miniAppUrl,undefined);
   h.deps.config=workerDeps(env).config;
-  const other=textUpdate("/ronda");
+  const other=textUpdate("/ronda_anterior");
   other.message.from.id++;
   await handleUpdate(other,h.deps);
   assert.equal(h.tg.sent.length,0);
-  await handleUpdate(textUpdate("/ronda"),h.deps);
+  await handleUpdate(textUpdate("/ronda_anterior"),h.deps);
   const sent=h.tg.sent[0]!;
   assert.equal(sent.opts?.miniAppUrl,"https://prueba.test/ronda");
   let markup:unknown;
@@ -262,8 +262,12 @@ test("jornada ordena plazos de camas distintas y sincroniza avisos, espera y rea
 test("los atajos de ficha e IC apuntan al ingreso incluso si otro paciente ocupa la cama",async()=>{
   const h=setup();
   h.deps.config.miniAppUrl="https://prueba.test/ronda";
+  // F1: /ronda A abre la ficha rápida en Telegram; su botón 📱 Mini App apunta a la ficha de ese ingreso.
   await handleUpdate(textUpdate("/ronda A"),h.deps);
-  assert.equal(h.tg.sent.at(-1)?.opts?.miniAppUrl,"https://prueba.test/ronda?ficha=1");
+  const ficha=h.tg.sent.at(-1)!;
+  assert.equal(ficha.opts?.html,true);
+  assert.match(ficha.text,/^<b>🛏 Cama 90 · A<\/b>/);
+  assert.equal(ficha.opts?.keyboard?.flat().find(b=>b.web_app)?.web_app?.url,"https://prueba.test/ronda?ficha=1");
   await handleUpdate(textUpdate("/ic cama 90"),h.deps);
   const link=h.tg.sent.at(-1)?.opts?.miniAppUrl;
   assert.equal(link,"https://prueba.test/ronda?ic=1");
@@ -334,7 +338,7 @@ test("el resumen de la página y /ronda distinguen espera, hoy, mañana y borrad
   const waiting=b.tasks.find(t=>t.id===first.id)!;
   assert.equal(waiting.followup,when!.toISOString());
   assert.equal(waiting.since,h.deps.now().toISOString());
-  await handleUpdate(textUpdate("/ronda"),h.deps);
+  await handleUpdate(textUpdate("/ronda_anterior"),h.deps);
   const msg=h.tg.sent.at(-1)!;
   assert.match(msg.text,/2 pendientes · ⏰ 1 con hora hoy · ⏸ 1 en espera/);
   assert.ok(msg.opts?.miniAppUrl && msg.opts.keyboard?.flat().some(b=>b.callback_data==="v:r:1"));

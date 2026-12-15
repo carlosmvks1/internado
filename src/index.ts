@@ -19,6 +19,8 @@ export interface Env {
   REMINDER_LEAD_MIN?: string;
   /** «plain»: la solicitud se arma sin IA. Por defecto se redacta con IA y se verifica. */
   NARRATIVE?: string;
+  /** «anterior»: /ronda y /pacientes vuelven a las pantallas de v0.6.2 (respaldo de F1). Sin valor: F1. */
+  RONDA_UI?: string;
 }
 
 const WEBHOOK_PATH = "/telegram/webhook";
@@ -121,10 +123,10 @@ function miniUrl(env: Env) {
 /** /ronda va siempre en el menú (v0.6); /ic solo si la Mini App está activa. */
 export function commands(env: Env) {
   return miniUrl(env) ? [
-    { command: "ronda", description: "Mi jornada y fichas · /ronda 1" },
+    { command: "ronda", description: "Mi jornada · ficha: /ronda 1" },
     { command: "ic", description: "Preparar interconsulta · /ic 1" },
     ...BOT_COMMANDS,
-  ] : [{ command: "ronda", description: "Resumen de la jornada" }, ...BOT_COMMANDS];
+  ] : [{ command: "ronda", description: "Mi jornada · ficha: /ronda 1" }, ...BOT_COMMANDS];
 }
 
 export function makeDeps(env: Env): Deps {
@@ -137,6 +139,7 @@ export function makeDeps(env: Env): Deps {
       timeZone: env.TIME_ZONE || "America/Tegucigalpa",
       reminderLeadMin: Number(env.REMINDER_LEAD_MIN) || undefined,
       narrative: env.NARRATIVE === "plain" ? "plain" : "ia",
+      rondaUi: env.RONDA_UI === "anterior" ? "anterior" : "f1",
     },
     now: () => new Date(),
     ai: env.AI as unknown as Deps["ai"],

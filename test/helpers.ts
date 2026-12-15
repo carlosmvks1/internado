@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { AiRunner } from "../src/ai/interpreter";
 import type { Deps } from "../src/bot";
 import { Repo, type Database, type Statement } from "../src/db";
-import type { Keyboard, SendOptions, TelegramClient } from "../src/telegram";
+import type { EditOptions, Keyboard, SendOptions, TelegramClient } from "../src/telegram";
 
 export function makeDb(): { db: Database; raw: DatabaseSync } {
   const raw = new DatabaseSync(":memory:");
@@ -34,7 +34,7 @@ export interface Sent {
 
 export class FakeTelegram implements TelegramClient {
   sent: Sent[] = [];
-  edits: { messageId: number; text: string; keyboard?: Keyboard }[] = [];
+  edits: { messageId: number; text: string; keyboard?: Keyboard; html?: boolean }[] = [];
   answers: (string | undefined)[] = [];
   /** Si no es null: deja pasar esa cantidad de envíos y hace fallar el siguiente (una vez). */
   failAfter: number | null = null;
@@ -56,9 +56,9 @@ export class FakeTelegram implements TelegramClient {
   }
   /** Simula mensajes que ya no se pueden editar (viejos o borrados). */
   failEdits = false;
-  async editMessage(_chatId: number, messageId: number, text: string, keyboard?: Keyboard): Promise<void> {
+  async editMessage(_chatId: number, messageId: number, text: string, keyboard?: Keyboard, _url?: string, opts?: EditOptions): Promise<void> {
     if (this.failEdits) throw new Error("Bad Request: message can't be edited");
-    this.edits.push({ messageId, text, keyboard });
+    this.edits.push({ messageId, text, keyboard, html: opts?.html });
   }
   async answerCallback(_id: string, text?: string): Promise<void> {
     this.answers.push(text);

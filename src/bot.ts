@@ -1,6 +1,8 @@
 import {
   DEFAULT_REF,
   VIEW_STATUSES,
+  isF1View,
+  type BoardView,
   boardView,
   fichaKeyboard,
   fichaText,
@@ -30,7 +32,8 @@ import {
 } from "./messages";
 import { cleanFromTask, composeCommand, composeFromTask, parseComposeRequest } from "./compose";
 import { episodeLabel, unlinkedLabel } from "./patients";
-import { applyPatientInput, handleLinkButton, handlePatientButton, patientCommand } from "./patientFlow";
+import { applyPatientInput, handleLinkButton, handlePatientButton, patientCommand, showList } from "./patientFlow";
+import { fichaCommand, handleF1Button, showF1 } from "./f1Flow";
 import { parseDue } from "./priority";
 import { activeFollowup, changeTask, dueFields, reminderView, setFollowup, snooze } from "./reminders";
 import { buildRonda, loadRonda, rondaView } from "./ronda";
@@ -74,6 +77,12 @@ export interface BotConfig {
   reminderLeadMin?: number;
   /** Redacción de solicitudes: «ia» (verificada, con respaldo sin IA) o «plain». Sin valor: plain. */
   narrative?: "ia" | "plain";
+  /**
+   * Interfaz de /ronda y /pacientes. «f1» (por defecto): experiencia nativa F1 (src/f1.ts).
+   * «anterior»: vuelve a las pantallas de v0.6.2 sin tocar datos (variable RONDA_UI del Worker).
+   * /ronda_anterior y /pacientes_anterior muestran siempre las pantallas anteriores.
+   */
+  rondaUi?: "f1" | "anterior";
 }
 
 export interface Deps {
@@ -177,13 +186,33 @@ async function handleCommand(command: string, msg: Message, deps: Deps): Promise
     case "ayuda":
     case "help":
       await tg.sendMessage(chatId, config.miniAppUrl
-        ? HELP.replace(/Próximamente:.*$/, "Desde /ronda también podés abrir la página.\n/ronda 1 — ficha de la cama 1\n/ic 1 — preparar una interconsulta")
+        ? HELP.replace(/Próximamente:.*$/, "📱 Mini App: botón al pie de /ronda, /pacientes y de cada ficha.\n/ic 1 — preparar una interconsulta")
         : HELP);
       return;
+
+    case "ronda_anterior":
+      // Respaldo temporal de F1: el resumen de v0.6.2, sin cambios.
+      return showRonda(chatId, undefined, deps);
+
+    case "pacientes_anterior":
+      await showList(chatId, undefined, "activos", deps);
+      return;
+
+    case "pacientes":
+      if (config.rondaUi === "anterior") {
+        await showList(chatId, undefined, "activos", deps);
+        return;
+      }
+      return showF1(chatId, undefined, { view: "c", page: 1 }, deps);
 
     case "ic":
     case "ronda": {
       const query = (msg.text ?? "").trim().replace(/^\/\S+\s*/, "");
+      if (command === "ronda" && config.rondaUi !== "anterior") {
+        // F1: /ronda = jornada primero; /ronda 1, /ronda cama 1, /ronda ABC = ficha rápida en Telegram.
+        if (!query) return showF1(chatId, undefined, { view: "a", page: 1 }, deps);
+        return fichaCommand(chatId, query, deps);
+      }
       if (command === "ronda" && (!query || !config.miniAppUrl)) return showRonda(chatId, undefined, deps);
       if (!config.miniAppUrl || !query) {
         await tg.sendMessage(chatId, config.miniAppUrl
@@ -308,10 +337,12 @@ async function showRonda(chatId: number, messageId: number | undefined, deps: De
 /** Tablero (UX 2.0): vista + página, 6 tareas, ordenado por atención. Sin messageId, mensaje nuevo. */
 async function showBoard(chatId: number, messageId: number | undefined, ref: BoardRef, deps: Deps, banner?: Banner) {
   if (ref.view === "r") return showRonda(chatId, messageId, deps, banner, ref.page);
+  if (isF1View(ref.view)) return showF1(chatId, messageId, ref, deps, banner);
+  const view = ref.view as BoardView;
   const { repo } = deps;
   const ctx = timeCtx(deps);
-  const raw = await repo.listTasks(chatId, VIEW_STATUSES[ref.view], ref.view === "d" ? 20 : 100);
-  const tasks = ref.view === "d" ? raw : sortByAttention(raw, ctx.now);
+  const raw = await repo.listTasks(chatId, VIEW_STATUSES[view], view === "d" ? 20 : 100);
+  const tasks = view === "d" ? raw : sortByAttention(raw, ctx.now);
   const followups = new Map<number, Date>();
   for (const t of tasks) {
     if (t.status !== "en_espera") continue;
@@ -429,6 +460,7 @@ async function handleCallback(cb: CallbackQuery, deps: Deps): Promise<void> {
   }
 
   if (kind === "p") return handlePatientButton(chatId, op!, id, arg, messageId, answer, deps);
+  if (kind === "f") return handleF1Button(chatId, op!, id, arg, messageId, answer, deps);
   if (kind === "k") {
     const showTask = async (task: Task, banner: string | undefined, ref: string) => {
       const data = {

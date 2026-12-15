@@ -35,6 +35,8 @@ export interface Update {
 export interface InlineButton {
   text: string;
   callback_data: string;
+  /** F1: botón que abre la Mini App en ese punto del teclado. Si está, Telegram no recibe callback_data. */
+  web_app?: { url: string };
 }
 export type Keyboard = InlineButton[][];
 
@@ -44,6 +46,13 @@ export interface SendOptions {
   keyboard?: Keyboard;
   /** Pide al usuario responder a este mensaje (abre el teclado en modo respuesta). */
   forceReply?: { placeholder?: string };
+  /** F1: el texto viene en HTML de Telegram (solo <b>; el resto escapado con esc()). */
+  html?: boolean;
+}
+
+/** Opciones de formato de una edición. */
+export interface EditOptions {
+  html?: boolean;
 }
 
 /** Lo que el bot necesita de Telegram. Permite reemplazarlo en tests. */
@@ -51,7 +60,7 @@ export interface TelegramClient {
   /** Devuelve el message_id del (último) mensaje enviado. */
   sendMessage(chatId: number, text: string, opts?: SendOptions): Promise<number>;
   /** Reemplaza texto y botones de un mensaje. Sin keyboard, quita los botones. */
-  editMessage(chatId: number, messageId: number, text: string, keyboard?: Keyboard, miniAppUrl?: string): Promise<void>;
+  editMessage(chatId: number, messageId: number, text: string, keyboard?: Keyboard, miniAppUrl?: string, opts?: EditOptions): Promise<void>;
   answerCallback(callbackId: string, text?: string): Promise<void>;
   /** Borra un mensaje (en chats privados, del bot o del usuario, con menos de 48 h). */
   deleteMessage(chatId: number, messageId: number): Promise<void>;
@@ -73,7 +82,13 @@ export class TelegramApiError extends Error {
 
 function inlineKeyboard(rows: Keyboard = [], url?: string) {
   const launch = url ? [[{ text: "Abrir Ronda MD", web_app: { url } }]] : [];
-  return { inline_keyboard: [...launch, ...rows] };
+  const wire = rows.map((row) => row.map((b) => (b.web_app ? { text: b.text, web_app: b.web_app } : b)));
+  return { inline_keyboard: [...launch, ...wire] };
+}
+
+/** Escapa texto para parse_mode HTML de Telegram. Todo texto escrito por el usuario pasa por aquí. */
+export function esc(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 const MAX_MESSAGE_LENGTH = 4096;
@@ -126,6 +141,7 @@ export class HttpTelegramClient implements TelegramClient {
       const msg = await this.call<{ message_id: number }>("sendMessage", {
         chat_id: chatId,
         text: chunk,
+        ...(opts.html ? { parse_mode: "HTML" } : {}),
         ...(opts.replyTo && i === 0
           ? { reply_parameters: { message_id: opts.replyTo, allow_sending_without_reply: true } }
           : {}),
@@ -136,7 +152,7 @@ export class HttpTelegramClient implements TelegramClient {
     return id;
   }
 
-  async editMessage(chatId: number, messageId: number, text: string, keyboard?: Keyboard, miniAppUrl?: string): Promise<void> {
+  async editMessage(chatId: number, messageId: number, text: string, keyboard?: Keyboard, miniAppUrl?: string, opts: EditOptions = {}): Promise<void> {
     // F0: nunca recortar en silencio. Un texto que no entra se rechaza aquí y quien llama lo envía
     // como mensajes nuevos (sendMessage lo divide por líneas sin perder nada).
     if (text.length > MAX_MESSAGE_LENGTH) throw new TelegramApiError("editMessageText", 400, "message is too long");
@@ -145,6 +161,7 @@ export class HttpTelegramClient implements TelegramClient {
         chat_id: chatId,
         message_id: messageId,
         text,
+        ...(opts.html ? { parse_mode: "HTML" } : {}),
         reply_markup: inlineKeyboard(keyboard, miniAppUrl),
       });
     } catch (e) {

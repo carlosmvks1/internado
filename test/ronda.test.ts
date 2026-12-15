@@ -149,12 +149,12 @@ async function day() {
 test("R9 · las propuestas del borrador sin guardar no son tareas; /ronda no llama a la IA", async () => {
   const d = await day();
   const calls = d.ai.calls;
-  await d.send("/ronda");
+  await d.send("/ronda_anterior");
   assert.equal(d.ai.calls, calls, "/ronda no usa IA");
   assert.match(d.last()!.text, /📌 0 pendientes/);
   assert.match(d.last()!.text, /2 propuestas del borrador sin confirmar: todavía no son tareas/);
   await d.press(`d:s:${d.batch}`);
-  await d.send("/ronda");
+  await d.send("/ronda_anterior");
   assert.match(d.last()!.text, /📌 2 pendientes · ⏰ 1 con hora hoy/);
   assert.ok(!/propuesta/.test(d.last()!.text));
 });
@@ -162,7 +162,7 @@ test("R9 · las propuestas del borrador sin guardar no son tareas; /ronda no lla
 test("R10 · desde /ronda: abrir, ✓ Hecha y volver a /ronda actualizada; ⬅ Volver de la ficha regresa a /ronda", async () => {
   const d = await day();
   await d.press(`d:s:${d.batch}`);
-  await d.send("/ronda");
+  await d.send("/ronda_anterior");
   const kb = d.c.tg.sent.at(-1)!.opts!.keyboard!;
   const first = kb.flat().find((b) => b.text === "1")!;
   assert.match(first.callback_data, /^t:v:\d+::r1$/);
@@ -183,6 +183,6 @@ test("R11 · hechas hoy cuenta el día local: lo completado ayer a las 23:00 (05
   const d = await day();
   await d.press(`d:s:${d.batch}`);
   d.c.raw.prepare("UPDATE tasks SET status = 'hecha', completed_at = '2027-02-15T05:00:00.000Z' WHERE action = 'Solicitar USG renal'").run();
-  await d.send("/ronda");
+  await d.send("/ronda_anterior");
   assert.ok(!/hecha hoy/.test(d.last()!.text), d.last()!.text);
 });

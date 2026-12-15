@@ -38,6 +38,7 @@ import {
   type TextField,
 } from "./patients";
 import type { Keyboard, Message } from "./telegram";
+import { showFicha } from "./f1Flow";
 
 type Answer = (text?: string) => Promise<void>;
 type View = { text: string; keyboard: Keyboard };
@@ -391,8 +392,11 @@ export async function applyPatientInput(msg: Message & { text: string }, prompt:
   const e = await repo.getEpisode(prompt.episode_id);
   if (!e || e.chat_id !== chatId) return;
   const retry = (text: string) => tg.sendMessage(chatId, `${text}\nProbá de nuevo respondiendo al mismo mensaje.`);
+  // F1: lo pedido desde la ficha rápida vuelve a la ficha rápida.
+  const fromF1 = prompt.field.startsWith("fnote:");
   const done = async (episodeId: number, banner: string, clean = true) => {
-    await showEpisode(chatId, prompt.view_id, episodeId, deps, banner);
+    if (fromF1) await showFicha(chatId, prompt.view_id, episodeId, deps, { text: banner });
+    else await showEpisode(chatId, prompt.view_id, episodeId, deps, banner);
     await repo.deletePatientPrompt(chatId, replyTo);
     await tg.deleteMessage(chatId, replyTo).catch(() => undefined);
     if (clean) await tg.deleteMessage(chatId, msg.message_id).catch(() => undefined);
@@ -410,7 +414,13 @@ export async function applyPatientInput(msg: Message & { text: string }, prompt:
   }
 
   if (e.status !== "activo") {
-    await tg.sendMessage(chatId, "Ese ingreso está cerrado; no se cambió. Corregí el egreso o abrí un nuevo ingreso.");
+    // El ingreso del pedido ya no está activo: no se guarda ni se pasa a quien ocupe hoy la cama.
+    await tg.sendMessage(
+      chatId,
+      prompt.field.startsWith("note:") || fromF1
+        ? `⚠️ No guardé tu texto: el ingreso de ${e.alias}${e.bed ? ` (última cama ${e.bed})` : ""} ya no está activo. Tu mensaje queda en el chat; no lo asigno a quien ocupe hoy esa cama.`
+        : "Ese ingreso está cerrado; no se cambió. Corregí el egreso o abrí un nuevo ingreso.",
+    );
     return;
   }
 
@@ -430,8 +440,8 @@ export async function applyPatientInput(msg: Message & { text: string }, prompt:
     return done(e.id, `🛏 ${e.alias}: ${from} → ${to}. Todo su registro sigue vinculado.`);
   }
 
-  if (prompt.field.startsWith("note:")) {
-    const k = NOTE_KINDS[prompt.field.slice(5)];
+  if (prompt.field.startsWith("note:") || fromF1) {
+    const k = NOTE_KINDS[prompt.field.slice(prompt.field.indexOf(":") + 1)];
     const text = msg.text.trim();
     if (!k || !text) return void (await retry("Respondé con el texto."));
     if (text.length > MAX_ENTRY) return void (await retry(`Demasiado largo (máx. ${MAX_ENTRY} caracteres).`));
@@ -555,14 +565,14 @@ export async function handleLinkButton(
   if (op === "t") {
     const active = await repo.listEpisodes(chatId, "activo");
     const current = task.patient_label ? `Ahora: ${task.patient_label}` : `Ahora: «${task.patient ?? "sin paciente"}» sin vincular`;
-    const ref = /^[twd]\d{1,3}$/.test(arg ?? "") ? arg! : "t1";
+    const ref = /^[twdracVHSEUP]\d{1,9}$/.test(arg ?? "") ? arg! : "t1";
     await show(chatId, messageId, chooserView(`🛏 ¿De qué paciente es «${task.action}»?\n${current}`, active, "T", id, `t:b:${id}::${ref}`, `.${ref}`), deps);
     return answer();
   }
   if (op === "T") {
     const [rawEp, rawRef] = (arg ?? "").split(".");
     const epId = Number(rawEp);
-    const ref = /^[twd]\d{1,3}$/.test(rawRef ?? "") ? rawRef! : "t1";
+    const ref = /^[twdracVHSEUP]\d{1,9}$/.test(rawRef ?? "") ? rawRef! : "t1";
     const e = epId ? await repo.getEpisode(epId) : null;
     if (epId && (!e || e.chat_id !== chatId)) return answer("No encontrado.");
     await repo.linkTasks([id], e ? e.id : null, deps.now());

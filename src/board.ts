@@ -16,17 +16,26 @@ export const PAGE_SIZE = 6;
 /** Caracteres de la acción en el botón (el texto completo va en el cuerpo). */
 export const SHORT_NAME = 16;
 
-/** t = Todas (pendientes + en espera), w = En espera, d = Completadas, r = /ronda (v0.6: la ficha vuelve ahí). */
+/** t = Todas (pendientes + en espera), w = En espera, d = Completadas, r = /ronda anterior (v0.6: la ficha vuelve ahí). */
 export type BoardView = "t" | "w" | "d" | "r";
+/**
+ * F1 (src/f1.ts): a = /ronda (jornada primero), c = /pacientes (censo), V/H/S/E/U = vistas globales
+ * (vencidas, con hora, sin hora, en espera, sin vincular; page = página), P = pendientes de un ingreso
+ * (page = id del ingreso). Una tarea abierta desde cualquiera de ellas vuelve ahí al tocar ⬅ Volver.
+ */
+export type F1View = "a" | "c" | "V" | "H" | "S" | "E" | "U" | "P";
+export type RefView = BoardView | F1View;
 export interface BoardRef {
-  view: BoardView;
+  view: RefView;
   page: number;
 }
+export const F1_VIEWS: readonly F1View[] = ["a", "c", "V", "H", "S", "E", "U", "P"];
+export const isF1View = (v: RefView): v is F1View => (F1_VIEWS as readonly string[]).includes(v);
 export const DEFAULT_REF: BoardRef = { view: "t", page: 1 };
 export const refCode = (r: BoardRef) => `${r.view}${r.page}`;
 export function parseRef(s: string | undefined): BoardRef | null {
-  const m = /^([twdr])(\d{1,3})$/.exec(s ?? "");
-  return m ? { view: m[1] as BoardView, page: Math.max(1, Number(m[2])) } : null;
+  const m = /^([twdracVHSEUP])(\d{1,9})$/.exec(s ?? "");
+  return m ? { view: m[1] as RefView, page: Math.max(1, Number(m[2])) } : null;
 }
 /** Qué estados muestra cada vista. */
 export const VIEW_STATUSES: Record<BoardView, TaskStatus[]> = {
@@ -39,7 +48,7 @@ export const VIEW_STATUSES: Record<BoardView, TaskStatus[]> = {
 const btn = (text: string, data: string): InlineButton => ({ text, callback_data: data });
 /** Botón de una tarea: t:<op>:<id>:<arg>:<ref>. */
 export const taskCb = (op: string, id: number, ref: BoardRef, arg = "") => `t:${op}:${id}:${arg}:${refCode(ref)}`;
-const boardCb = (view: BoardView, page: number) => `v:${view}:${page}`;
+const boardCb = (view: RefView, page: number) => `v:${view}:${page}`;
 
 /** Quién (F0): la etiqueta del ingreso vinculado o «⚠️ Sin vincular «5»»; nunca lo escrito suelto. */
 const who = taskWho;
@@ -123,7 +132,7 @@ function boardDetail(t: Task, followupAt: Date | undefined, ctx: TimeCtx): strin
 }
 
 export function boardView(d: BoardData, ctx: TimeCtx): { text: string; keyboard: Keyboard; ref: BoardRef } {
-  const { view } = d.ref;
+  const view = d.ref.view as BoardView;
   const pages = Math.max(1, Math.ceil(d.tasks.length / PAGE_SIZE));
   const page = Math.min(d.ref.page, pages);
   const ref = { view, page };

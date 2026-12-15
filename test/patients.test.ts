@@ -368,7 +368,7 @@ test("V1 · /vincular: nunca asigna solo; sugiere si hay un único candidato y p
   await tap(c, cbOf(c, "🆕 Es otra persona"));
   assert.equal(count(c, "tasks WHERE episode_id IS NOT NULL"), 0, "crear pacientes no vincula tareas viejas");
 
-  await send(c, "/pacientes");
+  await send(c, "/pacientes_anterior");
   assert.match(lastScreen(c).text, /🔗 4 tarea\(s\) anotadas solo con cama o letra, sin vincular: \/vincular/);
 
   // Grupo 1: «5» del 04/12 (otro día: se ofrece, pero no se asigna).
@@ -458,7 +458,9 @@ test("L2 · todos los botones de ficha, listas y vincular miden ≤ 64 bytes", a
   for (const s of c.screens) for (const b of (s.keyboard ?? []).flat()) assert.ok(Buffer.byteLength(b.callback_data) <= 64, b.callback_data);
   await tap(c, cbOf(c, "🆕 Es otra persona"));
   await send(c, "/vincular");
+  await send(c, "/pacientes_anterior");
   await send(c, "/pacientes");
+  await send(c, "/ronda");
   for (const s of c.screens) for (const b of (s.keyboard ?? []).flat()) assert.ok(Buffer.byteLength(b.callback_data) <= 64, b.callback_data);
 });
 

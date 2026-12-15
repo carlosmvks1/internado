@@ -10,18 +10,21 @@ export function formatTime(iso: string | Date, timeZone: string): string {
   }).format(d);
 }
 
-export const HELP = `Ronda MD · v0.6
+export const HELP = `Ronda MD · v0.7
 
 Durante el pase escribí lo que dice el Dr y tus pendientes como mensajes normales. Cada nota guardada recibe 👍; si no ves el 👍, la nota todavía no llegó.
 
 /pase — abrir jornada y empezar a anotar
 /bandeja — ver las notas guardadas sin procesar
 /procesar — separar las notas en piezas del paciente y encargos (IA), para que las revisés
-/ronda — resumen de la jornada: vencidas, próximas, por paciente, en espera y generales
+/ronda — tu jornada: vencidas, próximas 2 h, vistas globales y un botón por paciente
+/ronda 1 — ficha rápida de la cama 1 (o /ronda ABC): resultados, evolución, indicaciones, pendientes y 📝 Anotar
+/pacientes — censo: una línea por paciente con sus horarios
+/ronda_anterior — el resumen anterior (respaldo temporal)
 /pendientes — tablero con todas tus tareas
 /nuevo ABC 5 — ingresar un paciente (siglas y cama)
-/paciente 5 — abrir a quien ocupa la cama 5 (o /paciente ABC)
-/pacientes — pacientes ingresados
+/paciente 5 — ficha completa para editar (cama, datos, egreso) de quien ocupa la cama 5
+/pacientes_anterior — lista anterior de pacientes (respaldo temporal)
 /redactar 1 ecocardiograma — borrador de solicitud con lo registrado del paciente
 /vincular — asignar a un paciente las tareas anotadas solo con cama o letra
 /espera — tareas en espera
@@ -67,7 +70,7 @@ export const BOT_COMMANDS = [
   { command: "procesar", description: "Separar notas en piezas y encargos (IA)" },
   { command: "pendientes", description: "Lista de trabajo" },
   { command: "espera", description: "Tareas en espera" },
-  { command: "pacientes", description: "Pacientes ingresados" },
+  { command: "pacientes", description: "Censo por paciente" },
   { command: "nuevo", description: "Ingresar paciente: /nuevo ABC 5" },
   { command: "redactar", description: "Borrador de solicitud: /redactar 1 eco" },
   { command: "vincular", description: "Asignar tareas sin paciente" },

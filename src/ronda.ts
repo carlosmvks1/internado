@@ -56,6 +56,8 @@ export interface RondaTask {
   /** Número en la pantalla (para los botones). */
   n: number;
   id: number;
+  /** Ingreso vinculado (activo o egresado); null si es general o está sin vincular. */
+  episodeId: number | null;
   action: string;
   status: "pendiente" | "en_espera";
   /**
@@ -126,12 +128,14 @@ export async function loadRonda(
   chatId: number,
   ctx: TimeCtx,
   followupOf: (taskId: number) => Promise<Date | null>,
+  /** F1: false omite el seguimiento y el «desde» de las tareas en espera (dos consultas por tarea) en las vistas que no los muestran. */
+  waitDetails = true,
 ): Promise<RondaInput> {
   const tasks = await repo.listTasks(chatId, ["pendiente", "en_espera"], 500);
   const followups = new Map<number, Date>();
   const waitingSince = new Map<number, string>();
   for (const t of tasks) {
-    if (t.status !== "en_espera") continue;
+    if (t.status !== "en_espera" || !waitDetails) continue;
     const at = await followupOf(t.id);
     if (at) followups.set(t.id, at);
     const since = await repo.waitingSince(t.id);
@@ -186,6 +190,7 @@ export function buildRonda(input: RondaInput): RondaModel {
     return {
       n,
       id: t.id,
+      episodeId: t.episode_id,
       action: t.action,
       status: t.status === "en_espera" ? "en_espera" : "pendiente",
       who,
