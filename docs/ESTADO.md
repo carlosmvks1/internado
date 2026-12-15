@@ -41,7 +41,7 @@ En F1, `/ronda` da acceso directo por paciente y agrupa las tareas. `/pacientes`
 | En espera y vencida | El contador de `buildRonda` en v0.6.1 deriva de tareas en estado pendiente. Verificar qué ve el usuario si una espera vence y decidir una señal explícita sin doble conteo. |
 | Mensajes largos | El registro de F1 advierte de ediciones directas que pueden dejar texto viejo al fallar una actualización. Revisar rutas fuera de `show()` y comprobar que el usuario pueda recuperar el contenido completo. |
 | Interpretación | La [candidata v0.5.7](eval/candidata-v0.5.7.md) documenta limitaciones en listas, valores, fechas, cancelaciones y verbos. No convertir el resultado del conjunto guardado en garantía general. |
-| Evidencia en servicio | Faltan confirmación operativa actual, revisión de privacidad antes de uso con datos reales y evidencia de que las pruebas de escritorio representan el teléfono. |
+| Evidencia en servicio | Faltan confirmación operativa actual, revisión de privacidad antes de uso con datos reales y evidencia de que las pruebas de escritorio representan el teléfono. Los informes indican que la base de producción ya guardaba notas del usuario: ver [la revisión abierta](DECISIONES.md#discrepancias-y-revisiones-abiertas). |
 | Repositorio | Resolver por separado la incorporación de F1 y el archivo histórico. No fusionar #4 y #5 a ciegas ni borrar ramas como efecto de una actualización documental. |
 
 Después de la ficha, retomar preparación de evolución y pase oral. La adaptación de interconsultas sigue a la espera de ejemplos adecuados. La automatización entre agentes tiene su [propio plan](COLABORACION.md) y no modifica el funcionamiento del bot.
