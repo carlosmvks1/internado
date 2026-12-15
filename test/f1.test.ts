@@ -401,3 +401,142 @@ test("F1-11 · piezas puras: plazos, día de internación, páginas y serializac
   const view = rondaF1(classify({ model: { generatedAt: NOW.toISOString(), timeZone: "America/Tegucigalpa", summary: { activePatients: 0, patientsWithTasks: 0, pending: 0, waiting: 0, overdue: 0, dueToday: 0, doneToday: 0, general: 0, unlinked: 0, draftUndecided: 0, inbox: 0 }, overdue: [], upcoming: [], patients: [], quiet: [], discharged: [], waiting: [], general: [], unlinked: [] }, episodes: [], discharged: new Map(), dischargedCount: 0 }));
   assert.match(view.text, /No hay pacientes activos ni pendientes abiertos\. Ingresá uno con \/nuevo ABC 5\./);
 });
+
+// ───────────── Guardia nocturna: la ventana de próximas cruza la medianoche ─────────────
+
+/** Un paciente y tareas con plazo en hora local de Honduras (UTC−6), a partir de `now`. */
+async function guardia(now: Date, dues: [string, string | null][]) {
+  const h = makeDeps(new FakeAi({}), now);
+  const r = await h.deps.repo.createPatient(CHAT, "JRM", "1", now);
+  assert.ok(r.ok);
+  for (const [action, at] of dues) {
+    h.raw
+      .prepare(
+        `INSERT INTO tasks (chat_id, patient, category, action, status, priority, due_time, due_kind, due_at, created_at, updated_at, episode_id)
+         VALUES (?, 'JRM', 'encargo', ?, 'pendiente', 'P3', ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(CHAT, action, at ? localHm(at) : null, at ? "a_las" : null, at, now.toISOString(), now.toISOString(), r.episode.id);
+  }
+  const send = async (text: string) => {
+    await handleUpdate(textUpdate(text, h.clock.now), h.deps);
+    const m = h.tg.sent.at(-1)!;
+    return { text: m.text, keyboard: m.opts?.keyboard ?? [], html: m.opts?.html };
+  };
+  return { h, send, episodeId: r.episode.id };
+}
+const localHm = (iso: string) => new Date(Date.parse(iso) - 6 * 3600000).toISOString().slice(11, 16);
+/** Hora local de Honduras → ISO UTC. */
+const hn = (local: string) => new Date(`${local}:00-06:00`).toISOString();
+const proximasOf = (text: string) => text.split("\n").slice(text.split("\n").findIndex((l) => l.startsWith("<b>⏰ Próximas")) + 1).join("\n").split("\n<b>")[0]!.split("\n").filter((l) => l && !l.startsWith("Después:"));
+
+test("F1-12 · guardia 23:30: la ventana de 120 min incluye las de mañana, con su fecha, sin duplicar ni perder", async () => {
+  const now = new Date(hn("2026-12-14T23:30"));
+  const g = await guardia(now, [
+    ["Vencida 23:00", hn("2026-12-14T23:00")],
+    ["Antibiótico 23:50", hn("2026-12-14T23:50")],
+    ["Glucometría 00:15", hn("2026-12-15T00:15")],
+    ["Control de signos 01:30", hn("2026-12-15T01:30")],
+    ["Fuera de ventana 01:31", hn("2026-12-15T01:31")],
+    ["Rx de mañana 09:00", hn("2026-12-15T09:00")],
+    ["Sin hora", null],
+  ]);
+  const r = await g.send("/ronda");
+  checkView(r, "/ronda 23:30");
+  assert.match(r.text, /<b>⏰ Próximas · hasta las 01:30<\/b>/);
+  assert.doesNotMatch(r.text, /Nada con hora hasta las/);
+  const prox = proximasOf(r.text);
+  assert.equal(prox.length, 3, prox.join("\n"));
+  assert.match(prox[0]!, /<b>23:50<\/b> · .*Antibiótico 23:50/);
+  assert.match(prox[1]!, /^mañana a las <b>00:15<\/b> · .*Glucometría 00:15/, "conserva la fecha explícita");
+  assert.match(prox[2]!, /^mañana a las <b>01:30<\/b> · .*Control de signos/, "el límite de 120 min es inclusivo");
+  assert.doesNotMatch(r.text, /Fuera de ventana/);
+  assert.match(r.text, /^Después: 2 otro día$/m, "01:31 y 09:00 quedan para después, sin contar las de la ventana");
+  assert.doesNotMatch(r.text, /más tarde hoy/);
+  const flat = r.keyboard.flat().map((b) => b.text);
+  assert.ok(flat.includes("Vencidas 1") && flat.includes("Con hora 5") && flat.includes("Sin hora 1"), flat.join(" | "));
+  assert.ok(flat.some((b) => /^mañ\. 00:15 /.test(b)), `botón con fecha: ${flat.join(" | ")}`);
+  assert.match(r.text, /^7 abiertas/m);
+  // Censo: la siguiente de mañana dentro de la ventana se ve con su hora y fecha.
+  const c = await g.send("/pacientes");
+  checkView(c, "/pacientes 23:30");
+  assert.match(c.text, /🔴 1 desde 23:00 · ⏰ a las <b>23:50<\/b> · 📅 mañana a las <b>00:15<\/b> \+3 · 🕐 1/);
+  // Ficha: la de las 00:15 aparece entre los próximos pendientes.
+  const f = await g.send("/ronda 1");
+  checkView(f, "ficha 23:30");
+  assert.match(f.text, /🔴 a las <b>23:00<\/b>: Vencida 23:00\n⏰ a las <b>23:50<\/b>: Antibiótico 23:50\ny 2 más con hora hoy o en las próximas 2 h/);
+});
+
+test("F1-13 · guardia de fin de año y de fin de mes: la ventana cruza el cambio de año y de mes", async () => {
+  const anio = await guardia(new Date(hn("2026-12-31T23:30")), [
+    ["Año nuevo 00:10", hn("2027-01-01T00:10")],
+    ["Año nuevo 01:29", hn("2027-01-01T01:29")],
+    ["Año nuevo 02:00", hn("2027-01-01T02:00")],
+  ]);
+  const r = await anio.send("/ronda");
+  checkView(r, "/ronda 31/12");
+  const prox = proximasOf(r.text);
+  assert.equal(prox.length, 2, prox.join("\n"));
+  assert.match(prox[0]!, /^mañana a las <b>00:10<\/b>/);
+  assert.match(prox[1]!, /^mañana a las <b>01:29<\/b>/);
+  assert.match(r.text, /^Después: 1 otro día$/m);
+
+  const mes = await guardia(new Date(hn("2026-11-30T22:45")), [["Primero de mes 00:30", hn("2026-12-01T00:30")]]);
+  const m = await mes.send("/ronda");
+  assert.match(proximasOf(m.text)[0]!, /^mañana a las <b>00:30<\/b> · .*Primero de mes/);
+  assert.doesNotMatch(m.text, /Después:/);
+});
+
+test("F1-14 · guardia con muchas tareas: 3 completas + contador, en orden, sin repetirlas en otro grupo", async () => {
+  const now = new Date(hn("2026-12-14T23:10"));
+  const dues = ["23:20", "23:40", "23:59", "2026-12-15T00:00", "2026-12-15T00:30", "2026-12-15T01:10", "2026-12-15T01:11"];
+  const g = await guardia(now, dues.map((d, i) => [`Tarea ${i + 1}`, hn(d.includes("T") ? d : `2026-12-14T${d}`)] as [string, string]));
+  const r = await g.send("/ronda");
+  checkView(r, "/ronda 23:10");
+  assert.match(r.text, /<b>⏰ Próximas · hasta las 01:10<\/b>/);
+  const prox = proximasOf(r.text);
+  assert.deepEqual(prox.slice(0, 3).map((l) => /Tarea (\d)/.exec(l)![1]), ["1", "2", "3"]);
+  assert.equal(prox[3], "y 3 más hasta las 01:10 → Con hora", "00:00, 00:30 y 01:10 cuentan en la ventana");
+  assert.match(r.text, /^Después: 1 otro día$/m, "solo 01:11 queda fuera");
+  // Con hora lista las 7 una sola vez.
+  const tasks = (s: string) => [...s.matchAll(/Tarea (\d)/g)].map((m) => m[1]);
+  const kb = r.keyboard.flat().find((b) => b.text === "Con hora 7");
+  assert.ok(kb);
+  const id = g.h.tg.sent.at(-1)!.id;
+  const seen: string[] = [];
+  let data: string | undefined = kb.callback_data;
+  for (let guard = 0; data && guard < 5; guard++) {
+    await handleUpdate(callback(data, id), g.h.deps);
+    const e = g.h.tg.edits.at(-1)!;
+    seen.push(...tasks(e.text).map(String));
+    data = (e.keyboard ?? []).flat().find((b) => b.text.endsWith("▶"))?.callback_data;
+  }
+  assert.deepEqual(seen, ["1", "2", "3", "4", "5", "6", "7"], "Con hora: cada una una sola vez, en orden");
+});
+
+test("F1-15 · día de internación: solo fechas calendario existentes; si no, se conserva el dato sin calcular", async () => {
+  const tz = "America/Tegucigalpa";
+  const at = (s: string) => new Date(hn(s));
+  const now = at("2026-12-15T10:00");
+  for (const bad of ["31/11", "31/11/2026", "30/02", "29/02/2026", "29/02/2025", "00/12", "32/12", "15/13", "15/00", "1/1/202", "15/12/2027", "16/12/2026", "12-12", "12/12/26/1"])
+    assert.equal(dayOfStay(bad, now, tz), null, `«${bad}» no da día`);
+  assert.equal(dayOfStay("30/11", now, tz), 16);
+  assert.equal(dayOfStay("15/12", now, tz), 1);
+  assert.equal(dayOfStay("15/12/26", now, tz), 1);
+  assert.equal(dayOfStay("31/12", now, tz), 350, "sin año y futura: la del año anterior");
+  // Bisiestos: 2028 sí, 2100 no.
+  assert.equal(dayOfStay("29/02/2028", at("2028-03-01T08:00"), tz), 2);
+  assert.equal(dayOfStay("29/02", at("2028-03-01T08:00"), tz), 2);
+  assert.equal(dayOfStay("29/02", at("2029-03-01T08:00"), tz), 367, "sin año: el último 29/02 que existió (2028)");
+  assert.equal(dayOfStay("29/02", at("2030-03-01T08:00"), tz), null, "sin año y sin bisiesto en el año actual ni el anterior: no se calcula");
+  assert.equal(dayOfStay("29/02/2100", at("2100-03-01T08:00"), tz), null);
+  // Cambio de año con la hora local (00:30 del 01/01 en Honduras).
+  assert.equal(dayOfStay("31/12", at("2027-01-01T00:30"), tz), 2);
+  // En la ficha: dato original, sin «día N».
+  const g = await guardia(now, []);
+  await g.h.deps.repo.setRecordField(g.episodeId, "admitted_on", "31/11", now);
+  const f = await g.send("/ronda 1");
+  assert.match(f.text, /ingreso del 31\/11/);
+  assert.doesNotMatch(f.text, /día \d+/);
+  await g.h.deps.repo.setRecordField(g.episodeId, "admitted_on", "30/11", now);
+  assert.match((await g.send("/ronda 1")).text, /día 16/);
+});

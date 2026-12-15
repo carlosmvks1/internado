@@ -69,11 +69,16 @@ export interface F1Board {
   timeZone: string;
   all: RondaTask[];
   vencidas: RondaTask[];
-  /** Pendientes con hora más tarde hoy (incluye las próximas). */
+  /** Pendientes con hora más tarde hoy, día calendario local (incluye las próximas de hoy). */
   hoy: RondaTask[];
+  /** Pendientes no vencidas con plazo dentro de los próximos WINDOW_MIN minutos, crucen o no la medianoche. */
   proximas: RondaTask[];
+  /** Hoy, fuera de la ventana. */
   masTarde: RondaTask[];
+  /** Pendientes con plazo desde mañana en adelante (incluye las próximas de mañana). */
   otroDia: RondaTask[];
+  /** Otro día, fuera de la ventana. */
+  otroDiaDespues: RondaTask[];
   sinHora: RondaTask[];
   espera: RondaTask[];
   sinVincular: RondaTask[];
@@ -96,6 +101,11 @@ export function classify(data: F1Data): F1Board {
   const all = [...perEpisode.flatMap((p) => [...p.pending, ...p.waiting]), ...m.discharged, ...m.general, ...m.unlinked];
   const pend = all.filter((r) => r.status === "pendiente");
   const hoy = [...m.upcoming];
+  const otroDia = pend.filter((r) => r.dueAt && !r.overdue && Date.parse(r.dueAt) >= endOfDay).sort(byDue);
+  // La ventana se mide en tiempo absoluto, no en día calendario: a las 23:30 incluye las 00:15 de mañana.
+  const limit = now.getTime() + WINDOW_MIN * 60000;
+  const inWindow = (r: RondaTask) => !!r.dueAt && Date.parse(r.dueAt) <= limit;
+  const proximas = [...hoy, ...otroDia].filter(inWindow).sort(byDue);
   const egr = new Map<number, RondaTask[]>();
   for (const r of m.discharged) egr.set(r.episodeId!, [...(egr.get(r.episodeId!) ?? []), r]);
   const b: F1Board = {
@@ -105,9 +115,10 @@ export function classify(data: F1Data): F1Board {
     all,
     vencidas: [...m.overdue],
     hoy,
-    proximas: hoy.filter((r) => r.minutes !== null && r.minutes <= WINDOW_MIN),
-    masTarde: hoy.filter((r) => r.minutes !== null && r.minutes > WINDOW_MIN),
-    otroDia: pend.filter((r) => r.dueAt && !r.overdue && Date.parse(r.dueAt) >= endOfDay).sort(byDue),
+    proximas,
+    masTarde: hoy.filter((r) => !inWindow(r)),
+    otroDia,
+    otroDiaDespues: otroDia.filter((r) => !inWindow(r)),
     sinHora: pend.filter((r) => !r.dueAt),
     espera: all.filter((r) => r.status === "en_espera"),
     sinVincular: [...m.unlinked],
@@ -118,6 +129,9 @@ export function classify(data: F1Data): F1Board {
   // Invariante (F0): las categorías temporales forman una partición de las abiertas.
   const sum = b.vencidas.length + b.hoy.length + b.otroDia.length + b.sinHora.length + b.espera.length;
   if (sum !== all.length) throw new Error(`F1: partición temporal ${sum} ≠ ${all.length}`);
+  // Y la ventana parte hoy ∪ otro día sin duplicar: próximas + después = con hora.
+  if (b.proximas.length + b.masTarde.length + b.otroDiaDespues.length !== b.hoy.length + b.otroDia.length)
+    throw new Error("F1: ventana de próximas inconsistente");
   return b;
 }
 
@@ -268,7 +282,7 @@ export function rondaF1(b: F1Board, banner?: F1Banner): View {
   if (!pShown.length) L.push(`Nada con hora hasta las ${until}.`);
   for (const r of pShown) L.push(taskLine(r));
   if (b.proximas.length > pShown.length) L.push(`y ${b.proximas.length - pShown.length} más hasta las ${until} → Con hora`);
-  const later = [b.masTarde.length ? `${b.masTarde.length} más tarde hoy` : "", b.otroDia.length ? `${b.otroDia.length} otro día` : ""].filter(Boolean);
+  const later = [b.masTarde.length ? `${b.masTarde.length} más tarde hoy` : "", b.otroDiaDespues.length ? `${b.otroDiaDespues.length} otro día` : ""].filter(Boolean);
   if (later.length) L.push(`Después: ${later.join(" · ")}`);
 
   const kb: Keyboard = [...(banner?.rows ?? [])];
@@ -296,8 +310,11 @@ export function censoF1(b: F1Board, banner?: F1Banner): View {
     const pend = ts.filter((r) => r.status === "pendiente");
     const v = pend.filter((r) => r.overdue).sort(byDue);
     const h = pend.filter((r) => b.hoy.includes(r)).sort(byDue);
-    const o = pend.filter((r) => b.otroDia.includes(r)).length;
+    const od = pend.filter((r) => b.otroDia.includes(r)).sort(byDue);
+    const o = od.length;
     const s = pend.filter((r) => !r.dueAt).length;
+    // Tras la medianoche de guardia: la siguiente de otro día, si cae dentro de la ventana, va con su hora y fecha.
+    const soon = od[0] && b.proximas.includes(od[0]) ? od[0] : null;
     const since = (r: RondaTask) => {
       const [, day] = r.due.split(" · ");
       return day ? `${day} ${formatTime(r.dueAt!, b.timeZone)}` : formatTime(r.dueAt!, b.timeZone);
@@ -305,7 +322,7 @@ export function censoF1(b: F1Board, banner?: F1Banner): View {
     return [
       v.length ? `🔴 ${v.length} desde ${esc(since(v[0]!))}` : "",
       h.length ? `⏰ ${dueHtml(h[0]!.due)}${h.length > 1 ? ` +${h.length - 1}` : ""}` : "",
-      o ? `📅 ${o}` : "",
+      o ? (soon ? `📅 ${dueHtml(soon.due)}${o > 1 ? ` +${o - 1}` : ""}` : `📅 ${o}`) : "",
       s ? `🕐 ${s}` : "",
     ]
       .filter(Boolean)
@@ -435,15 +452,41 @@ const sameBed = (b: F1Board, e: EpisodeView) =>
     return (e.bed && w === e.bed.toLocaleLowerCase("es")) || w === e.alias.toLocaleLowerCase("es");
   });
 
-/** Día de internación desde la fecha de ingreso escrita («29/01», «29/01/2026»); null si no se puede saber. */
+/** ¿Existe esa fecha en el calendario gregoriano? (meses de 28–31 días, 29/02 solo en bisiestos). */
+export function isCalendarDate(y: number, m: number, d: number): boolean {
+  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return false;
+  if (m < 1 || m > 12 || d < 1) return false;
+  return d <= new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+/**
+ * Día de internación desde la fecha de ingreso escrita («29/01», «29/01/26», «29/01/2026»).
+ * null —y la pantalla muestra solo el dato original— si la fecha no existe (31/11, 29/02 de un año
+ * no bisiesto, mes 13), si el año no es de 2 o 4 cifras, si es futura o si la estancia pasa de 400 días.
+ * Sin año se toma la última vez que esa fecha existió y no es futura (este año o el anterior).
+ */
 export function dayOfStay(admitted: string | null, now: Date, tz: string): number | null {
-  const m = /^\s*(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s*$/.exec(admitted ?? "");
+  const m = /^\s*(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?\s*$/.exec(admitted ?? "");
   if (!m) return null;
+  const d = Number(m[1]);
+  const mo = Number(m[2]);
   const today = localDate(now, tz);
-  const year = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : today.y;
-  let start = Date.UTC(year, Number(m[2]) - 1, Number(m[1]));
   const t = Date.UTC(today.y, today.m - 1, today.d);
-  if (!m[3] && start > t) start = Date.UTC(year - 1, Number(m[2]) - 1, Number(m[1]));
+  let start: number | null = null;
+  if (m[3]) {
+    const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+    if (isCalendarDate(y, mo, d)) start = Date.UTC(y, mo - 1, d);
+  } else {
+    for (const y of [today.y, today.y - 1]) {
+      if (!isCalendarDate(y, mo, d)) continue;
+      const c = Date.UTC(y, mo - 1, d);
+      if (c <= t) {
+        start = c;
+        break;
+      }
+    }
+  }
+  if (start === null || start > t) return null;
   const days = Math.round((t - start) / 86400000) + 1;
   return days >= 1 && days <= 400 ? days : null;
 }
@@ -492,9 +535,9 @@ export function fichaF1(f: FichaInput, banner?: F1Banner): View {
   if (recs.length > MAX_RECORDS) L.push(`y ${recs.length - MAX_RECORDS} más → 📈 Evolución`);
 
   L.push(`${bold(`📋 Pendientes · ${pending.length}`)}${waiting ? ` · ⏸ ${waiting} en espera` : ""}`);
-  const next = pending.filter((r) => r.overdue || b.hoy.includes(r)).sort(byDue);
+  const next = pending.filter((r) => r.overdue || b.hoy.includes(r) || b.proximas.includes(r)).sort(byDue);
   for (const r of next.slice(0, 2)) L.push(`${r.overdue ? "🔴" : "⏰"} ${dueHtml(r.due)}: ${actionHtml(r.action)}`);
-  if (next.length > 2) L.push(`y ${next.length - 2} más con hora hoy → 📋 Pendientes`);
+  if (next.length > 2) L.push(`y ${next.length - 2} más con hora hoy o en las próximas 2 h → 📋 Pendientes`);
   const sb = active ? sameBed(b, e) : [];
   if (sb.length) {
     const labels = [...new Set(sb.map((r) => `«${esc(r.written ?? "")}»`))].join(" o ");
