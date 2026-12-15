@@ -13,11 +13,11 @@
 | 3. Piloto de delegación | Un encargo documental con datos ficticios, un cambio y un dictamen. | Verificar quién lo ejecuta, qué cuota usa, dónde aparece la respuesta y cómo evitar una segunda ejecución. |
 | 4. Automatización limitada | Solo tras validar el piloto, elegir mecanismo de entrega y revisión. | Confirmar permisos, límite de una corrección, condición de parada y comportamiento ante fallos. |
 
-Las etapas 2 a 4 quedan pendientes al crear esta memoria. Ningún archivo Markdown activa agentes por sí solo.
+Al 15 de diciembre se completó una primera revisión cruzada con [cobertura parcial](DECISIONES.md#alcance-de-la-reconstrucción). Para completar la etapa 2, revisar las sesiones del 9 al 15 de diciembre por bloques, anotando qué fechas se cubrieron y qué decisiones cambiaron. Las etapas 3 y 4 siguen pendientes. El ensayo con respuesta simulada no acreditó una llamada real a Claude. Ningún archivo Markdown activa agentes por sí solo.
 
 ## Primera revisión de Claude
 
-Leer esta rama documental y consultar por separado la base de producto indicada en [Estado](ESTADO.md). Si las referencias cambiaron, actualizar el diagnóstico con su nueva evidencia. No mezclar los cambios de otros PR en el cambio documental.
+En una segunda pasada, conservar los aportes validados y concentrarse en los intervalos pendientes. Leer esta rama documental y consultar por separado la base de producto indicada en [Estado](ESTADO.md). Si las referencias cambiaron, actualizar el diagnóstico con su nueva evidencia. No mezclar los cambios de otros PR en el cambio documental.
 
 1. Inventariar las sesiones propias accesibles sobre Ronda MD. Recorrer solicitudes, correcciones y respuestas completas, incluidos los cambios de criterio. Identificar por separado lo que solo se conoce por traspasos o informes. No presumir acceso a otras sesiones.
 2. Contrastar la historia de captura, manejo de identidad, procesamiento, pruebas, presupuesto, Mini App, experiencia nativa y diseño de la ficha. Consultar especialmente los periodos de noviembre y principios de diciembre y la historia v0.1–v0.2. Identificar qué quedó acordado y qué era una sugerencia.
