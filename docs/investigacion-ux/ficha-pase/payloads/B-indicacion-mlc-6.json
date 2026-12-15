@@ -1,0 +1,59 @@
+{
+  "parse_mode": "HTML",
+  "text": "<b>🛏 Cama 2 · MLC</b> · F · 71 años · día 4\nMedicina Interna · Sala B · ingreso del 12/12\n<b>📁 Antecedentes:</b> HTA desde 2010, en enalapril. DM2 en insulina NPH. Alergia a sulfas (exantema en 2019). Niega otras alergias. Vive con su hija.\n<b>🩺 Diagnósticos consignados · 3</b>\n1. Insuficiencia cardíaca descompensada\n2. Enfermedad renal crónica estadio 3b\n3. Diabetes mellitus tipo 2\n🩺 <b>Clínica</b> · 14/12 18:00 (pase): Crepitantes bibasales; no tolera decúbito\n🧪 <b>Resultado</b> · 15/12 05:40 (resultado): K 5.9 mEq/L · Creatinina 2.1 mg/dL\nAdemás desde ayer 07:00: 💊 1 indicación · 🎯 1 motivo → 📈 Evolución\n<b>📋 Pendientes · 7</b> · ⏸ 1 en espera\n⏰ a las <b>08:00</b>: ECG de control si K &gt; 5.5 mEq/L\n⏰ antes de las <b>08:30</b>: Ajustar esquema de insulina NPH\n   solo con el residente\n   si la glucometría preprandial pasa de 250 mg/dL\n⏰ a las <b>09:00</b>: Glucometría capilar\ny 4 más (3 con hora, 1 sin hora) → 📋 Pendientes\n⏸ Ecocardiograma: confirmar cupo con cardiología\n⚠️ 1 «Cama 2» sin vincular: no es de este ingreso\n— <b>Cama 2 · MLC</b> · ingreso del 12/12 · 🔄 07:40",
+  "reply_markup": {
+    "inline_keyboard": [
+      [
+        {
+          "text": "🧪 Resultados 2",
+          "callback_data": "f:r:2:"
+        },
+        {
+          "text": "💊 Indicaciones 2",
+          "callback_data": "f:i:2:"
+        }
+      ],
+      [
+        {
+          "text": "📈 Evolución",
+          "callback_data": "f:e:2:"
+        },
+        {
+          "text": "📋 Pendientes 8",
+          "callback_data": "v:P:2"
+        }
+      ],
+      [
+        {
+          "text": "📝 Anotar",
+          "callback_data": "f:n:2:"
+        },
+        {
+          "text": "✏️ Editar",
+          "callback_data": "p:v:2:"
+        },
+        {
+          "text": "📱 App",
+          "callback_data": "f:m:0:",
+          "web_app": {
+            "url": "https://prueba.test/ronda?ficha=2"
+          }
+        }
+      ],
+      [
+        {
+          "text": "◀ 1 JRM",
+          "callback_data": "f:f:1:"
+        },
+        {
+          "text": "🗂 Ronda",
+          "callback_data": "v:a:1"
+        },
+        {
+          "text": "3 ARP ▶",
+          "callback_data": "f:f:3:"
+        }
+      ]
+    ]
+  }
+}

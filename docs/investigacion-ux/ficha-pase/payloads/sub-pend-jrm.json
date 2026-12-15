@@ -1,0 +1,44 @@
+{
+  "parse_mode": "HTML",
+  "text": "<b>📋 Pendientes · Cama 1 · JRM</b>\n3 pendientes · ⏸ 1 en espera\n\n1. a las <b>08:00</b> · Marcar de nuevo el borde del eritema\n2. mañana antes de las <b>07:00</b> · Hemocultivo de control\n3. Solicitar USG Doppler venoso de miembro inferior izquierdo\n4. ⏸ Valoración por cirugía · sin seguimiento",
+  "reply_markup": {
+    "inline_keyboard": [
+      [
+        {
+          "text": "1 · 08:00",
+          "callback_data": "t:v:1::P1"
+        },
+        {
+          "text": "2 · mañ. 07:00",
+          "callback_data": "t:v:3::P1"
+        },
+        {
+          "text": "3 · sin hora",
+          "callback_data": "t:v:2::P1"
+        }
+      ],
+      [
+        {
+          "text": "4 · ⏸",
+          "callback_data": "t:v:4::P1"
+        }
+      ],
+      [
+        {
+          "text": "➕ Pendiente",
+          "callback_data": "f:w:1:t"
+        },
+        {
+          "text": "⬅ Cama 1 · JRM",
+          "callback_data": "f:f:1:"
+        }
+      ],
+      [
+        {
+          "text": "🗂 Ronda",
+          "callback_data": "v:a:1"
+        }
+      ]
+    ]
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "parse_mode": "HTML",
+  "text": "<b>🛏 Cama 2 · MLC</b> · F · 71 años · día 4\nMedicina Interna · Sala B · ingreso del 12/12\n<b>🩺 Diagnósticos consignados · 3</b>\n1. Insuficiencia cardíaca descompensada\n2. Enfermedad renal crónica estadio 3b\n3. Diabetes mellitus tipo 2\n<b>📁 Antecedentes:</b> HTA desde 2010, en enalapril. DM2 en insulina NPH. Alergia a sulfas (exantema en 2019). Niega otras alergias. Vive con su hija.\n<b>🗒 Registros desde ayer 07:00 · 0</b>\n<b>📋 Pendientes · 7</b> · ⏸ 1 en espera\n⏰ a las <b>08:00</b>: ECG de control si K &gt; 5.5 mEq/L\n⏰ antes de las <b>08:30</b>: Ajustar esquema de insulina NPH\n   solo con el residente\n   si la glucometría preprandial pasa de 250 mg/dL\ny 3 más con hora hoy o en las próximas 2 h → 📋 Pendientes\n⚠️ 1 tarea sin vincular anotada como «Cama 2»: no se atribuye a este ingreso (está en ⚠️ Sin vincular).",
+  "reply_markup": {
+    "inline_keyboard": [
+      [
+        {
+          "text": "🧪 Resultados 0",
+          "callback_data": "f:r:2:"
+        },
+        {
+          "text": "💊 Indicaciones 1",
+          "callback_data": "f:i:2:"
+        }
+      ],
+      [
+        {
+          "text": "📈 Evolución",
+          "callback_data": "f:e:2:"
+        },
+        {
+          "text": "📋 Pendientes 8",
+          "callback_data": "v:P:2"
+        }
+      ],
+      [
+        {
+          "text": "📝 Anotar",
+          "callback_data": "f:n:2:"
+        },
+        {
+          "text": "✏️ Editar ficha",
+          "callback_data": "p:v:2:"
+        },
+        {
+          "text": "📱 Mini App",
+          "callback_data": "f:m:0:",
+          "web_app": {
+            "url": "https://prueba.test/ronda?ficha=2"
+          }
+        }
+      ],
+      [
+        {
+          "text": "◀ 1 JRM",
+          "callback_data": "f:f:1:"
+        },
+        {
+          "text": "🗂 Ronda",
+          "callback_data": "v:a:1"
+        },
+        {
+          "text": "3 ARP ▶",
+          "callback_data": "f:f:3:"
+        }
+      ]
+    ]
+  }
+}

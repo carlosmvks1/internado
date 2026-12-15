@@ -1,0 +1,59 @@
+{
+  "parse_mode": "HTML",
+  "text": "<b>🛏 Cama 1 · JRM</b> · M · 64 años · día 3\nMedicina Interna · Sala B · ingreso del 13/12\n<b>📁 Antecedentes:</b> DM2 hace 15 años, en glibenclamida. Tabaquismo activo, 20 paquetes-año. Niega alergias medicamentosas.\n<b>🩺 Diagnósticos consignados · 2</b>\n1. Celulitis de miembro inferior izquierdo\n2. Diabetes mellitus tipo 2\n🩺 <b>Clínica</b> · 15/12 06:20 (pase): Eritema delimitado; no sobrepasa la marca de ayer\n🧪 <b>Resultado</b> · 15/12 05:30 (resultado): Glucometría 248 mg/dL\nAdemás desde ayer 07:00: 💊 1 indicación → 📈 Evolución\n<b>📋 Pendientes · 3</b> · ⏸ 1 en espera\n⏰ a las <b>08:00</b>: Marcar de nuevo el borde del eritema\ny 2 más (1 con hora, 1 sin hora) → 📋 Pendientes\n⏸ Valoración por cirugía\n— <b>Cama 1 · JRM</b> · ingreso del 13/12 · 🔄 07:40",
+  "reply_markup": {
+    "inline_keyboard": [
+      [
+        {
+          "text": "🧪 Resultados 1",
+          "callback_data": "f:r:1:"
+        },
+        {
+          "text": "💊 Indicaciones 1",
+          "callback_data": "f:i:1:"
+        }
+      ],
+      [
+        {
+          "text": "📈 Evolución",
+          "callback_data": "f:e:1:"
+        },
+        {
+          "text": "📋 Pendientes 4",
+          "callback_data": "v:P:1"
+        }
+      ],
+      [
+        {
+          "text": "📝 Anotar",
+          "callback_data": "f:n:1:"
+        },
+        {
+          "text": "✏️ Editar",
+          "callback_data": "p:v:1:"
+        },
+        {
+          "text": "📱 App",
+          "callback_data": "f:m:0:",
+          "web_app": {
+            "url": "https://prueba.test/ronda?ficha=1"
+          }
+        }
+      ],
+      [
+        {
+          "text": "◀ 6 DSG",
+          "callback_data": "f:f:7:"
+        },
+        {
+          "text": "🗂 Ronda",
+          "callback_data": "v:a:1"
+        },
+        {
+          "text": "2 MLC ▶",
+          "callback_data": "f:f:2:"
+        }
+      ]
+    ]
+  }
+}

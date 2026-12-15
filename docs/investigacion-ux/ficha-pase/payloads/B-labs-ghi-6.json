@@ -1,0 +1,59 @@
+{
+  "parse_mode": "HTML",
+  "text": "<b>🛏 Cama 4 · GHI</b> · M · 45 años · día 2\ningreso del 14/12\n<b>📁 Antecedentes:</b> Consumo de AINE por lumbalgia. Niega alergias.\n<b>🩺 Diagnósticos consignados · 1</b>\n1. Hemorragia digestiva alta, en estudio\n🩺 <b>Clínica</b>: nada anotado desde ayer 07:00\n🧪 <b>Resultado</b> · 15/12 05:00 (resultado): Hb 8.1 g/dL\n<b>📋 Pendientes · 1</b>\n⏰ a las <b>11:00</b>: Hb de control\n⚠️ 1 «Cama 4» sin vincular: no es de este ingreso\n— <b>Cama 4 · GHI</b> · ingreso del 14/12 · 🔄 07:40",
+  "reply_markup": {
+    "inline_keyboard": [
+      [
+        {
+          "text": "🧪 Resultados 1",
+          "callback_data": "f:r:5:"
+        },
+        {
+          "text": "💊 Indicaciones 0",
+          "callback_data": "f:i:5:"
+        }
+      ],
+      [
+        {
+          "text": "📈 Evolución",
+          "callback_data": "f:e:5:"
+        },
+        {
+          "text": "📋 Pendientes 1",
+          "callback_data": "v:P:5"
+        }
+      ],
+      [
+        {
+          "text": "📝 Anotar",
+          "callback_data": "f:n:5:"
+        },
+        {
+          "text": "✏️ Editar",
+          "callback_data": "p:v:5:"
+        },
+        {
+          "text": "📱 App",
+          "callback_data": "f:m:0:",
+          "web_app": {
+            "url": "https://prueba.test/ronda?ficha=5"
+          }
+        }
+      ],
+      [
+        {
+          "text": "◀ 3 ARP",
+          "callback_data": "f:f:3:"
+        },
+        {
+          "text": "🗂 Ronda",
+          "callback_data": "v:a:1"
+        },
+        {
+          "text": "5 KTV ▶",
+          "callback_data": "f:f:6:"
+        }
+      ]
+    ]
+  }
+}

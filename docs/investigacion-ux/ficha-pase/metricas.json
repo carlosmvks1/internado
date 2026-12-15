@@ -1,0 +1,2938 @@
+[
+  {
+    "id": "actual-labs-mlc-6",
+    "diseno": "actual",
+    "caso": "labs",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 852,
+    "teclado": 180,
+    "pantallas": 1.28,
+    "desplazamiento": 187,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": -92
+      },
+      "dx": {
+        "top": 73,
+        "bottom": 95,
+        "yAbajo": -27
+      },
+      "sulfas": {
+        "top": 182,
+        "bottom": 269,
+        "yAbajo": 82
+      },
+      "K": {
+        "top": 334,
+        "bottom": 356,
+        "yAbajo": 235
+      },
+      "pend": {
+        "top": 378,
+        "bottom": 400,
+        "yAbajo": 278
+      },
+      "insulina": {
+        "top": 487,
+        "bottom": 509,
+        "yAbajo": 387
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": false,
+        "K": true,
+        "pend": true,
+        "insulina": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "K": true,
+        "pend": true,
+        "insulina": true
+      }
+    },
+    "recortados": [
+      "✏️ Editar ficha"
+    ],
+    "botonMin": 111
+  },
+  {
+    "id": "actual-labs-mlc-6",
+    "diseno": "actual",
+    "caso": "labs",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 1161,
+    "teclado": 180,
+    "pantallas": 1.75,
+    "desplazamiento": 496,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": -401
+      },
+      "dx": {
+        "top": 112,
+        "bottom": 138,
+        "yAbajo": -297
+      },
+      "sulfas": {
+        "top": 268,
+        "bottom": 398,
+        "yAbajo": -141
+      },
+      "K": {
+        "top": 502,
+        "bottom": 554,
+        "yAbajo": 93
+      },
+      "pend": {
+        "top": 580,
+        "bottom": 632,
+        "yAbajo": 171
+      },
+      "insulina": {
+        "top": 736,
+        "bottom": 762,
+        "yAbajo": 327
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": false,
+        "K": false,
+        "pend": true,
+        "insulina": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "K": true,
+        "pend": true,
+        "insulina": false
+      }
+    },
+    "recortados": [
+      "✏️ Editar ficha"
+    ],
+    "botonMin": 111
+  },
+  {
+    "id": "A-labs-mlc-6",
+    "diseno": "A",
+    "caso": "labs",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 939,
+    "teclado": 180,
+    "pantallas": 1.41,
+    "desplazamiento": 274,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": -179
+      },
+      "dx": {
+        "top": 73,
+        "bottom": 95,
+        "yAbajo": -114
+      },
+      "sulfas": {
+        "top": 182,
+        "bottom": 269,
+        "yAbajo": -5
+      },
+      "clinica": {
+        "top": 269,
+        "bottom": 334,
+        "yAbajo": 82
+      },
+      "K": {
+        "top": 334,
+        "bottom": 378,
+        "yAbajo": 147
+      },
+      "pend": {
+        "top": 378,
+        "bottom": 400,
+        "yAbajo": 191
+      },
+      "insulina": {
+        "top": 487,
+        "bottom": 509,
+        "yAbajo": 300
+      },
+      "idBot": {
+        "top": 705,
+        "bottom": 748,
+        "yAbajo": 517
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": false,
+        "clinica": false,
+        "K": true,
+        "pend": true,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "clinica": true,
+        "K": true,
+        "pend": true,
+        "insulina": true,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "A-labs-mlc-6",
+    "diseno": "A",
+    "caso": "labs",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 1239,
+    "teclado": 180,
+    "pantallas": 1.86,
+    "desplazamiento": 574,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": -479
+      },
+      "dx": {
+        "top": 112,
+        "bottom": 138,
+        "yAbajo": -375
+      },
+      "sulfas": {
+        "top": 268,
+        "bottom": 398,
+        "yAbajo": -219
+      },
+      "clinica": {
+        "top": 398,
+        "bottom": 476,
+        "yAbajo": -89
+      },
+      "K": {
+        "top": 476,
+        "bottom": 554,
+        "yAbajo": -11
+      },
+      "pend": {
+        "top": 554,
+        "bottom": 606,
+        "yAbajo": 67
+      },
+      "insulina": {
+        "top": 710,
+        "bottom": 736,
+        "yAbajo": 223
+      },
+      "idBot": {
+        "top": 996,
+        "bottom": 1048,
+        "yAbajo": 509
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": false,
+        "clinica": false,
+        "K": false,
+        "pend": false,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "clinica": true,
+        "K": true,
+        "pend": true,
+        "insulina": false,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "B-labs-mlc-6",
+    "diseno": "B",
+    "caso": "labs",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 939,
+    "teclado": 180,
+    "pantallas": 1.41,
+    "desplazamiento": 274,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": -179
+      },
+      "sulfas": {
+        "top": 73,
+        "bottom": 160,
+        "yAbajo": -114
+      },
+      "dx": {
+        "top": 160,
+        "bottom": 182,
+        "yAbajo": -27
+      },
+      "clinica": {
+        "top": 269,
+        "bottom": 334,
+        "yAbajo": 82
+      },
+      "K": {
+        "top": 334,
+        "bottom": 378,
+        "yAbajo": 147
+      },
+      "pend": {
+        "top": 378,
+        "bottom": 400,
+        "yAbajo": 191
+      },
+      "insulina": {
+        "top": 487,
+        "bottom": 509,
+        "yAbajo": 300
+      },
+      "idBot": {
+        "top": 705,
+        "bottom": 748,
+        "yAbajo": 517
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "sulfas": false,
+        "dx": false,
+        "clinica": false,
+        "K": true,
+        "pend": true,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "sulfas": true,
+        "dx": true,
+        "clinica": true,
+        "K": true,
+        "pend": true,
+        "insulina": true,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "B-labs-mlc-6",
+    "diseno": "B",
+    "caso": "labs",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 1239,
+    "teclado": 180,
+    "pantallas": 1.86,
+    "desplazamiento": 574,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": -479
+      },
+      "sulfas": {
+        "top": 112,
+        "bottom": 242,
+        "yAbajo": -375
+      },
+      "dx": {
+        "top": 242,
+        "bottom": 268,
+        "yAbajo": -245
+      },
+      "clinica": {
+        "top": 398,
+        "bottom": 476,
+        "yAbajo": -89
+      },
+      "K": {
+        "top": 476,
+        "bottom": 554,
+        "yAbajo": -11
+      },
+      "pend": {
+        "top": 554,
+        "bottom": 606,
+        "yAbajo": 67
+      },
+      "insulina": {
+        "top": 710,
+        "bottom": 736,
+        "yAbajo": 223
+      },
+      "idBot": {
+        "top": 996,
+        "bottom": 1048,
+        "yAbajo": 509
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "sulfas": false,
+        "dx": false,
+        "clinica": false,
+        "K": false,
+        "pend": false,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "sulfas": true,
+        "dx": true,
+        "clinica": true,
+        "K": true,
+        "pend": true,
+        "insulina": false,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "sub-pend-mlc",
+    "diseno": "sub",
+    "caso": "labs",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 746,
+    "teclado": 226,
+    "pantallas": 1.12,
+    "desplazamiento": 81,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": 14
+      },
+      "pend": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": 14
+      },
+      "insulina": {
+        "top": 160,
+        "bottom": 182,
+        "yAbajo": 167
+      },
+      "manana": {
+        "top": 313,
+        "bottom": 356,
+        "yAbajo": 319
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "pend": false,
+        "insulina": true,
+        "manana": true
+      },
+      "arriba": {
+        "idTop": true,
+        "pend": true,
+        "insulina": true,
+        "manana": true
+      }
+    },
+    "recortados": [
+      "6 · mañ. 06:00"
+    ],
+    "botonMin": 111
+  },
+  {
+    "id": "sub-pend-mlc",
+    "diseno": "sub",
+    "caso": "labs",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 947,
+    "teclado": 226,
+    "pantallas": 1.42,
+    "desplazamiento": 282,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 34,
+        "yAbajo": -187
+      },
+      "pend": {
+        "top": 8,
+        "bottom": 34,
+        "yAbajo": -187
+      },
+      "insulina": {
+        "top": 190,
+        "bottom": 216,
+        "yAbajo": -5
+      },
+      "manana": {
+        "top": 398,
+        "bottom": 450,
+        "yAbajo": 203
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "pend": false,
+        "insulina": false,
+        "manana": true
+      },
+      "arriba": {
+        "idTop": true,
+        "pend": true,
+        "insulina": true,
+        "manana": true
+      }
+    },
+    "recortados": [
+      "6 · mañ. 06:00"
+    ],
+    "botonMin": 111
+  },
+  {
+    "id": "actual-indicacion-mlc-6",
+    "diseno": "actual",
+    "caso": "indicacion",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 874,
+    "teclado": 180,
+    "pantallas": 1.31,
+    "desplazamiento": 209,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": -114
+      },
+      "dx": {
+        "top": 73,
+        "bottom": 95,
+        "yAbajo": -48
+      },
+      "sulfas": {
+        "top": 182,
+        "bottom": 269,
+        "yAbajo": 60
+      },
+      "pend": {
+        "top": 400,
+        "bottom": 422,
+        "yAbajo": 278
+      },
+      "insulina": {
+        "top": 509,
+        "bottom": 530,
+        "yAbajo": 387
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": false,
+        "pend": true,
+        "insulina": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "pend": true,
+        "insulina": true
+      }
+    },
+    "recortados": [
+      "✏️ Editar ficha"
+    ],
+    "botonMin": 111
+  },
+  {
+    "id": "actual-indicacion-mlc-6",
+    "diseno": "actual",
+    "caso": "indicacion",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 1187,
+    "teclado": 180,
+    "pantallas": 1.78,
+    "desplazamiento": 522,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": -427
+      },
+      "dx": {
+        "top": 112,
+        "bottom": 138,
+        "yAbajo": -323
+      },
+      "sulfas": {
+        "top": 268,
+        "bottom": 398,
+        "yAbajo": -167
+      },
+      "pend": {
+        "top": 606,
+        "bottom": 658,
+        "yAbajo": 171
+      },
+      "insulina": {
+        "top": 762,
+        "bottom": 788,
+        "yAbajo": 327
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": false,
+        "pend": true,
+        "insulina": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "pend": true,
+        "insulina": false
+      }
+    },
+    "recortados": [
+      "✏️ Editar ficha"
+    ],
+    "botonMin": 111
+  },
+  {
+    "id": "A-indicacion-mlc-6",
+    "diseno": "A",
+    "caso": "indicacion",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 983,
+    "teclado": 180,
+    "pantallas": 1.48,
+    "desplazamiento": 318,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": -223
+      },
+      "dx": {
+        "top": 73,
+        "bottom": 95,
+        "yAbajo": -157
+      },
+      "sulfas": {
+        "top": 182,
+        "bottom": 269,
+        "yAbajo": -48
+      },
+      "clinica": {
+        "top": 269,
+        "bottom": 334,
+        "yAbajo": 39
+      },
+      "K": {
+        "top": 334,
+        "bottom": 378,
+        "yAbajo": 104
+      },
+      "pend": {
+        "top": 422,
+        "bottom": 443,
+        "yAbajo": 191
+      },
+      "insulina": {
+        "top": 530,
+        "bottom": 552,
+        "yAbajo": 300
+      },
+      "idBot": {
+        "top": 748,
+        "bottom": 792,
+        "yAbajo": 517
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": false,
+        "clinica": false,
+        "K": true,
+        "pend": true,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "clinica": true,
+        "K": true,
+        "pend": true,
+        "insulina": true,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "A-indicacion-mlc-6",
+    "diseno": "A",
+    "caso": "indicacion",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 1317,
+    "teclado": 180,
+    "pantallas": 1.98,
+    "desplazamiento": 652,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": -557
+      },
+      "dx": {
+        "top": 112,
+        "bottom": 138,
+        "yAbajo": -453
+      },
+      "sulfas": {
+        "top": 268,
+        "bottom": 398,
+        "yAbajo": -297
+      },
+      "clinica": {
+        "top": 398,
+        "bottom": 476,
+        "yAbajo": -167
+      },
+      "K": {
+        "top": 476,
+        "bottom": 554,
+        "yAbajo": -89
+      },
+      "pend": {
+        "top": 632,
+        "bottom": 684,
+        "yAbajo": 67
+      },
+      "insulina": {
+        "top": 788,
+        "bottom": 814,
+        "yAbajo": 223
+      },
+      "idBot": {
+        "top": 1074,
+        "bottom": 1126,
+        "yAbajo": 509
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": false,
+        "clinica": false,
+        "K": false,
+        "pend": false,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "clinica": true,
+        "K": true,
+        "pend": false,
+        "insulina": false,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "B-indicacion-mlc-6",
+    "diseno": "B",
+    "caso": "indicacion",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 983,
+    "teclado": 180,
+    "pantallas": 1.48,
+    "desplazamiento": 318,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": -223
+      },
+      "sulfas": {
+        "top": 73,
+        "bottom": 160,
+        "yAbajo": -157
+      },
+      "dx": {
+        "top": 160,
+        "bottom": 182,
+        "yAbajo": -70
+      },
+      "clinica": {
+        "top": 269,
+        "bottom": 334,
+        "yAbajo": 39
+      },
+      "K": {
+        "top": 334,
+        "bottom": 378,
+        "yAbajo": 104
+      },
+      "pend": {
+        "top": 422,
+        "bottom": 443,
+        "yAbajo": 191
+      },
+      "insulina": {
+        "top": 530,
+        "bottom": 552,
+        "yAbajo": 300
+      },
+      "idBot": {
+        "top": 748,
+        "bottom": 792,
+        "yAbajo": 517
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "sulfas": false,
+        "dx": false,
+        "clinica": false,
+        "K": true,
+        "pend": true,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "sulfas": true,
+        "dx": true,
+        "clinica": true,
+        "K": true,
+        "pend": true,
+        "insulina": true,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "B-indicacion-mlc-6",
+    "diseno": "B",
+    "caso": "indicacion",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 1317,
+    "teclado": 180,
+    "pantallas": 1.98,
+    "desplazamiento": 652,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": -557
+      },
+      "sulfas": {
+        "top": 112,
+        "bottom": 242,
+        "yAbajo": -453
+      },
+      "dx": {
+        "top": 242,
+        "bottom": 268,
+        "yAbajo": -323
+      },
+      "clinica": {
+        "top": 398,
+        "bottom": 476,
+        "yAbajo": -167
+      },
+      "K": {
+        "top": 476,
+        "bottom": 554,
+        "yAbajo": -89
+      },
+      "pend": {
+        "top": 632,
+        "bottom": 684,
+        "yAbajo": 67
+      },
+      "insulina": {
+        "top": 788,
+        "bottom": 814,
+        "yAbajo": 223
+      },
+      "idBot": {
+        "top": 1074,
+        "bottom": 1126,
+        "yAbajo": 509
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "sulfas": false,
+        "dx": false,
+        "clinica": false,
+        "K": false,
+        "pend": false,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "sulfas": true,
+        "dx": true,
+        "clinica": true,
+        "K": true,
+        "pend": false,
+        "insulina": false,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "actual-impresion-mlc-6",
+    "diseno": "actual",
+    "caso": "impresion",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 961,
+    "teclado": 180,
+    "pantallas": 1.44,
+    "desplazamiento": 296,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": -201
+      },
+      "dx": {
+        "top": 73,
+        "bottom": 95,
+        "yAbajo": -135
+      },
+      "sulfas": {
+        "top": 269,
+        "bottom": 356,
+        "yAbajo": 60
+      },
+      "pend": {
+        "top": 487,
+        "bottom": 509,
+        "yAbajo": 278
+      },
+      "insulina": {
+        "top": 596,
+        "bottom": 617,
+        "yAbajo": 387
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": false,
+        "pend": true,
+        "insulina": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "pend": true,
+        "insulina": true
+      }
+    },
+    "recortados": [
+      "✏️ Editar ficha"
+    ],
+    "botonMin": 111
+  },
+  {
+    "id": "actual-impresion-mlc-6",
+    "diseno": "actual",
+    "caso": "impresion",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 1291,
+    "teclado": 180,
+    "pantallas": 1.94,
+    "desplazamiento": 626,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": -531
+      },
+      "dx": {
+        "top": 112,
+        "bottom": 138,
+        "yAbajo": -427
+      },
+      "sulfas": {
+        "top": 372,
+        "bottom": 502,
+        "yAbajo": -167
+      },
+      "pend": {
+        "top": 710,
+        "bottom": 762,
+        "yAbajo": 171
+      },
+      "insulina": {
+        "top": 866,
+        "bottom": 892,
+        "yAbajo": 327
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": false,
+        "pend": true,
+        "insulina": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "pend": false,
+        "insulina": false
+      }
+    },
+    "recortados": [
+      "✏️ Editar ficha"
+    ],
+    "botonMin": 111
+  },
+  {
+    "id": "A-impresion-mlc-6",
+    "diseno": "A",
+    "caso": "impresion",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 1026,
+    "teclado": 180,
+    "pantallas": 1.54,
+    "desplazamiento": 361,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": -266
+      },
+      "dx": {
+        "top": 73,
+        "bottom": 95,
+        "yAbajo": -201
+      },
+      "sulfas": {
+        "top": 226,
+        "bottom": 313,
+        "yAbajo": -48
+      },
+      "clinica": {
+        "top": 313,
+        "bottom": 378,
+        "yAbajo": 39
+      },
+      "K": {
+        "top": 378,
+        "bottom": 422,
+        "yAbajo": 104
+      },
+      "pend": {
+        "top": 465,
+        "bottom": 487,
+        "yAbajo": 191
+      },
+      "insulina": {
+        "top": 574,
+        "bottom": 596,
+        "yAbajo": 300
+      },
+      "idBot": {
+        "top": 792,
+        "bottom": 835,
+        "yAbajo": 517
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": false,
+        "clinica": false,
+        "K": true,
+        "pend": true,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "clinica": true,
+        "K": true,
+        "pend": true,
+        "insulina": true,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "A-impresion-mlc-6",
+    "diseno": "A",
+    "caso": "impresion",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 1369,
+    "teclado": 180,
+    "pantallas": 2.06,
+    "desplazamiento": 704,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": -609
+      },
+      "dx": {
+        "top": 112,
+        "bottom": 138,
+        "yAbajo": -505
+      },
+      "sulfas": {
+        "top": 320,
+        "bottom": 450,
+        "yAbajo": -297
+      },
+      "clinica": {
+        "top": 450,
+        "bottom": 528,
+        "yAbajo": -167
+      },
+      "K": {
+        "top": 528,
+        "bottom": 606,
+        "yAbajo": -89
+      },
+      "pend": {
+        "top": 684,
+        "bottom": 736,
+        "yAbajo": 67
+      },
+      "insulina": {
+        "top": 840,
+        "bottom": 866,
+        "yAbajo": 223
+      },
+      "idBot": {
+        "top": 1126,
+        "bottom": 1178,
+        "yAbajo": 509
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": false,
+        "clinica": false,
+        "K": false,
+        "pend": false,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "clinica": true,
+        "K": true,
+        "pend": false,
+        "insulina": false,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "B-impresion-mlc-6",
+    "diseno": "B",
+    "caso": "impresion",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 1026,
+    "teclado": 180,
+    "pantallas": 1.54,
+    "desplazamiento": 361,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": -266
+      },
+      "sulfas": {
+        "top": 73,
+        "bottom": 160,
+        "yAbajo": -201
+      },
+      "dx": {
+        "top": 160,
+        "bottom": 182,
+        "yAbajo": -114
+      },
+      "clinica": {
+        "top": 313,
+        "bottom": 378,
+        "yAbajo": 39
+      },
+      "K": {
+        "top": 378,
+        "bottom": 422,
+        "yAbajo": 104
+      },
+      "pend": {
+        "top": 465,
+        "bottom": 487,
+        "yAbajo": 191
+      },
+      "insulina": {
+        "top": 574,
+        "bottom": 596,
+        "yAbajo": 300
+      },
+      "idBot": {
+        "top": 792,
+        "bottom": 835,
+        "yAbajo": 517
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "sulfas": false,
+        "dx": false,
+        "clinica": false,
+        "K": true,
+        "pend": true,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "sulfas": true,
+        "dx": true,
+        "clinica": true,
+        "K": true,
+        "pend": true,
+        "insulina": true,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "B-impresion-mlc-6",
+    "diseno": "B",
+    "caso": "impresion",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 1369,
+    "teclado": 180,
+    "pantallas": 2.06,
+    "desplazamiento": 704,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": -609
+      },
+      "sulfas": {
+        "top": 112,
+        "bottom": 242,
+        "yAbajo": -505
+      },
+      "dx": {
+        "top": 242,
+        "bottom": 268,
+        "yAbajo": -375
+      },
+      "clinica": {
+        "top": 450,
+        "bottom": 528,
+        "yAbajo": -167
+      },
+      "K": {
+        "top": 528,
+        "bottom": 606,
+        "yAbajo": -89
+      },
+      "pend": {
+        "top": 684,
+        "bottom": 736,
+        "yAbajo": 67
+      },
+      "insulina": {
+        "top": 840,
+        "bottom": 866,
+        "yAbajo": 223
+      },
+      "idBot": {
+        "top": 1126,
+        "bottom": 1178,
+        "yAbajo": 509
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "sulfas": false,
+        "dx": false,
+        "clinica": false,
+        "K": false,
+        "pend": false,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "sulfas": true,
+        "dx": true,
+        "clinica": true,
+        "K": true,
+        "pend": false,
+        "insulina": false,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "actual-sindatos-mlc-6",
+    "diseno": "actual",
+    "caso": "sindatos",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 765,
+    "teclado": 180,
+    "pantallas": 1.15,
+    "desplazamiento": 100,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": -5
+      },
+      "dx": {
+        "top": 73,
+        "bottom": 95,
+        "yAbajo": 60
+      },
+      "sulfas": {
+        "top": 182,
+        "bottom": 269,
+        "yAbajo": 169
+      },
+      "pend": {
+        "top": 291,
+        "bottom": 313,
+        "yAbajo": 278
+      },
+      "insulina": {
+        "top": 400,
+        "bottom": 422,
+        "yAbajo": 387
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": true,
+        "pend": true,
+        "insulina": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "pend": true,
+        "insulina": true
+      }
+    },
+    "recortados": [
+      "✏️ Editar ficha"
+    ],
+    "botonMin": 111
+  },
+  {
+    "id": "actual-sindatos-mlc-6",
+    "diseno": "actual",
+    "caso": "sindatos",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 1031,
+    "teclado": 180,
+    "pantallas": 1.55,
+    "desplazamiento": 366,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": -271
+      },
+      "dx": {
+        "top": 112,
+        "bottom": 138,
+        "yAbajo": -167
+      },
+      "sulfas": {
+        "top": 268,
+        "bottom": 398,
+        "yAbajo": -11
+      },
+      "pend": {
+        "top": 450,
+        "bottom": 502,
+        "yAbajo": 171
+      },
+      "insulina": {
+        "top": 606,
+        "bottom": 632,
+        "yAbajo": 327
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": false,
+        "pend": true,
+        "insulina": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "pend": true,
+        "insulina": true
+      }
+    },
+    "recortados": [
+      "✏️ Editar ficha"
+    ],
+    "botonMin": 111
+  },
+  {
+    "id": "A-sindatos-mlc-6",
+    "diseno": "A",
+    "caso": "sindatos",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 917,
+    "teclado": 180,
+    "pantallas": 1.38,
+    "desplazamiento": 252,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": -157
+      },
+      "dx": {
+        "top": 73,
+        "bottom": 95,
+        "yAbajo": -92
+      },
+      "sulfas": {
+        "top": 182,
+        "bottom": 269,
+        "yAbajo": 17
+      },
+      "pend": {
+        "top": 356,
+        "bottom": 378,
+        "yAbajo": 191
+      },
+      "insulina": {
+        "top": 465,
+        "bottom": 487,
+        "yAbajo": 300
+      },
+      "idBot": {
+        "top": 683,
+        "bottom": 726,
+        "yAbajo": 517
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": false,
+        "pend": true,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "pend": true,
+        "insulina": true,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "A-sindatos-mlc-6",
+    "diseno": "A",
+    "caso": "sindatos",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 1187,
+    "teclado": 180,
+    "pantallas": 1.78,
+    "desplazamiento": 522,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": -427
+      },
+      "dx": {
+        "top": 112,
+        "bottom": 138,
+        "yAbajo": -323
+      },
+      "sulfas": {
+        "top": 268,
+        "bottom": 398,
+        "yAbajo": -167
+      },
+      "pend": {
+        "top": 502,
+        "bottom": 554,
+        "yAbajo": 67
+      },
+      "insulina": {
+        "top": 658,
+        "bottom": 684,
+        "yAbajo": 223
+      },
+      "idBot": {
+        "top": 944,
+        "bottom": 996,
+        "yAbajo": 509
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": false,
+        "pend": false,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "pend": true,
+        "insulina": false,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "B-sindatos-mlc-6",
+    "diseno": "B",
+    "caso": "sindatos",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 917,
+    "teclado": 180,
+    "pantallas": 1.38,
+    "desplazamiento": 252,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": -157
+      },
+      "sulfas": {
+        "top": 73,
+        "bottom": 160,
+        "yAbajo": -92
+      },
+      "dx": {
+        "top": 160,
+        "bottom": 182,
+        "yAbajo": -5
+      },
+      "pend": {
+        "top": 356,
+        "bottom": 378,
+        "yAbajo": 191
+      },
+      "insulina": {
+        "top": 465,
+        "bottom": 487,
+        "yAbajo": 300
+      },
+      "idBot": {
+        "top": 683,
+        "bottom": 726,
+        "yAbajo": 517
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "sulfas": false,
+        "dx": false,
+        "pend": true,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "sulfas": true,
+        "dx": true,
+        "pend": true,
+        "insulina": true,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "B-sindatos-mlc-6",
+    "diseno": "B",
+    "caso": "sindatos",
+    "paciente": "MLC",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 1187,
+    "teclado": 180,
+    "pantallas": 1.78,
+    "desplazamiento": 522,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": -427
+      },
+      "sulfas": {
+        "top": 112,
+        "bottom": 242,
+        "yAbajo": -323
+      },
+      "dx": {
+        "top": 242,
+        "bottom": 268,
+        "yAbajo": -193
+      },
+      "pend": {
+        "top": 502,
+        "bottom": 554,
+        "yAbajo": 67
+      },
+      "insulina": {
+        "top": 658,
+        "bottom": 684,
+        "yAbajo": 223
+      },
+      "idBot": {
+        "top": 944,
+        "bottom": 996,
+        "yAbajo": 509
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "sulfas": false,
+        "dx": false,
+        "pend": false,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "sulfas": true,
+        "dx": true,
+        "pend": true,
+        "insulina": false,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "actual-labs-jrm-6",
+    "diseno": "actual",
+    "caso": "labs",
+    "paciente": "JRM",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 634,
+    "teclado": 180,
+    "pantallas": 0.95,
+    "desplazamiento": 0,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": 126
+      },
+      "dx": {
+        "top": 73,
+        "bottom": 95,
+        "yAbajo": 191
+      },
+      "clinica": {
+        "top": 247,
+        "bottom": 313,
+        "yAbajo": 365
+      },
+      "pend": {
+        "top": 378,
+        "bottom": 400,
+        "yAbajo": 496
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": true,
+        "dx": true,
+        "clinica": true,
+        "pend": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "clinica": true,
+        "pend": true
+      }
+    },
+    "recortados": [
+      "✏️ Editar ficha"
+    ],
+    "botonMin": 111
+  },
+  {
+    "id": "actual-labs-jrm-6",
+    "diseno": "actual",
+    "caso": "labs",
+    "paciente": "JRM",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 849,
+    "teclado": 180,
+    "pantallas": 1.28,
+    "desplazamiento": 184,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": -89
+      },
+      "dx": {
+        "top": 112,
+        "bottom": 138,
+        "yAbajo": 15
+      },
+      "clinica": {
+        "top": 398,
+        "bottom": 476,
+        "yAbajo": 301
+      },
+      "pend": {
+        "top": 554,
+        "bottom": 606,
+        "yAbajo": 457
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "clinica": true,
+        "pend": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "clinica": true,
+        "pend": true
+      }
+    },
+    "recortados": [
+      "✏️ Editar ficha"
+    ],
+    "botonMin": 111
+  },
+  {
+    "id": "A-labs-jrm-6",
+    "diseno": "A",
+    "caso": "labs",
+    "paciente": "JRM",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 743,
+    "teclado": 180,
+    "pantallas": 1.12,
+    "desplazamiento": 78,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": 17
+      },
+      "dx": {
+        "top": 73,
+        "bottom": 95,
+        "yAbajo": 82
+      },
+      "clinica": {
+        "top": 226,
+        "bottom": 291,
+        "yAbajo": 235
+      },
+      "pend": {
+        "top": 378,
+        "bottom": 400,
+        "yAbajo": 387
+      },
+      "idBot": {
+        "top": 509,
+        "bottom": 552,
+        "yAbajo": 517
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "clinica": true,
+        "pend": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "clinica": true,
+        "pend": true,
+        "idBot": true
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "A-labs-jrm-6",
+    "diseno": "A",
+    "caso": "labs",
+    "paciente": "JRM",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 979,
+    "teclado": 180,
+    "pantallas": 1.47,
+    "desplazamiento": 314,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": -219
+      },
+      "dx": {
+        "top": 112,
+        "bottom": 138,
+        "yAbajo": -115
+      },
+      "clinica": {
+        "top": 346,
+        "bottom": 424,
+        "yAbajo": 119
+      },
+      "pend": {
+        "top": 554,
+        "bottom": 606,
+        "yAbajo": 327
+      },
+      "idBot": {
+        "top": 736,
+        "bottom": 788,
+        "yAbajo": 509
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "clinica": true,
+        "pend": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "clinica": true,
+        "pend": true,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "B-labs-jrm-6",
+    "diseno": "B",
+    "caso": "labs",
+    "paciente": "JRM",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 743,
+    "teclado": 180,
+    "pantallas": 1.12,
+    "desplazamiento": 78,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": 17
+      },
+      "dx": {
+        "top": 160,
+        "bottom": 182,
+        "yAbajo": 169
+      },
+      "clinica": {
+        "top": 226,
+        "bottom": 291,
+        "yAbajo": 235
+      },
+      "pend": {
+        "top": 378,
+        "bottom": 400,
+        "yAbajo": 387
+      },
+      "idBot": {
+        "top": 509,
+        "bottom": 552,
+        "yAbajo": 517
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": true,
+        "clinica": true,
+        "pend": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "clinica": true,
+        "pend": true,
+        "idBot": true
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "B-labs-jrm-6",
+    "diseno": "B",
+    "caso": "labs",
+    "paciente": "JRM",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 979,
+    "teclado": 180,
+    "pantallas": 1.47,
+    "desplazamiento": 314,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": -219
+      },
+      "dx": {
+        "top": 242,
+        "bottom": 268,
+        "yAbajo": 15
+      },
+      "clinica": {
+        "top": 346,
+        "bottom": 424,
+        "yAbajo": 119
+      },
+      "pend": {
+        "top": 554,
+        "bottom": 606,
+        "yAbajo": 327
+      },
+      "idBot": {
+        "top": 736,
+        "bottom": 788,
+        "yAbajo": 509
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "clinica": true,
+        "pend": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "clinica": true,
+        "pend": true,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "sub-pend-jrm",
+    "diseno": "sub",
+    "caso": "labs",
+    "paciente": "JRM",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 438,
+    "teclado": 180,
+    "pantallas": 0.66,
+    "desplazamiento": 0,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": 322
+      },
+      "pend": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": 322
+      },
+      "manana": {
+        "top": 117,
+        "bottom": 160,
+        "yAbajo": 430
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": true,
+        "pend": true,
+        "manana": true
+      },
+      "arriba": {
+        "idTop": true,
+        "pend": true,
+        "manana": true
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "sub-pend-jrm",
+    "diseno": "sub",
+    "caso": "labs",
+    "paciente": "JRM",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 485,
+    "teclado": 180,
+    "pantallas": 0.73,
+    "desplazamiento": 0,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 34,
+        "yAbajo": 275
+      },
+      "pend": {
+        "top": 8,
+        "bottom": 34,
+        "yAbajo": 275
+      },
+      "manana": {
+        "top": 138,
+        "bottom": 190,
+        "yAbajo": 405
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": true,
+        "pend": true,
+        "manana": true
+      },
+      "arriba": {
+        "idTop": true,
+        "pend": true,
+        "manana": true
+      }
+    },
+    "recortados": [
+      "2 · mañ. 07:00"
+    ],
+    "botonMin": 111
+  },
+  {
+    "id": "actual-labs-ghi-6",
+    "diseno": "actual",
+    "caso": "labs",
+    "paciente": "GHI",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 482,
+    "teclado": 180,
+    "pantallas": 0.72,
+    "desplazamiento": 0,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": 278
+      },
+      "dx": {
+        "top": 52,
+        "bottom": 73,
+        "yAbajo": 322
+      },
+      "pend": {
+        "top": 182,
+        "bottom": 204,
+        "yAbajo": 452
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": true,
+        "dx": true,
+        "pend": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "pend": true
+      }
+    },
+    "recortados": [
+      "✏️ Editar ficha"
+    ],
+    "botonMin": 111
+  },
+  {
+    "id": "actual-labs-ghi-6",
+    "diseno": "actual",
+    "caso": "labs",
+    "paciente": "GHI",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 693,
+    "teclado": 180,
+    "pantallas": 1.04,
+    "desplazamiento": 28,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": 67
+      },
+      "dx": {
+        "top": 86,
+        "bottom": 112,
+        "yAbajo": 145
+      },
+      "pend": {
+        "top": 346,
+        "bottom": 372,
+        "yAbajo": 405
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": true,
+        "pend": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "pend": true
+      }
+    },
+    "recortados": [
+      "✏️ Editar ficha"
+    ],
+    "botonMin": 111
+  },
+  {
+    "id": "A-labs-ghi-6",
+    "diseno": "A",
+    "caso": "labs",
+    "paciente": "GHI",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 547,
+    "teclado": 180,
+    "pantallas": 0.82,
+    "desplazamiento": 0,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": 213
+      },
+      "dx": {
+        "top": 52,
+        "bottom": 73,
+        "yAbajo": 256
+      },
+      "pend": {
+        "top": 226,
+        "bottom": 247,
+        "yAbajo": 430
+      },
+      "idBot": {
+        "top": 313,
+        "bottom": 356,
+        "yAbajo": 517
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": true,
+        "dx": true,
+        "pend": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "pend": true,
+        "idBot": true
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "A-labs-ghi-6",
+    "diseno": "A",
+    "caso": "labs",
+    "paciente": "GHI",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 693,
+    "teclado": 180,
+    "pantallas": 1.04,
+    "desplazamiento": 28,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": 67
+      },
+      "dx": {
+        "top": 86,
+        "bottom": 112,
+        "yAbajo": 145
+      },
+      "pend": {
+        "top": 346,
+        "bottom": 372,
+        "yAbajo": 405
+      },
+      "idBot": {
+        "top": 450,
+        "bottom": 502,
+        "yAbajo": 509
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": true,
+        "pend": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "pend": true,
+        "idBot": true
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "B-labs-ghi-6",
+    "diseno": "B",
+    "caso": "labs",
+    "paciente": "GHI",
+    "pacientes": 6,
+    "letra": "normal",
+    "alto": 547,
+    "teclado": 180,
+    "pantallas": 0.82,
+    "desplazamiento": 0,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": 213
+      },
+      "dx": {
+        "top": 95,
+        "bottom": 117,
+        "yAbajo": 300
+      },
+      "pend": {
+        "top": 226,
+        "bottom": 247,
+        "yAbajo": 430
+      },
+      "idBot": {
+        "top": 313,
+        "bottom": 356,
+        "yAbajo": 517
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": true,
+        "dx": true,
+        "pend": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "pend": true,
+        "idBot": true
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "B-labs-ghi-6",
+    "diseno": "B",
+    "caso": "labs",
+    "paciente": "GHI",
+    "pacientes": 6,
+    "letra": "grande",
+    "alto": 693,
+    "teclado": 180,
+    "pantallas": 1.04,
+    "desplazamiento": 28,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": 67
+      },
+      "dx": {
+        "top": 164,
+        "bottom": 190,
+        "yAbajo": 223
+      },
+      "pend": {
+        "top": 346,
+        "bottom": 372,
+        "yAbajo": 405
+      },
+      "idBot": {
+        "top": 450,
+        "bottom": 502,
+        "yAbajo": 509
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": true,
+        "pend": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "pend": true,
+        "idBot": true
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "actual-labs-mlc-12",
+    "diseno": "actual",
+    "caso": "labs",
+    "paciente": "MLC",
+    "pacientes": 12,
+    "letra": "normal",
+    "alto": 852,
+    "teclado": 180,
+    "pantallas": 1.28,
+    "desplazamiento": 187,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": -92
+      },
+      "dx": {
+        "top": 73,
+        "bottom": 95,
+        "yAbajo": -27
+      },
+      "sulfas": {
+        "top": 182,
+        "bottom": 269,
+        "yAbajo": 82
+      },
+      "K": {
+        "top": 334,
+        "bottom": 356,
+        "yAbajo": 235
+      },
+      "pend": {
+        "top": 378,
+        "bottom": 400,
+        "yAbajo": 278
+      },
+      "insulina": {
+        "top": 487,
+        "bottom": 509,
+        "yAbajo": 387
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": false,
+        "K": true,
+        "pend": true,
+        "insulina": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "K": true,
+        "pend": true,
+        "insulina": true
+      }
+    },
+    "recortados": [
+      "✏️ Editar ficha"
+    ],
+    "botonMin": 111
+  },
+  {
+    "id": "actual-labs-mlc-12",
+    "diseno": "actual",
+    "caso": "labs",
+    "paciente": "MLC",
+    "pacientes": 12,
+    "letra": "grande",
+    "alto": 1161,
+    "teclado": 180,
+    "pantallas": 1.75,
+    "desplazamiento": 496,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": -401
+      },
+      "dx": {
+        "top": 112,
+        "bottom": 138,
+        "yAbajo": -297
+      },
+      "sulfas": {
+        "top": 268,
+        "bottom": 398,
+        "yAbajo": -141
+      },
+      "K": {
+        "top": 502,
+        "bottom": 554,
+        "yAbajo": 93
+      },
+      "pend": {
+        "top": 580,
+        "bottom": 632,
+        "yAbajo": 171
+      },
+      "insulina": {
+        "top": 736,
+        "bottom": 762,
+        "yAbajo": 327
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": false,
+        "K": false,
+        "pend": true,
+        "insulina": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "K": true,
+        "pend": true,
+        "insulina": false
+      }
+    },
+    "recortados": [
+      "✏️ Editar ficha"
+    ],
+    "botonMin": 111
+  },
+  {
+    "id": "A-labs-mlc-12",
+    "diseno": "A",
+    "caso": "labs",
+    "paciente": "MLC",
+    "pacientes": 12,
+    "letra": "normal",
+    "alto": 939,
+    "teclado": 180,
+    "pantallas": 1.41,
+    "desplazamiento": 274,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": -179
+      },
+      "dx": {
+        "top": 73,
+        "bottom": 95,
+        "yAbajo": -114
+      },
+      "sulfas": {
+        "top": 182,
+        "bottom": 269,
+        "yAbajo": -5
+      },
+      "clinica": {
+        "top": 269,
+        "bottom": 334,
+        "yAbajo": 82
+      },
+      "K": {
+        "top": 334,
+        "bottom": 378,
+        "yAbajo": 147
+      },
+      "pend": {
+        "top": 378,
+        "bottom": 400,
+        "yAbajo": 191
+      },
+      "insulina": {
+        "top": 487,
+        "bottom": 509,
+        "yAbajo": 300
+      },
+      "idBot": {
+        "top": 705,
+        "bottom": 748,
+        "yAbajo": 517
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": false,
+        "clinica": false,
+        "K": true,
+        "pend": true,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "clinica": true,
+        "K": true,
+        "pend": true,
+        "insulina": true,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "A-labs-mlc-12",
+    "diseno": "A",
+    "caso": "labs",
+    "paciente": "MLC",
+    "pacientes": 12,
+    "letra": "grande",
+    "alto": 1239,
+    "teclado": 180,
+    "pantallas": 1.86,
+    "desplazamiento": 574,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": -479
+      },
+      "dx": {
+        "top": 112,
+        "bottom": 138,
+        "yAbajo": -375
+      },
+      "sulfas": {
+        "top": 268,
+        "bottom": 398,
+        "yAbajo": -219
+      },
+      "clinica": {
+        "top": 398,
+        "bottom": 476,
+        "yAbajo": -89
+      },
+      "K": {
+        "top": 476,
+        "bottom": 554,
+        "yAbajo": -11
+      },
+      "pend": {
+        "top": 554,
+        "bottom": 606,
+        "yAbajo": 67
+      },
+      "insulina": {
+        "top": 710,
+        "bottom": 736,
+        "yAbajo": 223
+      },
+      "idBot": {
+        "top": 996,
+        "bottom": 1048,
+        "yAbajo": 509
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "dx": false,
+        "sulfas": false,
+        "clinica": false,
+        "K": false,
+        "pend": false,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "dx": true,
+        "sulfas": true,
+        "clinica": true,
+        "K": true,
+        "pend": true,
+        "insulina": false,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "B-labs-mlc-12",
+    "diseno": "B",
+    "caso": "labs",
+    "paciente": "MLC",
+    "pacientes": 12,
+    "letra": "normal",
+    "alto": 939,
+    "teclado": 180,
+    "pantallas": 1.41,
+    "desplazamiento": 274,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 30,
+        "yAbajo": -179
+      },
+      "sulfas": {
+        "top": 73,
+        "bottom": 160,
+        "yAbajo": -114
+      },
+      "dx": {
+        "top": 160,
+        "bottom": 182,
+        "yAbajo": -27
+      },
+      "clinica": {
+        "top": 269,
+        "bottom": 334,
+        "yAbajo": 82
+      },
+      "K": {
+        "top": 334,
+        "bottom": 378,
+        "yAbajo": 147
+      },
+      "pend": {
+        "top": 378,
+        "bottom": 400,
+        "yAbajo": 191
+      },
+      "insulina": {
+        "top": 487,
+        "bottom": 509,
+        "yAbajo": 300
+      },
+      "idBot": {
+        "top": 705,
+        "bottom": 748,
+        "yAbajo": 517
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "sulfas": false,
+        "dx": false,
+        "clinica": false,
+        "K": true,
+        "pend": true,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "sulfas": true,
+        "dx": true,
+        "clinica": true,
+        "K": true,
+        "pend": true,
+        "insulina": true,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  },
+  {
+    "id": "B-labs-mlc-12",
+    "diseno": "B",
+    "caso": "labs",
+    "paciente": "MLC",
+    "pacientes": 12,
+    "letra": "grande",
+    "alto": 1239,
+    "teclado": 180,
+    "pantallas": 1.86,
+    "desplazamiento": 574,
+    "marcas": {
+      "idTop": {
+        "top": 8,
+        "bottom": 60,
+        "yAbajo": -479
+      },
+      "sulfas": {
+        "top": 112,
+        "bottom": 242,
+        "yAbajo": -375
+      },
+      "dx": {
+        "top": 242,
+        "bottom": 268,
+        "yAbajo": -245
+      },
+      "clinica": {
+        "top": 398,
+        "bottom": 476,
+        "yAbajo": -89
+      },
+      "K": {
+        "top": 476,
+        "bottom": 554,
+        "yAbajo": -11
+      },
+      "pend": {
+        "top": 554,
+        "bottom": 606,
+        "yAbajo": 67
+      },
+      "insulina": {
+        "top": 710,
+        "bottom": 736,
+        "yAbajo": 223
+      },
+      "idBot": {
+        "top": 996,
+        "bottom": 1048,
+        "yAbajo": 509
+      }
+    },
+    "visible": {
+      "abajo": {
+        "idTop": false,
+        "sulfas": false,
+        "dx": false,
+        "clinica": false,
+        "K": false,
+        "pend": false,
+        "insulina": true,
+        "idBot": true
+      },
+      "arriba": {
+        "idTop": true,
+        "sulfas": true,
+        "dx": true,
+        "clinica": true,
+        "K": true,
+        "pend": true,
+        "insulina": false,
+        "idBot": false
+      }
+    },
+    "recortados": [],
+    "botonMin": 111
+  }
+]

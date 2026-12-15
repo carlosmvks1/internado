@@ -1,0 +1,62 @@
+{
+  "parse_mode": "HTML",
+  "text": "<b>📋 Pendientes · Cama 2 · MLC</b>\n7 pendientes · ⏸ 1 en espera\n\n1. a las <b>08:00</b> · ECG de control si K &gt; 5.5 mEq/L\n2. antes de las <b>08:30</b> · Ajustar esquema de insulina NPH\n   solo con el residente\n   si la glucometría preprandial pasa de 250 mg/dL\n3. a las <b>09:00</b> · Glucometría capilar\n4. antes de las <b>09:30</b> · Pesar a la paciente en ayunas\n5. a las <b>14:00</b> · Repetir K sérico\n6. mañana antes de las <b>06:00</b> · Perfil renal de control\n7. Hablar con trabajo social sobre el alta\n8. ⏸ Ecocardiograma: confirmar cupo con cardiología · sin seguimiento\n\n⚠️ 1 tarea anotada solo como «Cama 2» o «MLC», sin vincular: no se atribuye a MLC. Está en ⚠️ Sin vincular.",
+  "reply_markup": {
+    "inline_keyboard": [
+      [
+        {
+          "text": "1 · 08:00",
+          "callback_data": "t:v:5::P2"
+        },
+        {
+          "text": "2 · 08:30",
+          "callback_data": "t:v:6::P2"
+        },
+        {
+          "text": "3 · 09:00",
+          "callback_data": "t:v:7::P2"
+        }
+      ],
+      [
+        {
+          "text": "4 · 09:30",
+          "callback_data": "t:v:8::P2"
+        },
+        {
+          "text": "5 · 14:00",
+          "callback_data": "t:v:9::P2"
+        },
+        {
+          "text": "6 · mañ. 06:00",
+          "callback_data": "t:v:10::P2"
+        }
+      ],
+      [
+        {
+          "text": "7 · sin hora",
+          "callback_data": "t:v:11::P2"
+        },
+        {
+          "text": "8 · ⏸",
+          "callback_data": "t:v:12::P2"
+        }
+      ],
+      [
+        {
+          "text": "➕ Pendiente",
+          "callback_data": "f:w:2:t"
+        },
+        {
+          "text": "⬅ Cama 2 · MLC",
+          "callback_data": "f:f:2:"
+        }
+      ],
+      [
+        {
+          "text": "🗂 Ronda",
+          "callback_data": "v:a:1"
+        }
+      ]
+    ]
+  }
+}
