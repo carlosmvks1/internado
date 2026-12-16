@@ -540,3 +540,124 @@ test("F1-15 · día de internación: solo fechas calendario existentes; si no, s
   await g.h.deps.repo.setRecordField(g.episodeId, "admitted_on", "30/11", now);
   assert.match((await g.send("/ronda 1")).text, /día 16/);
 });
+
+test("Pase · orden oral, anotaciones separadas, corte explícito y resultado tardío", async () => {
+  const s = await seed();
+  const f = await s.send("/ronda 1");
+  const open = s.btnOf(f, /Presentar en el pase/);
+  const add = async (arg:string,text:string) => {
+    await s.press(f.id, `f:w:${s.ep.jrm}:${arg}`);
+    await handleUpdate(replyTo(s.h.tg.sent.at(-1)!.id,text,s.h.clock.now),s.h.deps);
+  };
+  await add("a","Refiere menos tos");
+  await add("x","Hallazgo de examen");
+  await add("r","Sodio: 139 mmol/L");
+  const first = await s.press(f.id, open);
+  const order = ["CAMA 1", "58 años", "Día hospitalario 4", "Diagnósticos", "I. Anamnesis", "Refiere menos tos", "II. Examen físico", "Hallazgo de examen", "III. Novedades", "IV. Pendientes"];
+  let pos=-1;
+  for(const word of order) {
+    const next=first.text.indexOf(word);
+    assert.ok(next>pos,word+" en "+first.text);
+    pos=next;
+  }
+  assert.doesNotMatch(first.text,/reclamar hemograma/);
+  const done=s.btnOf(first,/Marcar presentado/);
+  const oral=await s.press(f.id,s.btnOf(first,"Guion oral"));
+  assert.match(oral.text,/Refiere menos tos/);
+  const repo=s.h.deps.repo;
+  assert.equal(await repo.lastRound(s.ep.jrm),null);
+  await add("i","Revisar con el equipo");
+  await s.press(f.id,done);
+  assert.equal(await repo.lastRound(s.ep.jrm),null);
+  const updated=await s.press(f.id,open);
+  const revised=s.btnOf(updated,/Marcar presentado/);
+  await s.press(f.id,revised);
+  assert.ok(await repo.lastRound(s.ep.jrm));
+  await s.press(f.id,revised);
+  assert.equal((await repo.recordEvents(s.ep.jrm)).filter(x=>x.field==="pase_presentado").length,1);
+  s.h.clock.now=new Date("2026-12-15T14:00:00Z");
+  await repo.insertEntry({chatId:CHAT,episodeId:s.ep.jrm,kind:"resultado",source:"expediente",text:"Panel <A> & B negativo",observedAt:NOW,noteId:null},s.h.clock.now);
+  await add("r","Sodio: 140 mmol/L");
+  const next=await s.press(f.id,open);
+  assert.match(next.text,/Seguimiento/);
+  assert.match(next.text,/140 mmol\/L.*Previo 139 mmol\/L/);
+  assert.match(next.text,/Panel <A> & B negativo/);
+  assert.doesNotMatch(next.text,/Refiere menos tos|Hallazgo de examen|Glucometría 286/);
+  const {pase}=await import("../src/pase");
+  const {loadBoard}=await import("../src/f1Flow");
+  const v=pase({board:await loadBoard(CHAT,s.h.deps),episode:(await repo.getEpisode(s.ep.jrm))!,entries:await repo.listEntries(s.ep.jrm)},await repo.lastRound(s.ep.jrm));
+  assert.match(v.rich,/<table bordered compact>/);
+  assert.match(v.rich,/Panel &lt;A&gt; &amp; B negativo/);
+  assert.match(v.rich,/expediente/);
+});
+
+test("Pase · un botón antiguo no salta al nuevo ocupante ni registra un egresado",async()=>{
+  const s=await seed();
+  const f=await s.send("/ronda 4");
+  const repo=s.h.deps.repo;
+  assert.equal(await repo.markRound(CHAT,s.ep.def,0,NOW),false);
+  assert.equal(await repo.markRound(CHAT+1,s.ep.ghi,0,NOW),false);
+  await s.press(f.id,`f:s:${s.ep.def}:`);
+  assert.equal(await repo.lastRound(s.ep.ghi),null);
+  assert.doesNotMatch(s.screen(f.id).text,/Primer pase/);
+});
+
+test("Pase · Telegram usa rich_message y ante rechazo conserva el texto y botones",async()=>{
+  const calls:any[]=[];
+  const tg=new HttpTelegramClient("fake",async(_url,init)=>{
+    calls.push(JSON.parse(String(init?.body)));
+    return calls.length===1 ? Response.json({ok:false,description:"bad rich format"},{status:400}):Response.json({ok:true,result:true});
+  });
+  await tg.editMessage(CHAT,1,"Texto íntegro",[[{text:"Ficha",callback_data:"f:f:1:"}]],undefined,{rich:"<h2>Prueba</h2>"});
+  assert.equal(calls[0].rich_message.html,"<h2>Prueba</h2>");
+  assert.equal(calls[0].text,undefined);
+  assert.equal(calls[1].text,"Texto íntegro");
+  assert.deepEqual(calls[0].reply_markup,calls[1].reply_markup);
+});
+
+test("Pase · páginas con identidad y diagnósticos, texto íntegro y corte al final", async () => {
+  const s=await seed();
+  const repo=s.h.deps.repo;
+  for(let i=0;i<9;i++) await repo.insertEntry({
+    chatId:CHAT, episodeId:s.ep.jrm, kind:"clinico",section:"examen",source:"propio",
+    text:"Dato "+i+" "+ "x".repeat(920),observedAt:NOW,noteId:null
+  },NOW);
+  const f=await s.send("/ronda 1");
+  let v=await s.press(f.id,s.btnOf(f,/Presentar en el pase/));
+  const seen:string[]=[];
+  for(let i=0;i<20;i++) {
+    checkView(v,"pase "+i);
+    assert.match(v.text,/CAMA 1 · JRM/);
+    assert.match(v.text,/Día hospitalario 4/);
+    assert.match(v.text,/Neumonía adquirida/);
+    seen.push(v.text);
+    if(!v.keyboard.flat().some(x=>x.text.includes("Siguiente"))) break;
+    assert.ok(!v.keyboard.flat().some(x=>x.text.includes("Marcar presentado")));
+    v=await s.press(f.id,s.btnOf(v,/Siguiente/));
+  }
+  assert.ok(seen.length>2 && seen.length<20);
+  assert.ok(s.btnOf(v,/Marcar presentado/));
+  for(let i=0;i<9;i++) assert.equal(seen.filter(x=>x.includes("Dato "+i+" "+"x".repeat(920))).length,1);
+});
+
+test("Pase · fuentes separadas, nueva unidad y resultados libres en un mismo minuto",async()=>{
+  const s=await seed();
+  const repo=s.h.deps.repo;
+  const add=(text:string,source:"propio"|"expediente"|"resultado",at:Date)=>repo.insertEntry({
+    chatId:CHAT,episodeId:s.ep.jrm,kind:"resultado",source,text,observedAt:at,noteId:null
+  },at);
+  const prev=await add("Ejemplo: 2 mg/L","propio",NOW);
+  assert.ok(await repo.markRound(CHAT,s.ep.jrm,prev,NOW));
+  const time=new Date(NOW.getTime()+60000);
+  await add("Ejemplo: 3 g/L","expediente",time);
+  await add("Texto A","resultado",time);
+  await add("Texto B","propio",time);
+  await add("Texto C","expediente",time);
+  const f=await s.send("/ronda 1");
+  const v=await s.press(f.id,s.btnOf(f,/Presentar en el pase/));
+  assert.doesNotMatch(v.text,/2 mg\/L/);
+  assert.match(v.text,/3 g\/L .*expediente/);
+  assert.match(v.text,/resultado\nTexto A/);
+  assert.match(v.text,/propio\nTexto B/);
+  assert.match(v.text,/expediente\nTexto C/);
+});

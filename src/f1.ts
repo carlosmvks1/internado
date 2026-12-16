@@ -552,6 +552,7 @@ export function fichaF1(f: FichaInput, banner?: F1Banner): View {
     [btn("📈 Evolución", fichaCb("e", e.id)), btn(`📋 Pendientes ${open.length}`, viewCb("P", e.id))],
   ];
   if (active) {
+    kb.unshift([btn("🗣 Presentar en el pase", fichaCb("s", e.id))]);
     kb.push([btn("📝 Anotar", fichaCb("n", e.id)), btn("✏️ Editar ficha", `p:v:${e.id}:`), ...miniBtn(b.data.miniAppUrl, `?ficha=${e.id}`)]);
     const i = b.perEpisode.findIndex((x) => x.e.id === e.id);
     const N = b.perEpisode.length;
@@ -680,6 +681,8 @@ export function evolucionF1(b: F1Board, e: EpisodeView, entries: Entry[], tasks:
 // ───────────── Anotar desde la ficha ─────────────
 
 export const F1_NOTE_KINDS: [string, string][] = [
+  ["a", "Anamnesis"],
+  ["x", "Examen físico"],
   ["c", "🩺 Dato clínico del pase"],
   ["e", "📁 Del expediente"],
   ["p", "💭 Lo que sospecha el Dr"],

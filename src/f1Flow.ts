@@ -28,6 +28,7 @@ import {
 import type { EpisodeView } from "./patients";
 import { activeFollowup } from "./reminders";
 import { buildRonda, loadRonda } from "./ronda";
+import { pase } from "./pase";
 import { esc } from "./telegram";
 
 type Answer = (text?: string) => Promise<void>;
@@ -129,6 +130,32 @@ export async function handleF1Button(
   if (!e || e.chat_id !== chatId) return answer("No encontrado.");
   const tz = deps.config.timeZone;
   switch (op) {
+    case "s":
+    case "g":
+    case "z": {
+      if (e.status !== "activo") return answer("Este ingreso ya no está activo.");
+      if (op === "z") {
+        if (!arg || !/^\d+$/.test(arg)) return answer("Volvé a abrir el pase.");
+        const saved = await deps.repo.markRound(chatId, id, Number(arg), deps.now());
+        await answer(saved ? "Pase registrado." : "El pase cambió o ya fue registrado. Revisá la ficha.");
+        await showFicha(chatId, messageId, id, deps);
+        return;
+      }
+      const last = await deps.repo.lastRound(id);
+      const b = await loadBoard(chatId, deps, true);
+      const v = pase({board:b, episode:e, entries:await deps.repo.listEntries(id)}, last, op === "g", Number(arg)||1);
+      await answer();
+      if (messageId) {
+        try {
+          await deps.tg.editMessage(chatId, messageId, v.text, v.keyboard, undefined, {rich:v.rich});
+          return;
+        } catch {
+          // Una edición rechazada no debe dejar al interno leyendo una versión vieja.
+        }
+      }
+      await deps.tg.sendMessage(chatId, v.text, {keyboard:v.keyboard});
+      return;
+    }
     case "f":
       await showFicha(chatId, messageId, id, deps);
       return answer();
@@ -160,7 +187,7 @@ export async function handleF1Button(
         return answer("Este ingreso ya no está activo: no se anota en él.");
       }
       // El pedido lleva el ingreso; la respuesta se guarda solo si ese ingreso sigue activo.
-      const promptId = await deps.tg.sendMessage(chatId, askNoteText(e, kind[1], tz), { forceReply: { placeholder: kind[0] === "t" ? "llevar IC a cardio" : "texto tal cual" } });
+      const promptId = await deps.tg.sendMessage(chatId, askNoteText(e, kind[1], tz) + (arg === "r" ? "\nPara comparar valores, anotá uno por mensaje con nombre, dos puntos, valor y unidad. Ejemplo ficticio: Sodio: 140 mmol/L." : ""), { forceReply: { placeholder: kind[0] === "t" ? "llevar IC a cardio" : "texto tal cual" } });
       await deps.repo.savePatientPrompt(chatId, promptId, { episode_id: id, field: `fnote:${kind[0]}`, view_id: messageId ?? null }, deps.now());
       await showFicha(chatId, messageId, id, deps);
       return answer();

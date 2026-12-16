@@ -1147,14 +1147,27 @@ export class Repo {
     return row!.id;
   }
 
-  /**
-   * Pieza anotada a mano desde la ficha. Idempotente por nota: un reintento de Telegram no la duplica.
-   */
+  /** Corte explícito por ingreso. Las anotaciones tardías tienen un id posterior aunque la muestra sea anterior. */
+  async lastRound(id: number) {
+    return this.db.prepare("SELECT at, CAST(new_value AS INTEGER) AS cursor FROM record_events WHERE episode_id=? AND field='pase_presentado' ORDER BY id DESC LIMIT 1").bind(id).first<{at:string;cursor:number}>();
+  }
+
+  async markRound(chat: number, id: number, cursor: number, at: Date) {
+    const result = await this.db.prepare(`INSERT INTO record_events (patient_id,episode_id,at,field,new_value)
+      SELECT patient_id,id,?,'pase_presentado',? FROM episodes WHERE chat_id=? AND id=? AND status='activo'
+      AND ? = (SELECT COALESCE(MAX(id),0) FROM entries WHERE episode_id=?)
+      AND NOT EXISTS (SELECT 1 FROM record_events WHERE episode_id=? AND field='pase_presentado' AND CAST(new_value AS INTEGER)>=?)`)
+      .bind(at.toISOString(), String(cursor), chat, id, cursor, id, id, cursor).run();
+    return result.meta.changes === 1;
+  }
+
+  /** Un reintento de la misma nota no debe duplicar la pieza. */
   async insertEntry(
     x: {
       chatId: number;
       episodeId: number;
       kind: EntryKind;
+      section?: "anamnesis" | "examen";
       certainty?: Certainty | null;
       source: EntrySource;
       text: string;
@@ -1172,12 +1185,12 @@ export class Repo {
     }
     const r = await this.db
       .prepare(
-        `INSERT INTO entries (chat_id, episode_id, kind, certainty, source, text, quote, observed_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO entries (chat_id, episode_id, kind, certainty, source, text, quote, subject, observed_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         x.chatId, x.episodeId, x.kind, x.kind === "impresion" ? (x.certainty ?? "sospecha") : null, x.source,
-        x.text, x.text, x.observedAt.toISOString(), at.toISOString(),
+        x.text, x.text, x.section ?? null, x.observedAt.toISOString(), at.toISOString(),
       )
       .run();
     const id = r.meta.last_row_id;
@@ -1224,13 +1237,12 @@ export class Repo {
       .bind(episodeId)
       .all<Omit<Entry, "notes">>();
     if (!r.results.length) return [];
-    const ids = r.results.map((x) => x.id);
     const links = await this.db
       .prepare(
         `SELECT l.entry_id, n.text FROM entry_notes l JOIN notes n ON n.id = l.note_id
-         WHERE l.entry_id IN (${ids.map(() => "?").join(",")}) ORDER BY n.sent_at, n.message_id`,
+         WHERE l.entry_id IN (SELECT id FROM entries WHERE episode_id=?) ORDER BY n.sent_at, n.message_id`,
       )
-      .bind(...ids)
+      .bind(episodeId)
       .all<{ entry_id: number; text: string }>();
     return r.results.map((x) => ({ ...x, notes: links.results.filter((l) => l.entry_id === x.id).map((l) => l.text) }));
   }

@@ -52,6 +52,7 @@ export interface SendOptions {
 
 /** Opciones de formato de una edición. */
 export interface EditOptions {
+  rich?: string;
   html?: boolean;
 }
 
@@ -155,6 +156,19 @@ export class HttpTelegramClient implements TelegramClient {
   async editMessage(chatId: number, messageId: number, text: string, keyboard?: Keyboard, miniAppUrl?: string, opts: EditOptions = {}): Promise<void> {
     // F0: nunca recortar en silencio. Un texto que no entra se rechaza aquí y quien llama lo envía
     // como mensajes nuevos (sendMessage lo divide por líneas sin perder nada).
+    if (opts.rich) {
+      try {
+        await this.call("editMessageText", {
+          chat_id: chatId, message_id: messageId, rich_message: { html: opts.rich },
+          reply_markup: inlineKeyboard(keyboard, miniAppUrl),
+        });
+        return;
+      } catch (err) {
+        if (!(err instanceof TelegramApiError) || err.status !== 400) throw err;
+        if (/not modified/i.test(err.description)) return;
+        // Clientes/versiones sin formato enriquecido: el mismo contenido en texto plano.
+      }
+    }
     if (text.length > MAX_MESSAGE_LENGTH) throw new TelegramApiError("editMessageText", 400, "message is too long");
     try {
       await this.call("editMessageText", {

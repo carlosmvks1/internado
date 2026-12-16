@@ -106,7 +106,8 @@ async function recordLines(e: EpisodeView, deps: Deps): Promise<RecordLine[]> {
   for (const ev of await deps.repo.recordEvents(e.id)) {
     const when = formatDateTime(ev.at, z);
     const text =
-      ev.field === "ingreso" ? `🏥 ${when} ingreso · ${ev.new_value}`
+      ev.field === "pase_presentado" ? `🗣 ${when} pase presentado`
+      : ev.field === "ingreso" ? `🏥 ${when} ingreso · ${ev.new_value}`
       : ev.field === "cama" ? `🛏 ${when} cama ${ev.old_value ?? "(sin cama)"} → ${ev.new_value ?? "(sin cama)"}`
       : ev.field === "egreso" ? `🏁 ${when} egreso · liberó ${ev.old_value}`
       : ev.field === "egreso_corregido" ? `↩ ${when} egreso corregido · ${ev.new_value}`
@@ -458,7 +459,8 @@ export async function applyPatientInput(msg: Message & { text: string }, prompt:
     if (k.kind === "pendiente") {
       await repo.createEpisodeTask(chatId, e.id, e.alias, text, noteId, deps.now());
     } else {
-      await repo.insertEntry({ chatId, episodeId: e.id, kind: k.kind, certainty: k.certainty ?? null, source: k.source, text, observedAt: at, noteId }, deps.now());
+      const section = k === NOTE_KINDS.a ? "anamnesis" : k === NOTE_KINDS.x ? "examen" : undefined;
+      await repo.insertEntry({ chatId, episodeId: e.id, section, kind: k.kind, certainty: k.certainty ?? null, source: k.source, text, observedAt: at, noteId }, deps.now());
     }
     // Tu mensaje queda en el chat (es el texto original); solo se quita el pedido.
     await tg.react(chatId, msg.message_id, "👍").catch(() => undefined);

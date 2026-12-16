@@ -136,6 +136,8 @@ export const FIELD_BY_CODE: Record<string, TextField> = Object.fromEntries(
 
 /** Lo que se anota desde la ficha: código → tipo y fuente (o un pendiente). */
 export const NOTE_KINDS: Record<string, { label: string; kind: EntryKind | "pendiente"; source: EntrySource; certainty?: Certainty }> = {
+  a: { label: "Anamnesis", kind: "clinico", source: "propio" },
+  x: { label: "Examen físico", kind: "clinico", source: "propio" },
   c: { label: "🩺 Dato clínico del pase", kind: "clinico", source: "pase" },
   e: { label: "📁 Del expediente", kind: "clinico", source: "expediente" },
   p: { label: "💭 Lo que sospecha el Dr", kind: "impresion", source: "pase", certainty: "sospecha" },
