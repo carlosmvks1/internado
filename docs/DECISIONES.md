@@ -21,6 +21,22 @@ Este registro separa acuerdos de producto, antecedentes y propuestas. Agrupa las
 | Desarrollo | Priorizar entregas utilizables con comprobaciones independientes. Invertir en riesgos concretos antes de añadir infraestructura. | El usuario quiere entender qué se hizo y evitar trasladar instrucciones entre herramientas o repetir iteraciones sin criterio de cierre. |
 | Cuotas y operación | Trabajar con cuotas incluidas y pruebas locales. No generar gastos ni usar Workers AI sin autorización específica. | La cuota del bot llegó a agotarse durante una evaluación. [Presupuesto histórico](eval/presupuesto.md). |
 
+## Secuencia del pase
+
+**15 de diciembre de 2026 · Honduras. Decisión del propietario para Astra y Claude.** El interno debe poder presentar al paciente leyendo de arriba abajo, incluso después de una interrupción. La presentación oral es una sección propia del ingreso. La ficha clínica conserva la historia completa y la interconsulta responde a la pregunta dirigida a otro servicio. Las tres usan los mismos datos sin exigir volver a anotarlos.
+
+Conservá este orden tanto en pantalla como en la redacción oral, en el primer pase y en el seguimiento.
+
+1. **Datos generales.** Destacá primero la cama, junto a la identificación del paciente. Mostrá sexo, edad, servicio y sala en texto grande, oscuro sobre fondo claro o claro sobre fondo oscuro. No los relegués a letra pequeña ni gris tenue. La cama orienta, el ingreso identifica.
+2. **Día hospitalario.** Visible con alto contraste antes de los diagnósticos. Si no se puede calcular con certeza, conservá la fecha disponible sin inventar el día.
+3. **Diagnósticos.** Enumerados y siempre a la vista debajo del encabezado, sin abrir otra sección. Conservá su grado de certeza.
+4. **Anamnesis.** Lo que refiere el paciente. En el primer pase, motivo e historia pertinente. En seguimiento, lo que relata desde el pase previo.
+5. **Examen físico.** Lo observado y medido, con su momento. No presentar el examen anterior como actual.
+6. **Novedades.** En el primer pase, estudios iniciales y hechos relevantes conocidos hasta entonces. En seguimiento, cambios y resultados conocidos desde el último pase, incluso si la muestra es anterior. Compará solo los valores pertinentes, con fecha, unidad y fuente. Diferenciá una indicación de su ejecución.
+7. **Pendientes.** Acción completa, responsable, condición, plazo y estado cuando consten. Diferenciá una espera de una tarea realizada.
+
+Separá visualmente los bloques. La meta es ubicar una sección en tres segundos, sin tener que leer todo el mensaje. Usá cuadros breves cuando faciliten una comparación. Antes de implementar cambios visuales, mostrá la propuesta al propietario para que pueda corregirla y aprobarla. La secuencia está acordada. El diseño de pantalla y su comportamiento en Telegram para iPhone siguen pendientes de validación.
+
 ## Cambios de dirección que importa recordar
 
 - **27 de octubre de 2026, antecedente.** En una conversación de diseño recuperada por Astra, el usuario pidió organizar su internado en un hospital con expedientes de papel. Quería un método que pudiera usar por su cuenta. Esta fecha corresponde a la necesidad original. La primera especificación de Ronda MD que pudimos fechar es posterior.

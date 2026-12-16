@@ -25,7 +25,13 @@ En v0.6.1 funcionan la captura, revisión de borradores, gestión de ingresos y 
 
 En F1, `/ronda` da acceso directo por paciente y agrupa las tareas. `/pacientes` muestra el censo. `/ronda 1` abre la ficha nativa con resultados, evolución, indicaciones, pendientes y anotación. El cálculo de próximas cubre 120 minutos, incluso al cruzar medianoche. La rama mantiene `/ronda_anterior` y `/pacientes_anterior`. Consultá [código F1](https://github.com/carlosmvks1/internado/blob/998e265adaea4753d6843021cc7a8091ec9904e4/src/f1.ts).
 
-## Próxima decisión de producto
+## Presentación oral · 15 de diciembre de 2026, Honduras
+
+El propietario fijó la [secuencia del pase](DECISIONES.md#secuencia-del-pase) y separó la presentación oral de la consulta del expediente y de la interconsulta. La primera maqueta dejaba los datos generales en gris tenue. La revisión local los destacó y conservó el día hospitalario antes de los diagnósticos. Se comprobó la navegación de la maqueta en navegador a 320 y 390 píxeles de ancho, con un caso ficticio en dos días. Esa evidencia no acredita Telegram en iPhone ni modifica el despliegue.
+
+**Siguiente paso.** Mostrar la simulación en formato de chat, recoger correcciones y verificar los [casos del pase](ACEPTACION.md#presentación-del-pase). No implementar la interfaz hasta recibir aprobación. La investigación de la ficha rápida que sigue es un antecedente, no la especificación de la presentación oral.
+
+## Investigación de la ficha rápida
 
 **Revisar la candidata de ficha antes de implementar.** La navegación ya permite llegar al paciente. El problema es recuperar información sin recorrer todo el mensaje. La investigación complementaria que se pensaba pedir a Claude ya aparece en el [informe de ficha](https://github.com/carlosmvks1/internado/blob/998e265adaea4753d6843021cc7a8091ec9904e4/docs/investigacion-ux/ficha-pase/FICHA-PASE.md). No repetirla desde cero.
 
@@ -44,4 +50,4 @@ En F1, `/ronda` da acceso directo por paciente y agrupa las tareas. `/pacientes`
 | Evidencia en servicio | Faltan confirmación operativa actual, revisión de privacidad antes de uso con datos reales y evidencia de que las pruebas de escritorio representan el teléfono. Queda pendiente verificar en privado el origen del material de pruebas previo, según [la revisión del 15 de diciembre](DECISIONES.md#discrepancias-y-revisiones-abiertas). |
 | Repositorio | Resolver por separado la incorporación de F1 y el archivo histórico. No fusionar #4 y #5 a ciegas ni borrar ramas como efecto de una actualización documental. |
 
-Después de la ficha, retomar preparación de evolución y pase oral. La adaptación de interconsultas sigue a la espera de ejemplos adecuados. La automatización entre agentes tiene su [propio plan](COLABORACION.md) y no modifica el funcionamiento del bot.
+La preparación escrita de la evolución sigue pendiente. La adaptación de interconsultas sigue a la espera de ejemplos adecuados. La automatización entre agentes tiene su [propio plan](COLABORACION.md) y no modifica el funcionamiento del bot.

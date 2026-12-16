@@ -21,6 +21,15 @@ Estos escenarios son criterios para revisar cambios. Algunos expresan necesidade
 
 Puntos de entrada en `test/` para la base v0.6.1. [Procesamiento](../test/process.test.ts), [pacientes](../test/patients.test.ts), [regresiones](../test/regresion.test.ts), [tiempo](../test/time.test.ts), [recordatorios](../test/reminders.test.ts), [Mini App](../test/miniApp.test.ts) y [jornada](../test/ronda.test.ts). Para F1 revisar además las pruebas de [F0](https://github.com/carlosmvks1/internado/blob/998e265adaea4753d6843021cc7a8091ec9904e4/test/f0.test.ts) y [F1](https://github.com/carlosmvks1/internado/blob/998e265adaea4753d6843021cc7a8091ec9904e4/test/f1.test.ts).
 
+## Presentación del pase
+
+Verificar la [secuencia del pase](DECISIONES.md#secuencia-del-pase) en la vista y el texto oral. Usar un ingreso ficticio y dos cortes sucesivos.
+
+- En ambos pases comprobar cama e identidad, sexo, edad, servicio, sala y día hospitalario con alto contraste. Los diagnósticos se ven sin tocar un botón. Luego vienen anamnesis, examen físico, novedades y pendientes.
+- Una muestra tomada antes del primer pase se informa por la tarde. Debe figurar pendiente al primer corte y como novedad en el siguiente. Conservar ambas horas. No repetir estudios sin cambios ni confundir ausencia de resultado con normalidad.
+- Un síntoma referido, un hallazgo de ayer sin verificar hoy y una indicación sin ejecución deben seguir distinguiéndose. Una tarea condicionada conserva responsable y plazo.
+- Desde arriba y desde los botones, después de una interrupción, medir si el interno ubica la sección solicitada en tres segundos. Comprobar identidad al cambiar de ingreso y reutilizar cama. Registrar desplazamientos y recortes con letra normal, grande y modo oscuro. Separar simulación, prueba real en iPhone y aprobación de diseño.
+
 ## Una sesión de lectura en iPhone
 
 **Pregunta.** ¿Puede el interno mirar la ficha, identificar a la persona y recuperar el dato buscado después de una interrupción, sin tener que reconstruir la pantalla?

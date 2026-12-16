@@ -17,6 +17,8 @@ Verificá de forma independiente las entregas de Claude y de otros agentes. Dist
 
 ## Reglas del producto
 
+Para la presentación oral, aplicá la [secuencia acordada del pase](docs/DECISIONES.md#secuencia-del-pase) y comprobá los [casos de lectura](docs/ACEPTACION.md#presentación-del-pase). Mostrá la maqueta al propietario y esperá su aprobación antes de implementar el diseño.
+
 - La nota se persiste antes de acusar recibo. Conservá el original y comunicá los fallos. La IA propone, el usuario confirma y el sistema comprueba el guardado. Conservá las operaciones manuales cuando la IA falle.
 - Paciente, ingreso y ubicación tienen identidades distintas. Nunca transfirás tareas o datos por coincidencia de cama o siglas. Validá de nuevo el ingreso al actuar desde una vista antigua.
 - Conservá fuente, fecha, certeza, negación, condición, valor, unidad, responsable y acción completa al interpretar, resumir, presentar o redactar. No inventés datos ni decisiones clínicas. Un hallazgo anterior no describe automáticamente el examen de hoy.

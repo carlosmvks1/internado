@@ -41,7 +41,7 @@ Este ejemplo define el comportamiento esperado. El seguimiento integral de todas
 
 ## Qué debe poder producir la ficha
 
-- **Presentación oral.** Datos generales, diagnósticos de trabajo, historia pertinente, hallazgos actuales, laboratorios, evolución y datos del caso como día de antibiótico o diuresis cuando estén documentados. Lo que relata el paciente puede servir para presentar sin exigir copiarlo en cada formato escrito.
+- **Presentación oral.** Sección propia con la [secuencia del pase](DECISIONES.md#secuencia-del-pase). Datos generales, día hospitalario, diagnósticos, anamnesis, examen físico, novedades y pendientes. Incluir día de antibiótico o diuresis cuando sean pertinentes y estén documentados. El relato del paciente no tiene que repetirse en cada formato escrito.
 - **Evolución.** Preparar un borrador con fecha, hora, día hospitalario válido y equipo cuando corresponda. Tomar la Forma Est. 0020 y los ejemplos locales como referencias por validar. No imponer SOAP a todas las salas. Dejar el examen actual y los signos vitales pendientes hasta verificarlos. El análisis, las observaciones y el plan reflejan lo comunicado en el pase.
 - **Órdenes.** Comparar con el día anterior y distinguir continuar, modificar, suspender y agregar. Una referencia previa jamás se convierte por sí sola en orden vigente.
 - **Interconsulta.** Seleccionar servicio, pregunta, contexto clínico, fuentes y datos faltantes. Preparar tanto el texto escrito como la presentación al residente y posibles preguntas. Registrar a quién se presentó, respuesta y próximo seguimiento es una aspiración de producto.
@@ -49,4 +49,4 @@ Este ejemplo define el comportamiento esperado. El seguimiento integral de todas
 
 ## Horizonte
 
-Primero, una ficha legible con la navegación actual. Después, preparación de evolución y presentación oral, cambios desde ayer, tendencias y comparación de órdenes. Ajustar la redacción por especialidad cuando existan ejemplos adecuados de Medicina Interna. Las fotos de ingresos o laboratorios, el procesamiento de voz y el uso por más personas quedan en exploración. La captura escrita sigue siendo suficiente para el flujo inicial.
+Primero, validar la lectura de la ficha y la presentación oral con la navegación actual. Después, preparación de evolución, cambios desde ayer, tendencias y comparación de órdenes. Ajustar la redacción por especialidad cuando existan ejemplos adecuados de Medicina Interna. Las fotos de ingresos o laboratorios, el procesamiento de voz y el uso por más personas quedan en exploración. La captura escrita sigue siendo suficiente para el flujo inicial.
