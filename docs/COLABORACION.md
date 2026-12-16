@@ -48,3 +48,13 @@ Explicar en lenguaje sencillo qué se hizo, qué funciona, qué riesgo queda, qu
 - **Seguridad del piloto.** Restringir el actor y la rama de origen, excluir aportes de forks, trabajar sin secretos de producción y evitar disparadores recíprocos. Registrar el identificador de tarea y el commit ya procesado. Si el control de permisos no es demostrable, usar una copia aislada con material ficticio.
 
 La sesión principal conserva el diálogo. GitHub conserva decisiones verificables. Cada agente recibe únicamente el contexto necesario y explica los límites de lo que consiguió revisar.
+
+## Retomar desde un chat nuevo
+
+En Codex, abrí una copia confiable del proyecto que incluya [la Skill ronda-md](../.agents/skills/ronda-md/SKILL.md). Invocala con `$ronda-md` o elegila en la lista de habilidades. La detección automática depende del entorno. Con un conector de GitHub sin copia local, seleccioná la versión privada si está disponible o pedí leer el archivo de la Skill desde el repositorio.
+
+Ejemplo de consulta inicial
+
+> Retomá Ronda MD. Comprobá la rama de memoria, la de producto y la última entrega de Claude. Decime qué se verificó y cuál es la próxima decisión. Solo lectura.
+
+La memoria dura mientras se mantengan actualizados los archivos. Las decisiones privadas que solo se mencionen en un chat pueden quedar fuera de la próxima sesión. La Skill no activa Claude, no selecciona modelo y no programa tareas. Si cambia el procedimiento, mantener alineadas la versión del repositorio y la del plugin privado. No ejecutar dos copias del mismo flujo en paralelo.
