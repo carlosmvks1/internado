@@ -29,7 +29,11 @@ En F1, `/ronda` da acceso directo por paciente y agrupa las tareas. `/pacientes`
 
 El propietario fijó la [secuencia del pase](DECISIONES.md#secuencia-del-pase) y separó la presentación oral de la consulta del expediente y de la interconsulta. La primera maqueta dejaba los datos generales en gris tenue. La revisión local los destacó y conservó el día hospitalario antes de los diagnósticos. Se comprobó la navegación de la maqueta en navegador a 320 y 390 píxeles de ancho, con un caso ficticio en dos días. Esa evidencia no acredita Telegram en iPhone ni modifica el despliegue.
 
-**Siguiente paso.** Mostrar la simulación en formato de chat, recoger correcciones y verificar los [casos del pase](ACEPTACION.md#presentación-del-pase). No implementar la interfaz hasta recibir aprobación. La investigación de la ficha rápida que sigue es un antecedente, no la especificación de la presentación oral.
+### Implementación del 16 de diciembre de 2026 · Honduras
+
+Tras revisar la maqueta, el propietario autorizó implementar el pase. El [PR #7](https://github.com/carlosmvks1/internado/pull/7) en [83a8bf1](https://github.com/carlosmvks1/internado/commit/83a8bf19aad27c5e00a5088bcb44bca7758b4c44) parte de F1 en 998e265. El botón de presentación abre el primer pase o el seguimiento del ingreso. Solo «Marcar presentado» mueve el corte. La [guía de uso](https://github.com/carlosmvks1/internado/blob/83a8bf19aad27c5e00a5088bcb44bca7758b4c44/docs/PASE.md) explica cómo anotar y comparar resultados.
+
+**Evidencia.** En Node 24 pasaron la comprobación de tipos y las 321 pruebas locales. Wrangler empaquetó el Worker en seco. Se verificó la igualdad del árbol Git local y remoto. No se acreditó publicación ni limpieza remota. La autorización de Cloudflare sigue pendiente. La siguiente comprobación es contrastar el Worker activo y su base, verificar los conteos y probar en Telegram para iPhone con un ingreso ficticio. La investigación de la ficha rápida que sigue es un antecedente.
 
 ## Investigación de la ficha rápida
 
