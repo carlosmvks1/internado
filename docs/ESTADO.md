@@ -33,7 +33,9 @@ El propietario fijó la [secuencia del pase](DECISIONES.md#secuencia-del-pase) y
 
 Tras revisar la maqueta, el propietario autorizó implementar el pase. El [PR #7](https://github.com/carlosmvks1/internado/pull/7) en [83a8bf1](https://github.com/carlosmvks1/internado/commit/83a8bf19aad27c5e00a5088bcb44bca7758b4c44) parte de F1 en 998e265. El botón de presentación abre el primer pase o el seguimiento del ingreso. Solo «Marcar presentado» mueve el corte. La [guía de uso](https://github.com/carlosmvks1/internado/blob/83a8bf19aad27c5e00a5088bcb44bca7758b4c44/docs/PASE.md) explica cómo anotar y comparar resultados.
 
-**Evidencia.** En Node 24 pasaron la comprobación de tipos y las 321 pruebas locales. Wrangler empaquetó el Worker en seco. Se verificó la igualdad del árbol Git local y remoto. No se acreditó publicación ni limpieza remota. La autorización de Cloudflare sigue pendiente. La siguiente comprobación es contrastar el Worker activo y su base, verificar los conteos y probar en Telegram para iPhone con un ingreso ficticio. La investigación de la ficha rápida que sigue es un antecedente.
+**Evidencia.** En Node 24 pasaron la comprobación de tipos y las 321 pruebas locales. Wrangler empaquetó el Worker en seco. Se verificó la igualdad del árbol Git local y remoto. El 16 de diciembre de 2026 a las 17:10 de Honduras se desplegó el árbol del PR #7 en 83a8bf1. Cloudflare confirmó el 100 % del tráfico en la versión `28efdf10-e4bf-461b-ac42-d37dd18fd9cf`, con las seis migraciones existentes. Se verificó la limpieza autorizada de las tablas de trabajo de D1, sin errores de claves foráneas y conservando las secuencias para no reutilizar identificadores. La ruta de la Mini App respondió HTTP 200.
+
+**Siguiente comprobación.** Probar en Telegram para iPhone con un ingreso ficticio, incluida la posición de la pantalla al volver del guion y el formato de las tablas. El HTTP 200 no verifica el recorrido del bot. La limpieza fue una operación puntual y no debe repetirse al retomar. La investigación de la ficha rápida que sigue es un antecedente.
 
 ## Investigación de la ficha rápida
 
