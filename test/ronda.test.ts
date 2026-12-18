@@ -5,8 +5,8 @@ import type { Task } from "../src/db";
 import { handleUpdate } from "../src/bot";
 import { runBatch } from "../src/process";
 import type { EpisodeView } from "../src/patients";
-import { buildRonda, rondaView, type RondaInput } from "../src/ronda";
-import { FakeAi, callback, makeDeps, textUpdate } from "./helpers";
+import { buildRonda, loadRonda, rondaView, type RondaInput } from "../src/ronda";
+import { CHAT, FakeAi, callback, makeDeps, textUpdate } from "./helpers";
 
 const TZ = "America/Tegucigalpa";
 // 10:00 en Tegucigalpa (UTC−6).
@@ -185,4 +185,36 @@ test("R11 · hechas hoy cuenta el día local: lo completado ayer a las 23:00 (05
   d.c.raw.prepare("UPDATE tasks SET status = 'hecha', completed_at = '2027-02-15T05:00:00.000Z' WHERE action = 'Solicitar USG renal'").run();
   await d.send("/ronda_anterior");
   assert.ok(!/hecha hoy/.test(d.last()!.text), d.last()!.text);
+});
+
+test("R12 · la ronda carga 120 pendientes y cuenta las hechas del día local entre 150 hechas", async () => {
+  const { raw, deps } = makeDeps(new FakeAi({ pieces: [], no_action: [] }), NOW);
+  const at = NOW.toISOString();
+  const insert = raw.prepare(
+    `INSERT INTO tasks (chat_id, category, action, status, priority, created_at, updated_at, completed_at)
+     VALUES (?, 'logistica', ?, ?, 'P3', ?, ?, ?)`,
+  );
+  for (let i = 0; i < 150; i++) {
+    const completedAt = i < 130 ? "2027-02-15T06:00:00.000Z" : "2027-02-15T05:59:59.999Z";
+    insert.run(CHAT, `Hecha ${i + 1}`, "hecha", at, at, completedAt);
+  }
+  for (let i = 0; i < 120; i++) insert.run(CHAT, `Pendiente ${i + 1}`, "pendiente", at, at, null);
+
+  const loaded = await loadRonda(deps.repo, CHAT, { now: NOW, timeZone: TZ }, async () => null);
+  const m = buildRonda(loaded);
+  assert.equal(loaded.tasks.length, 120);
+  assert.equal(m.summary.pending, 120);
+  assert.equal(m.summary.doneToday, 130);
+});
+
+test("R13 · una tarea vencida en espera figura por horario y en la sección de espera", () => {
+  const late = T({ action: "IC vencida", status: "en_espera", due_time: "08:00", due_at: "2027-02-15T14:00:00Z" });
+  const pending = T({ action: "Pendiente vencida", due_time: "09:00", due_at: "2027-02-15T15:00:00Z" });
+  const future = T({ status: "en_espera", due_time: "11:00", due_at: "2027-02-15T17:00:00Z" });
+  const m = buildRonda(input({ tasks: [pending, future, late] }));
+  assert.equal(m.summary.overdue, 2);
+  assert.deepEqual(m.overdue.map((r) => r.id), [late.id, pending.id]);
+  assert.deepEqual(m.upcoming, []);
+  assert.ok(m.waiting.some((r) => r.id === late.id));
+  assert.match(rondaView(m).text, /IC vencida · ⏸\n\s+🔴 vencida/);
 });

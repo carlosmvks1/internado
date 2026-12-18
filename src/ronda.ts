@@ -142,15 +142,15 @@ export async function loadRonda(
     if (since) waitingSince.set(t.id, since);
   }
   const today = localDate(ctx.now, ctx.timeZone);
-  const start = localToUtc(today, "00:00", ctx.timeZone).getTime();
-  const done = await repo.listTasks(chatId, ["hecha"], 300);
+  const start = localToUtc(today, "00:00", ctx.timeZone).toISOString();
+  const doneToday = await repo.countDoneSince(chatId, start);
   const draft = await repo.getActiveBatch(chatId);
   return {
     now: ctx.now,
     timeZone: ctx.timeZone,
     episodes: await repo.listEpisodes(chatId, "activo", 500),
     tasks,
-    doneToday: done.filter((t) => t.completed_at && Date.parse(t.completed_at) >= start).length,
+    doneToday,
     followups,
     waitingSince,
     draftUndecided: draft && draft.status === "draft" ? await repo.countUndecided(draft.id) : 0,
@@ -210,7 +210,10 @@ export function buildRonda(input: RondaInput): RondaModel {
   const open = (pred: (t: Task) => boolean) => all.filter((x) => pred(x.t)).map((x) => x.r);
 
   const pendingDue = sorted.filter((t) => t.status === "pendiente" && t.due_at);
-  const overdue = pendingDue.filter((t) => isOverdue(t, now)).map((t) => byTask.get(t.id)!);
+  const overdue = sorted
+    .filter((t) => (t.status === "pendiente" || t.status === "en_espera") && isOverdue(t, now))
+    .sort((a, b) => Date.parse(a.due_at!) - Date.parse(b.due_at!))
+    .map((t) => byTask.get(t.id)!);
   const upcoming = pendingDue
     .filter((t) => !isOverdue(t, now) && Date.parse(t.due_at!) < endOfDay)
     .map((t) => byTask.get(t.id)!);
@@ -343,7 +346,9 @@ export function rondaBlocks(m: RondaModel, compact = false): RondaBlock[] {
   // 2. Por horario.
   text("", "⏰ PRIMERO, SEGÚN LOS HORARIOS ANOTADOS");
   if (!m.overdue.length && !m.upcoming.length) text("Ninguna tarea tiene hora límite para hoy.");
-  for (const r of [...m.overdue, ...m.upcoming]) task(r, [...taskLines(r, true), `   ${dueDetail(r)}`]);
+  for (const r of [...m.overdue, ...m.upcoming]) {
+    task(r, [...withSuffix(taskLines(r, true), r.status === "en_espera" ? " · ⏸" : "", ""), `   ${dueDetail(r)}`]);
+  }
   text("(Orden por hora anotada, no por prioridad clínica.)");
 
   // 3. Por paciente.

@@ -167,6 +167,20 @@ const ACTIVE = "('queued', 'interpreting', 'draft')";
 export class Repo {
   constructor(private readonly db: Database) {}
 
+  private async queryIdChunks<T>(
+    ids: readonly number[],
+    query: (placeholders: string, chunk: number[]) => Promise<T[] | void>,
+  ): Promise<T[]> {
+    const uniqueIds = [...new Set(ids)];
+    const results: T[] = [];
+    for (let i = 0; i < uniqueIds.length; i += 90) {
+      const chunk = uniqueIds.slice(i, i + 90);
+      const rows = await query(chunk.map(() => "?").join(","), chunk);
+      if (rows) results.push(...rows);
+    }
+    return results;
+  }
+
   /** La Mini App nunca necesita el texto completo de una nota de varias camas. */
   async miniEntries(chat: number, episode: number) {
     return (await this.db.prepare(
@@ -303,12 +317,14 @@ export class Repo {
 
   /** Devuelve notas a la bandeja (todas las del lote, o solo las indicadas). */
   async releaseNotes(batchId: number, noteIds?: number[]): Promise<void> {
-    if (noteIds && !noteIds.length) return;
-    const filter = noteIds ? ` AND id IN (${noteIds.map(() => "?").join(",")})` : "";
-    await this.db
-      .prepare(`UPDATE notes SET batch_id = NULL WHERE batch_id = ? AND status = 'inbox'${filter}`)
-      .bind(batchId, ...(noteIds ?? []))
-      .run();
+    const sql = `UPDATE notes SET batch_id = NULL WHERE batch_id = ? AND status = 'inbox'`;
+    if (!noteIds) {
+      await this.db.prepare(sql).bind(batchId).run();
+      return;
+    }
+    await this.queryIdChunks(noteIds, async (placeholders, chunk) => {
+      await this.db.prepare(`${sql} AND id IN (${placeholders})`).bind(batchId, ...chunk).run();
+    });
   }
 
   // ───────────── Jornadas ─────────────
@@ -466,17 +482,16 @@ export class Repo {
   }
 
   private async attachItemNotes(rows: RawItem[]): Promise<DraftItem[]> {
-    if (!rows.length) return [];
     const ids = rows.map((r) => r.id);
-    const links = await this.db
+    const links = await this.queryIdChunks(ids, async (placeholders, chunk) => (await this.db
       .prepare(
         `SELECT l.item_id, n.id AS note_id, n.text FROM draft_item_notes l JOIN notes n ON n.id = l.note_id
-         WHERE l.item_id IN (${ids.map(() => "?").join(",")}) ORDER BY n.sent_at, n.message_id`,
+         WHERE l.item_id IN (${placeholders}) ORDER BY n.sent_at, n.message_id`,
       )
-      .bind(...ids)
-      .all<{ item_id: number; note_id: number; text: string }>();
+      .bind(...chunk)
+      .all<{ item_id: number; note_id: number; text: string }>()).results);
     return rows.map((r) => {
-      const mine = links.results.filter((l) => l.item_id === r.id);
+      const mine = links.filter((l) => l.item_id === r.id);
       return {
         ...r,
         alerts: JSON.parse(r.alerts) as string[],
@@ -617,17 +632,24 @@ export class Repo {
     return r?.n ?? 0;
   }
 
+  async countDoneSince(chatId: number, sinceIso: string): Promise<number> {
+    const r = await this.db
+      .prepare(`SELECT COUNT(*) AS n FROM tasks WHERE chat_id = ? AND status = 'hecha' AND completed_at >= ?`)
+      .bind(chatId, sinceIso)
+      .first<{ n: number }>();
+    return r?.n ?? 0;
+  }
+
   private async attachTaskNotes(rows: Task[]): Promise<Task[]> {
-    if (!rows.length) return [];
     const ids = rows.map((r) => r.id);
-    const links = await this.db
+    const links = await this.queryIdChunks(ids, async (placeholders, chunk) => (await this.db
       .prepare(
         `SELECT l.task_id, n.text FROM task_notes l JOIN notes n ON n.id = l.note_id
-         WHERE l.task_id IN (${ids.map(() => "?").join(",")}) ORDER BY n.sent_at, n.message_id`,
+         WHERE l.task_id IN (${placeholders}) ORDER BY n.sent_at, n.message_id`,
       )
-      .bind(...ids)
-      .all<{ task_id: number; text: string }>();
-    return rows.map((r) => ({ ...r, notes: links.results.filter((l) => l.task_id === r.id).map((l) => l.text) }));
+      .bind(...chunk)
+      .all<{ task_id: number; text: string }>()).results);
+    return rows.map((r) => ({ ...r, notes: links.filter((l) => l.task_id === r.id).map((l) => l.text) }));
   }
 
   /** Cambia campos de una tarea y registra cada cambio en el historial. */
@@ -1277,21 +1299,20 @@ export class Repo {
 
   /** Piezas y encargos confirmados de un mismo borrador (para relacionarlas al redactar). */
   async batchLinks(itemIds: number[]): Promise<{ id: number; batch_id: number; n: number; related: number[]; noteIds: number[] }[]> {
-    if (!itemIds.length) return [];
-    const r = await this.db
-      .prepare(`SELECT id, batch_id, n, related FROM draft_items WHERE id IN (${itemIds.map(() => "?").join(",")})`)
-      .bind(...itemIds)
-      .all<{ id: number; batch_id: number; n: number; related: string }>();
-    const links = await this.db
-      .prepare(`SELECT item_id, note_id FROM draft_item_notes WHERE item_id IN (${itemIds.map(() => "?").join(",")})`)
-      .bind(...itemIds)
-      .all<{ item_id: number; note_id: number }>();
-    return r.results.map((x) => ({
+    const items = await this.queryIdChunks(itemIds, async (placeholders, chunk) => (await this.db
+      .prepare(`SELECT id, batch_id, n, related FROM draft_items WHERE id IN (${placeholders})`)
+      .bind(...chunk)
+      .all<{ id: number; batch_id: number; n: number; related: string }>()).results);
+    const links = await this.queryIdChunks(itemIds, async (placeholders, chunk) => (await this.db
+      .prepare(`SELECT item_id, note_id FROM draft_item_notes WHERE item_id IN (${placeholders})`)
+      .bind(...chunk)
+      .all<{ item_id: number; note_id: number }>()).results);
+    return items.sort((a, b) => a.id - b.id).map((x) => ({
       id: x.id,
       batch_id: x.batch_id,
       n: x.n,
       related: JSON.parse(x.related) as number[],
-      noteIds: links.results.filter((l) => l.item_id === x.id).map((l) => l.note_id),
+      noteIds: links.filter((l) => l.item_id === x.id).map((l) => l.note_id),
     }));
   }
 
