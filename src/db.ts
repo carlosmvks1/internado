@@ -12,11 +12,12 @@ export interface Statement {
 }
 export interface Database {
   prepare(sql: string): Statement;
+  batch?<T = unknown>(statements: Statement[]): Promise<{ results: T[]; meta: { changes: number } }[]>;
 }
 
 import { FIELDS, cleanBed } from "./patients";
 import { ENTRY_KINDS } from "./patients";
-import type { Certainty, Entry, EntryKind, EntrySource, EpisodeScreen, EpisodeStatus, EpisodeView, Patient, TextField } from "./patients";
+import type { Certainty, Entry, EntryKind, EntrySource, Episode, EpisodeScreen, EpisodeStatus, EpisodeView, Patient, TextField } from "./patients";
 
 export type TaskStatus = "pendiente" | "en_espera" | "hecha";
 export type Priority = "P0" | "P1" | "P2" | "P3" | "P4";
@@ -164,8 +165,101 @@ export interface InputPrompt {
 
 const ACTIVE = "('queued', 'interpreting', 'draft')";
 
+// Hijas antes que padres. Los hijos sin chat_id se acotan en SQL, sin listas de IDs enlazadas.
+const ROTATION_SCOPE = {
+  draft_item_notes: "item_id IN (SELECT id FROM draft_items WHERE batch_id IN (SELECT id FROM batches WHERE chat_id = ?))",
+  task_notes: "task_id IN (SELECT id FROM tasks WHERE chat_id = ?)",
+  task_events: "task_id IN (SELECT id FROM tasks WHERE chat_id = ?)",
+  entry_notes: "entry_id IN (SELECT id FROM entries WHERE chat_id = ?)",
+  record_events: "patient_id IN (SELECT id FROM patients WHERE chat_id = ?)",
+  reminders: "chat_id = ?",
+  input_prompts: "chat_id = ?",
+  patient_prompts: "chat_id = ?",
+  bed_assignments: "chat_id = ?",
+  tasks: "chat_id = ?",
+  entries: "chat_id = ?",
+  draft_items: "batch_id IN (SELECT id FROM batches WHERE chat_id = ?)",
+  notes: "chat_id = ?",
+  shifts: "chat_id = ?",
+  batches: "chat_id = ?",
+  episodes: "chat_id = ?",
+  patients: "chat_id = ?",
+};
+
+interface RotationRows {
+  patients: Patient;
+  episodes: Episode;
+  tasks: Omit<Task, "notes" | "patient_label">;
+  entries: Omit<Entry, "notes">;
+  notes: Note;
+  bed_assignments: { episode_id: number; bed: string; from_at: string; to_at: string | null };
+}
+
+export type RotationSnapshot = {
+  [T in keyof typeof ROTATION_SCOPE]: (T extends keyof RotationRows ? RotationRows[T] : Record<string, unknown>)[];
+};
+
+type RotationDeleted = { patients: number; tasks: number; notes: number };
+export type RotationCounts = RotationDeleted & {
+  active: number; discharged: number; open: number; done: number; entries: number;
+};
+
+const ROTATION_BUSY = "SELECT 1 FROM batches WHERE chat_id = ? AND status IN ('queued', 'interpreting')";
+
 export class Repo {
   constructor(private readonly db: Database) {}
+
+  async rotationCounts(chat: number): Promise<RotationCounts> {
+    return (await this.db.prepare(`WITH
+      admission_counts AS (
+        SELECT COUNT(CASE WHEN status = 'activo' THEN 1 END) AS active,
+               COUNT(CASE WHEN status = 'egresado' THEN 1 END) AS discharged
+        FROM episodes WHERE chat_id = ?
+      ),
+      task_counts AS (
+        SELECT COUNT(*) AS tasks, COUNT(CASE WHEN status = 'hecha' THEN 1 END) AS done
+        FROM tasks WHERE chat_id = ?
+      )
+      SELECT (SELECT COUNT(*) FROM patients WHERE chat_id = ?) AS patients,
+             active, discharged, tasks - done AS open, done, tasks,
+             (SELECT COUNT(*) FROM entries WHERE chat_id = ?) AS entries,
+             (SELECT COUNT(*) FROM notes WHERE chat_id = ?) AS notes
+      FROM admission_counts, task_counts
+    `).bind(chat, chat, chat, chat, chat).first<RotationCounts>())!;
+  }
+
+  async rotationSnapshot(chat: number): Promise<RotationSnapshot> {
+    const tables = Object.entries(ROTATION_SCOPE);
+    const statements = tables.map(([table, scope]) =>
+      this.db.prepare(`SELECT * FROM ${table} WHERE ${scope} ORDER BY rowid`).bind(chat));
+    const results = this.db.batch
+      ? await this.db.batch(statements)
+      : await Promise.all(statements.map(statement => statement.all()));
+    return Object.fromEntries(tables.map(([table], i) => [table, results[i]!.results])) as RotationSnapshot;
+  }
+
+  async deleteRotation(chat: number): Promise<RotationDeleted | null> {
+    const tables = Object.entries(ROTATION_SCOPE);
+    const statements = tables.map(([table, scope]) => this.db.prepare(
+      `DELETE FROM ${table} WHERE ${scope} AND NOT EXISTS (${ROTATION_BUSY})`,
+    ).bind(chat, chat));
+    const busy = this.db.prepare(`SELECT EXISTS (${ROTATION_BUSY}) AS busy`).bind(chat);
+    const deleted: RotationDeleted = { patients: 0, tasks: 0, notes: 0 };
+    const count = (i: number, changes: number) => {
+      const table = tables[i]?.[0];
+      if (table === "patients" || table === "tasks" || table === "notes") deleted[table] = changes;
+    };
+    if (this.db.batch) {
+      const results = await this.db.batch<{ busy: number }>([busy, ...statements]);
+      if (results[0]!.results[0]!.busy) return null;
+      results.slice(1).forEach((result, i) => count(i, result.meta.changes));
+    } else {
+      if ((await busy.first<{ busy: number }>())!.busy) return null;
+      for (const [i, statement] of statements.entries()) count(i, (await statement.run()).meta.changes);
+      if ((await busy.first<{ busy: number }>())!.busy) return null;
+    }
+    return deleted;
+  }
 
   private async queryIdChunks<T>(
     ids: readonly number[],

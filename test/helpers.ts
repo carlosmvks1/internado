@@ -36,6 +36,7 @@ export interface Sent {
 
 export class FakeTelegram implements TelegramClient {
   sent: Sent[] = [];
+  documents: { chatId: number; filename: string; document: Blob }[] = [];
   edits: { messageId: number; text: string; keyboard?: Keyboard; html?: boolean }[] = [];
   answers: (string | undefined)[] = [];
   /** Si no es null: deja pasar esa cantidad de envíos y hace fallar el siguiente (una vez). */
@@ -55,6 +56,9 @@ export class FakeTelegram implements TelegramClient {
     const id = this.nextId++;
     this.sent.push({ chatId, id, text, opts });
     return id;
+  }
+  async sendDocument(chatId: number, filename: string, document: Blob): Promise<void> {
+    this.documents.push({ chatId, filename, document });
   }
   /** Simula mensajes que ya no se pueden editar (viejos o borrados). */
   failEdits = false;
