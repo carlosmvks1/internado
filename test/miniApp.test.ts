@@ -326,7 +326,7 @@ test("el resumen de la página y /ronda distinguen espera, hoy, mañana y borrad
   const b=await read();
   assert.equal(b.summary.pending,2);
   assert.equal(b.summary.waiting,1);
-  assert.equal(b.summary.overdue,0);
+  assert.equal(b.summary.overdue,1);
   assert.equal(b.summary.dueToday,1);
   assert.equal(b.summary.draftUndecided,1);
   assert.equal(b.summary.inbox,1);
@@ -336,7 +336,7 @@ test("el resumen de la página y /ronda distinguen espera, hoy, mañana y borrad
   assert.equal(waiting.since,h.deps.now().toISOString());
   await handleUpdate(textUpdate("/ronda"),h.deps);
   const msg=h.tg.sent.at(-1)!;
-  assert.match(msg.text,/2 pendientes · ⏰ 1 con hora hoy · ⏸ 1 en espera/);
+  assert.match(msg.text,/2 pendientes · 🔴 1 vencida · ⏰ 1 con hora hoy · ⏸ 1 en espera/);
   assert.ok(msg.opts?.miniAppUrl && msg.opts.keyboard?.flat().some(b=>b.callback_data==="v:r:1"));
   assert.equal((await h.post({...waiting,op:"done"})).status,200);
   assert.equal((await read()).summary.doneToday,1);

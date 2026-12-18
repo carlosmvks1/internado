@@ -11,6 +11,8 @@ export function makeDb(): { db: Database; raw: DatabaseSync } {
   const dir = new URL("../migrations/", import.meta.url);
   for (const f of readdirSync(dir).sort()) raw.exec(readFileSync(new URL(f, dir), "utf8"));
   const prepare = (sql: string, values: unknown[] = []): Statement => {
+    const n = values.length;
+    if (n > 100) throw new Error("D1: demasiados parámetros (" + n + " > 100)");
     const args = () => values.map((v) => (v === undefined ? null : v)) as never[];
     return {
       bind: (...v) => prepare(sql, v),
