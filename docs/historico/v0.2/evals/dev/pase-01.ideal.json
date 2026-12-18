@@ -1,0 +1,27 @@
+{
+  "tasks": [
+    {"n":1,"patient":"A","category":"laboratorio","action":"Reclamar BH","status":"hecha","due_time":null,"due_kind":null,"due_text":null,"depends_on":null,"source_notes":[1,13],"doubt":null},
+    {"n":2,"patient":"A","category":"laboratorio","action":"Reclamar crea","status":"pendiente","due_time":null,"due_kind":null,"due_text":null,"depends_on":null,"source_notes":[1,13],"doubt":null},
+    {"n":3,"patient":"A","category":"laboratorio","action":"Tomar gases según R1","status":"pendiente","due_time":"10:00","due_kind":"a_las","due_text":null,"depends_on":null,"source_notes":[6],"doubt":null},
+    {"n":4,"patient":"B","category":"interconsulta","action":"IC nefro","status":"pendiente","due_time":"10:00","due_kind":"antes_de","due_text":null,"depends_on":null,"source_notes":[2,19],"doubt":"¿Hay que solicitar la IC o ya está solicitada?"},
+    {"n":5,"patient":"B","category":"laboratorio","action":"Reclamar electrolitos","status":"pendiente","due_time":null,"due_kind":null,"due_text":null,"depends_on":null,"source_notes":[10],"doubt":null},
+    {"n":6,"patient":"B","category":"comunicacion","action":"Avisar a R1 cuando salgan los electrolitos","status":"pendiente","due_time":null,"due_kind":null,"due_text":null,"depends_on":5,"source_notes":[10],"doubt":null},
+    {"n":7,"patient":"C","category":"laboratorio","action":"EGO pendiente","status":"pendiente","due_time":null,"due_kind":null,"due_text":null,"depends_on":null,"source_notes":[3],"doubt":"¿Solicitar, tomar muestra o reclamar el EGO?"},
+    {"n":8,"patient":"D","category":"documentacion","action":"Hacer epicrisis","status":"hecha","due_time":null,"due_kind":null,"due_text":null,"depends_on":null,"source_notes":[4,18],"doubt":null},
+    {"n":9,"patient":"D","category":"documentacion","action":"Conseguir firma de la epicrisis","status":"pendiente","due_time":null,"due_kind":null,"due_text":null,"depends_on":null,"source_notes":[18],"doubt":null},
+    {"n":10,"patient":"D","category":"comunicacion","action":"Avisar a R1","status":"pendiente","due_time":null,"due_kind":null,"due_text":null,"depends_on":null,"source_notes":[4,18],"doubt":"¿Avisar a R1 ahora o cuando la epicrisis esté firmada?"},
+    {"n":11,"patient":"E","category":"imagen","action":"Reclamar Rx tórax","status":"pendiente","due_time":null,"due_kind":null,"due_text":null,"depends_on":null,"source_notes":[5],"doubt":null},
+    {"n":12,"patient":"F","category":"laboratorio","action":"Ver si ya salió hemocultivo","status":"pendiente","due_time":null,"due_kind":null,"due_text":null,"depends_on":null,"source_notes":[7],"doubt":null},
+    {"n":13,"patient":"G","category":"documentacion","action":"Conseguir firma del especialista","status":"pendiente","due_time":null,"due_kind":null,"due_text":null,"depends_on":null,"source_notes":[8],"doubt":"¿Firma de qué documento?"},
+    {"n":14,"patient":"H","category":"interconsulta","action":"IC cardio (ya solicitada)","status":"en_espera","due_time":null,"due_kind":null,"due_text":null,"depends_on":null,"source_notes":[9],"doubt":null},
+    {"n":15,"patient":"I","category":"imagen","action":"USG abdominal pendiente","status":"pendiente","due_time":null,"due_kind":null,"due_text":null,"depends_on":null,"source_notes":[11],"doubt":"¿Solicitar, coordinar o reclamar el USG?"},
+    {"n":16,"patient":"J","category":"evaluacion","action":"Actualizar SV","status":"pendiente","due_time":null,"due_kind":null,"due_text":null,"depends_on":null,"source_notes":[12],"doubt":null},
+    {"n":17,"patient":"J","category":"comunicacion","action":"Reportar SV","status":"pendiente","due_time":null,"due_kind":null,"due_text":null,"depends_on":16,"source_notes":[12],"doubt":"¿A quién se reportan?"},
+    {"n":18,"patient":"K","category":"procedimiento","action":"Preparar material para procedimiento","status":"pendiente","due_time":null,"due_kind":null,"due_text":null,"depends_on":null,"source_notes":[14],"doubt":"¿Qué procedimiento?"},
+    {"n":19,"patient":"M","category":"interconsulta","action":"IC infecto","status":"pendiente","due_time":null,"due_kind":null,"due_text":null,"depends_on":null,"source_notes":[16],"doubt":null},
+    {"n":20,"patient":"N","category":"laboratorio","action":"Reclamar VIH","status":"pendiente","due_time":null,"due_kind":null,"due_text":null,"depends_on":null,"source_notes":[17],"doubt":null},
+    {"n":21,"patient":"N","category":"laboratorio","action":"Reclamar VDRL","status":"pendiente","due_time":null,"due_kind":null,"due_text":null,"depends_on":null,"source_notes":[17],"doubt":null},
+    {"n":22,"patient":null,"category":"academico","action":"Exposición de dengue","status":"pendiente","due_time":null,"due_kind":null,"due_text":"mañana","depends_on":null,"source_notes":[20],"doubt":null}
+  ],
+  "no_action": [{"note":15,"reason":"L: nada pendiente"}]
+}
