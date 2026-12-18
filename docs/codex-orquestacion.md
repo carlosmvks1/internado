@@ -74,11 +74,26 @@ Prueba hecha: Claude le mandó una instrucción a Codex y este respondió exacta
 
 ### Elegir el modelo
 
-Los modelos disponibles dependen de la cuenta y cambian seguido. Para verlos, abrir `codex` en la terminal y escribir `/model`.
+**La cuota de Codex es limitada.** Una revisión amplia con el modelo más potente y razonamiento alto,
+pidiéndole leer todo el repositorio, consumió cerca del 10% de la cuota el 17-12-2026. Por eso Claude
+siempre elige el modelo y el razonamiento a propósito, y nunca deja los valores por defecto.
 
-Criterio sugerido:
-- **Tareas simples** (renombrar, cambios chicos, preguntas puntuales): un modelo rápido, razonamiento bajo o medio.
-- **Tareas complejas** (diseño, bugs difíciles, cambios en varios archivos): el modelo más potente, con `model_reasoning_effort="high"`.
+Los modelos dependen de la cuenta y cambian seguido. Para ver el catálogo actual: `codex.cmd debug models`,
+o `/model` dentro de `codex`. El valor por defecto está en `%USERPROFILE%\.codex\config.toml`; al
+17-12-2026 es `gpt-6.3-astra` con razonamiento `medium`.
+
+| Tipo de tarea | Modelo | Razonamiento |
+|---|---|---|
+| Preguntas puntuales y cambios chicos en un archivo | `gpt-6-luna` | `low` |
+| Trabajo normal: funciones, arreglos, pruebas | `gpt-6.2-sol` | `low` o `medium` |
+| Cambios difíciles en varios archivos o bugs sutiles | `gpt-6.3-astra` | `medium`; `high` solo avisando antes al usuario |
+
+Reglas:
+- Indicarle a Codex los **archivos exactos**. No pedirle que lea todo el repositorio.
+- No usar `xhigh`, `max`, `ultra` ni `persistent` salvo que el usuario lo pida.
+- No llamar a Codex para revisiones que Claude puede hacer solo, salvo que el usuario lo pida.
+- Ejemplo: `codex.cmd exec -m gpt-6.2-sol -c model_reasoning_effort=medium --sandbox read-only --skip-git-repo-check --ephemeral -o <archivo> "<instrucción>"`.
+  Codex marca `-c` como obsoleto, pero sigue funcionando.
 
 ---
 
