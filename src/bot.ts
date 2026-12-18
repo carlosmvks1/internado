@@ -24,6 +24,7 @@ import {
   COMING_SOON,
   EDIT_IGNORED,
   HELP,
+  HELP_IC,
   SAVED_EMOJI,
   SAVED_FALLBACK,
   UNSUPPORTED_MEDIA,
@@ -187,7 +188,8 @@ async function handleCommand(command: string, msg: Message, deps: Deps): Promise
     case "ayuda":
     case "help":
       await tg.sendMessage(chatId, config.miniAppUrl
-        ? HELP.replace(/Próximamente:.*$/, "📱 Mini App: botón al pie de /ronda, /pacientes y de cada ficha.\n/ic 1 — preparar una interconsulta")
+        ? HELP.replace(/^(\/redactar .*)$/m, `$1\n${HELP_IC}`) +
+          "\n\n📱 Mini App: botón al pie de /ronda, /pacientes y de cada ficha."
         : HELP);
       return;
 

@@ -206,3 +206,16 @@ test("sendDocument envía un archivo multipart a Telegram", async () => {
   });
   await tg.sendDocument(CHAT, "rotacion.md", new Blob(["# Rotación"]));
 });
+
+test("la ayuda: sin Mini App no muestra /ic; con Mini App sí, y nunca los respaldos anteriores", async () => {
+  const ctx = setup();
+  await ctx.command("/ayuda");
+  const plain = ctx.tg.sent.at(-1)!.text;
+  assert.ok(plain.includes("Ronda MD · v0.7.2"));
+  assert.ok(!plain.includes("/ic 1") && !plain.includes("_anterior"));
+  (ctx.deps.config as { miniAppUrl?: string }).miniAppUrl = "https://prueba.test/ronda";
+  await ctx.command("/ayuda");
+  const mini = ctx.tg.sent.at(-1)!.text;
+  assert.match(mini, /\/redactar [^\n]*\n\/ic 1 — preparar una interconsulta/);
+  assert.ok(mini.includes("📱 Mini App") && mini.length < 4096);
+});

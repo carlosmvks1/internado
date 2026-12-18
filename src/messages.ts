@@ -10,39 +10,40 @@ export function formatTime(iso: string | Date, timeZone: string): string {
   }).format(d);
 }
 
-export const HELP = `Ronda MD · v0.7.1
+export const HELP_IC = "/ic 1 — preparar una interconsulta (Mini App)";
 
-Durante el pase escribí lo que dice el Dr y tus pendientes como mensajes normales. Cada nota guardada recibe 👍; si no ves el 👍, la nota todavía no llegó.
+export const HELP = `Ronda MD · v0.7.2
+Cada nota que escribís recibe 👍 cuando quedó guardada; sin 👍, todavía no llegó.
 
-/pase — abrir jornada y empezar a anotar
-/bandeja — ver las notas guardadas sin procesar
-/procesar — separar las notas en piezas del paciente y encargos (IA), para que las revisés
-/ronda — tu jornada: vencidas, próximas 2 h, vistas globales y un botón por paciente
+🛏 PACIENTES
+/nuevo ABC 5 — ingresar (siglas y cama)
+/pacientes — censo, una línea por paciente
 /ronda 1 — ficha rápida de la cama 1 (o /ronda ABC): resultados, evolución, indicaciones, pendientes y 📝 Anotar
-/pacientes — censo: una línea por paciente con sus horarios
-/ronda_anterior — el resumen anterior (respaldo temporal)
-/pendientes — tablero con todas tus tareas
-/nuevo ABC 5 — ingresar un paciente (siglas y cama)
-/paciente 5 — ficha completa para editar (cama, datos, egreso) de quien ocupa la cama 5
-/pacientes_anterior — lista anterior de pacientes (respaldo temporal)
-/redactar 1 ecocardiograma — borrador de solicitud con lo registrado del paciente
-/vincular — asignar a un paciente las tareas anotadas solo con cama o letra
-/espera — tareas en espera
-/cerrar — cerrar la jornada (las notas no se borran)
-/rotacion — exportar los datos y cerrar la rotación
-/ayuda — esta ayuda
+/paciente 5 — ficha completa para editar datos, cambiar cama o egresar
 
-Cómo funciona:
-1. Anotás durante el pase (cada nota recibe 👍).
-2. /procesar: separo cada nota en piezas: 🩺 dato clínico, 💭 lo que piensa el Dr (con su certeza: una sospecha sigue siendo sospecha), 🎯 motivo de un estudio, 💊 indicación, 🧪 resultado, y encargos para vos. Cada pieza guarda la frase original, la fecha y el ingreso. Si alguna sobra, tocá su número y no se guarda; ✏️ Corregir para cambiar texto, tipo o paciente. Si no está claro de qué paciente es, queda ⚠️ para que lo elijas. Después ➕ Guardar: las piezas van al registro del paciente y los encargos a pendientes (como pendientes: nada pasa solo a «solicitado» o «hecho»).
-3. /ronda: al terminar el pase, cuántos pacientes y pendientes tenés, qué venció, qué tiene hora hoy, qué está en espera y qué es general. El orden sale solo de las horas que anotaste, no de una prioridad clínica.
-4. /pendientes: tu tablero; arriba lo vencido y lo que tiene plazo más próximo. Tocá el número de una tarea y después ✓ Hecha: vuelve solo al tablero actualizado. Si te equivocaste, ↩ Deshacer (hasta 15 min).
+📝 DURANTE EL PASE
+/pase — abrir la jornada; anotá lo que dice el Dr y tus pendientes como mensajes normales
+🗣 Presentar en el pase — botón en la ficha: guion en orden (identificación, día hospitalario, diagnósticos, anamnesis, examen físico, novedades, pendientes). «✓ Marcar presentado» deja el corte; el próximo pase muestra solo lo nuevo.
 
-Avisos: si escribís una hora ("Rx antes 11"), te aviso 15 min antes y otra vez si vence (🔴). Desde el aviso podés marcarla ✓ Hecha, posponer el aviso (el plazo no cambia) o cambiar el plazo. Sin hora escrita no hay aviso.
-Tareas en espera: al pasarla a ⏸ En espera elegí 🔔 1 h / 2 h / 4 h / próximas 7:00 y te pregunto si ya salió. Si Telegram falla, reintento varias horas; si un aviso no llega, te lo cuento cuando vuelva la conexión.
-Pacientes: cada paciente tiene su ficha y sus ingresos. La cama es un dato que cambia: 🛏 Cambiar cama mueve al paciente con todo su registro. 🏁 Egresar cierra el ingreso y libera la cama, sin borrar nada; ↩ Corregir egreso lo reabre si fue un error; 🏥 Nuevo ingreso abre otro ingreso aparte. 📝 Anotar guarda datos clínicos, sospechas del Dr, resultados, indicaciones o pendientes con fecha y fuente.
-Redactar: «redactame la solicitud de ecocardiograma» (o ✍️ Redactar solicitud en el encargo) te da la solicitud redactada con lo registrado y, aparte, de dónde salió cada frase y qué falta. No inventa datos: lo que no está queda [falta]. No la firma ni la envía.
-Próximamente: borradores de evolución y de interconsulta con el mismo registro.`;
+✅ DESPUÉS DEL PASE
+/bandeja — notas sin procesar
+/procesar — la IA separa las notas en piezas del paciente (🩺 dato, 💭 impresión del Dr con su certeza, 🎯 motivo, 💊 indicación, 🧪 resultado) y encargos para vos. Nada se guarda sin que lo revisés y toques ➕ Guardar. Las notas «sin tareas» se pueden devolver a /bandeja con un botón.
+/ronda — tu jornada: vencidas (⏸ si está en espera), próximas 2 h y un botón por paciente
+/pendientes — todas tus tareas; tocá una y ✓ Hecha (↩ Deshacer hasta 15 min)
+/espera — tareas esperando respuesta
+/vincular — asignar tareas anotadas solo con cama o letra
+
+✍️ DOCUMENTOS
+/redactar 1 ecocardiograma — borrador de solicitud con lo registrado; lo que falta queda [falta]. No firma ni envía.
+
+⏰ AVISOS
+Si escribís una hora («Rx antes 11»), te aviso 15 min antes y si vence 🔴. En espera elegís 🔔 1 h, 2 h, 4 h o 7:00 y te pregunto si ya salió. Sin hora escrita no hay aviso.
+
+🏁 CIERRES
+/cerrar — cerrar la jornada (no borra nada)
+/rotacion — al terminar la rotación: 📦 Exportar primero (archivo legible y respaldo completo) y después 🗑 Borrar todo, con confirmación
+
+El orden sale de las horas que anotaste, no de una prioridad clínica. Las decisiones clínicas son del equipo.`;
 
 export const SAVED_EMOJI = "👍";
 
