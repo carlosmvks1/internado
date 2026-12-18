@@ -152,6 +152,59 @@ se comprobó en el código.
 | 8 | `/telegram/setup` es público | Baja | Solo apunta el webhook a este mismo Worker y es idempotente: no hay riesgo real. Protegerlo es higiene, no urgencia |
 | 9 | **Latencia de IA:** mediana de 19,9 s y máximo de 88,6 s (evaluación v0.5.2). El enlace de producción no tiene un límite de tiempo propio y `/redactar` espera dentro del webhook | Alta | `docs/eval/v0.5.2/parcial.md` |
 
+## 7b. ¿La Mini App sirve o sobra? (auditoría del 18-12-2026)
+
+Son 584 líneas en `src/mini*.ts`. Usa la misma base y las mismas funciones que el bot, así que mantenerla cuesta poco.
+
+**Lo que aporta y el chat no puede dar bien:**
+- **Preparar interconsulta (`/ic`):** solo existe en la Mini App. Permite elegir datos, revisar el guion y copiar el texto.
+- **Leer y revisar mucho contenido en el teléfono:**
+  - La ficha con la evolución cronológica.
+  - El tablero de los próximos días.
+  - Los pacientes sin tareas, con búsqueda por cama, sala o alias.
+- **Editar plazos con selector** (hoy o mañana, «a las» o «antes de las», quitar plazo) en vez de escribirlos.
+
+**Lo que duplica al bot:** anotar, marcar hecha y pasar a espera. No molesta, pero no hay que ampliar esa duplicación.
+
+**Debilidades:**
+- Nunca se probó en un Telegram real (`docs/mini-app-jornada.md`, «Prueba pendiente»).
+- Ante un corte de red de 12 s cierra el formulario y pierde lo escrito.
+- La sesión dura 15 minutos y se actualiza cada 30 s.
+
+**Veredicto: sirve, no es un agregado inútil, pero hay que enfocarla.**
+- El chat queda para la captura rápida y para cerrar tareas.
+- La Mini App queda para leer y revisar textos largos:
+  - El borrador de `/procesar`.
+  - La futura `/entrega` I-PASS.
+  - La ficha y la evolución.
+  - La interconsulta.
+- Antes de agregarle algo:
+  1. Hacer la prueba en el teléfono.
+  2. Guardar en el teléfono (localStorage) lo que se está escribiendo, para no perderlo con mala señal.
+
+## 7c. Arreglos hechos en v0.6.2 (rama `fix/v0.6.2-confiabilidad`)
+
+Los hizo Codex con `gpt-6.2-sol` y razonamiento medio. Claude los revisó con el diff, `npm test` y `tsc`.
+
+1. **Límite de D1:**
+   - Las consultas por lista de ids van en lotes de 90.
+   - «Hechas hoy» se cuenta con `COUNT(*)`.
+   - El doble de pruebas ahora rechaza más de 100 parámetros, igual que D1.
+   - Hay una prueba con 150 tareas hechas y 120 pendientes.
+2. **Vencida en espera:** sigue contando como vencida y se marca con ⏸ en «por horario».
+3. **Notas «sin tareas»:**
+   - Aparecen siempre en el resumen del borrador, también cuando se cerró solo.
+   - El botón «↩ Devolver a /bandeja» las devuelve.
+   - El cron libera las notas de lotes fallidos.
+4. **`/rotacion`:**
+   - Exporta todo en dos archivos: un Markdown legible por paciente e ingreso y un JSON completo de las 17 tablas.
+   - Después borra todos los datos del chat, con confirmación.
+   - No borra mientras haya un lote en proceso.
+   - El borrado es una sola transacción de D1 y no toca otros chats.
+   - No impone ninguna restricción sobre qué se escribe: queda a criterio del usuario.
+
+Resultado: 301 de 301 pruebas, `tsc` limpio, build del Worker correcto. **Sin desplegar.**
+
 ## 8. Plan consolidado, por orden
 
 1. **Antes de cualquier función nueva:**
