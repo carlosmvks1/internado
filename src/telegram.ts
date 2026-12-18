@@ -50,6 +50,7 @@ export interface SendOptions {
 export interface TelegramClient {
   /** Devuelve el message_id del (último) mensaje enviado. */
   sendMessage(chatId: number, text: string, opts?: SendOptions): Promise<number>;
+  sendDocument(chatId: number, filename: string, document: Blob): Promise<void>;
   /** Reemplaza texto y botones de un mensaje. Sin keyboard, quita los botones. */
   editMessage(chatId: number, messageId: number, text: string, keyboard?: Keyboard, miniAppUrl?: string): Promise<void>;
   answerCallback(callbackId: string, text?: string): Promise<void>;
@@ -88,11 +89,12 @@ export class HttpTelegramClient implements TelegramClient {
   ) {}
 
   private async call<T = unknown>(method: string, body: unknown): Promise<T> {
+    const multipart = body instanceof FormData;
     for (let attempt = 0; ; attempt++) {
       const res = await this.fetchFn(`https://api.telegram.org/bot${this.token}/${method}`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
+        headers: multipart ? undefined : { "content-type": "application/json" },
+        body: multipart ? body : JSON.stringify(body),
       });
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
@@ -109,6 +111,13 @@ export class HttpTelegramClient implements TelegramClient {
       }
       throw new TelegramApiError(method, res.status, data.description ?? res.statusText, wait);
     }
+  }
+
+  async sendDocument(chatId: number, filename: string, document: Blob): Promise<void> {
+    const form = new FormData();
+    form.set("chat_id", String(chatId));
+    form.set("document", document, filename);
+    await this.call("sendDocument", form);
   }
 
   async sendMessage(chatId: number, text: string, opts: SendOptions = {}): Promise<number> {

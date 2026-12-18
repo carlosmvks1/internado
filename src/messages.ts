@@ -26,6 +26,7 @@ Durante el pase escribí lo que dice el Dr y tus pendientes como mensajes normal
 /vincular — asignar a un paciente las tareas anotadas solo con cama o letra
 /espera — tareas en espera
 /cerrar — cerrar la jornada (las notas no se borran)
+/rotacion — exportar los datos y cerrar la rotación
 /ayuda — esta ayuda
 
 Cómo funciona:
@@ -72,5 +73,6 @@ export const BOT_COMMANDS = [
   { command: "redactar", description: "Borrador de solicitud: /redactar 1 eco" },
   { command: "vincular", description: "Asignar tareas sin paciente" },
   { command: "cerrar", description: "Cerrar jornada (no borra notas)" },
+  { command: "rotacion", description: "Exportar datos y cerrar rotación" },
   { command: "ayuda", description: "Cómo usar Ronda MD" },
 ];

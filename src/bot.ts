@@ -34,6 +34,7 @@ import { applyPatientInput, handleLinkButton, handlePatientButton, patientComman
 import { parseDue } from "./priority";
 import { activeFollowup, changeTask, dueFields, reminderView, setFollowup, snooze } from "./reminders";
 import { buildRonda, loadRonda, rondaView } from "./ronda";
+import { exportRotation, rotationView } from "./rotation";
 import {
   confirmAll,
   confirmItem,
@@ -245,6 +246,9 @@ async function handleCommand(command: string, msg: Message, deps: Deps): Promise
     case "procesar":
       return startProcessing(chatId, deps);
 
+    case "rotacion":
+      return show(chatId, undefined, rotationView(await repo.rotationCounts(chatId)), deps);
+
     case "redactar": {
       // /redactar [cama|siglas] <estudio>: el primer término es el paciente si coincide con uno activo.
       const args = (msg.text ?? "").trim().replace(/^\/\S+\s*/, "");
@@ -338,6 +342,27 @@ async function handleCallback(cb: CallbackQuery, deps: Deps): Promise<void> {
   const ref = parseRef(rawRef);
   const id = Number(rawId);
   const answer = (text?: string) => deps.tg.answerCallback(cb.id, text);
+
+  if (kind === "rot") {
+    if (cb.message?.chat.type !== "private") return answer();
+    await answer();
+    if (op === "export") return exportRotation(chatId, deps);
+    if (op === "delete" || op === "cancel") {
+      return show(chatId, messageId, rotationView(await deps.repo.rotationCounts(chatId), op === "delete"), deps);
+    }
+    if (op === "confirm") {
+      const deleted = await deps.repo.deleteRotation(chatId);
+      if (!deleted) {
+        await deps.tg.sendMessage(chatId, "Hay un lote en proceso. Esperá a que termine y volvé a intentar.");
+        return;
+      }
+      return show(chatId, messageId, {
+        text: `🗑 Rotación cerrada: se borraron ${deleted.patients} pacientes, ${deleted.tasks} tareas, ${deleted.notes} notas.`,
+        keyboard: [],
+      }, deps);
+    }
+    return;
+  }
 
   // Botones de mensajes anteriores (resumen del borrador, informe de fallos): tablero en un mensaje nuevo.
   if (kind === "l" && (op === "d" || op === "p")) {
