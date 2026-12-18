@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { validateDraft } from "../src/ai/validate";
 import { handleUpdate } from "../src/bot";
 import { STALE_MS, runBatch, sweep } from "../src/process";
-import { CHAT, FakeAi, makeDeps, makeDepsWithFichas, task, textUpdate } from "./helpers";
+import { CHAT, FakeAi, callback, makeDeps, makeDepsWithFichas, task, textUpdate } from "./helpers";
 
 const notes = (...texts: string[]) => texts.map((text, i) => ({ n: i + 1, time: "06:00", text }));
 
@@ -22,6 +22,51 @@ test("flujo completo: notas → /procesar → borrador → confirmar todo → ta
   assert.equal((raw.prepare("SELECT COUNT(*) n FROM tasks").get() as { n: number }).n, 2);
   assert.equal((raw.prepare("SELECT status FROM batches").get() as { status: string }).status, "finished");
   assert.equal((raw.prepare("SELECT COUNT(*) n FROM notes WHERE status = 'processed'").get() as { n: number }).n, 2);
+});
+
+test("un lote sin tareas muestra la nota y permite devolverla una sola vez", async () => {
+  const ai = new FakeAi({ tasks: [], no_action: [{ note: 1, reason: "Informativa" }] });
+  const { deps, tg, queue } = makeDeps(ai);
+  await handleUpdate(textUpdate("Nota informativa"), deps);
+  await handleUpdate(textUpdate("/procesar"), deps);
+  await runBatch(queue[0]!, deps);
+
+  assert.equal((await deps.repo.getBatch(queue[0]!))?.status, "finished");
+  assert.deepEqual(await deps.repo.listInbox(CHAT), []);
+  const summary = tg.edits.at(-1)!;
+  assert.ok(summary.text.includes("➖ Sin tareas: «Nota informativa» (Informativa)"));
+  const button = summary.keyboard?.flat().find((b) => b.text === "↩ Devolver a /bandeja (1)");
+  assert.ok(button?.callback_data);
+  await handleUpdate(callback(button.callback_data, summary.messageId), deps);
+  assert.deepEqual((await deps.repo.listInbox(CHAT)).map((note) => note.text), ["Nota informativa"]);
+  const returned = tg.edits.at(-1)!;
+  assert.ok(returned.text.includes("↩ 1 nota(s) devueltas a /bandeja"));
+  assert.deepEqual(returned.keyboard, []);
+
+  await handleUpdate(callback(button.callback_data, summary.messageId), deps);
+  assert.deepEqual(tg.edits.at(-1), returned);
+  assert.equal((await deps.repo.listInbox(CHAT)).length, 1);
+});
+
+test("al guardar un lote mixto, el resumen permite devolver solo la nota sin tareas", async () => {
+  const ai = new FakeAi({ tasks: [task(1)], no_action: [{ note: 2, reason: "Informativa" }] });
+  const { deps, tg, queue } = makeDepsWithFichas(ai);
+  await handleUpdate(textUpdate("A uno"), deps);
+  await handleUpdate(textUpdate("Nota informativa"), deps);
+  await handleUpdate(textUpdate("/procesar"), deps);
+  const batchId = queue[0]!;
+  await runBatch(batchId, deps);
+  await handleUpdate(callback(`d:s:${batchId}`), deps);
+
+  assert.equal((await deps.repo.getBatch(batchId))?.status, "finished");
+  const summary = tg.edits.at(-1)!;
+  assert.match(summary.text, /Agregué 1 tarea/);
+  assert.ok(summary.text.includes("➖ Sin tareas: «Nota informativa» (Informativa)"));
+  const button = summary.keyboard?.flat().find((b) => b.text === "↩ Devolver a /bandeja (1)");
+  assert.ok(button?.callback_data);
+  await handleUpdate(callback(button.callback_data, summary.messageId), deps);
+  assert.deepEqual((await deps.repo.listInbox(CHAT)).map((note) => note.text), ["Nota informativa"]);
+  assert.deepEqual((await deps.repo.notesOfBatch(batchId)).map((note) => note.status), ["processed"]);
 });
 
 test("número de tarea repetido: se renumera y queda para revisión", () => {
@@ -84,6 +129,18 @@ test("sweep libera un procesamiento colgado, devuelve las notas y avisa", async 
   // Y se puede volver a procesar.
   await handleUpdate(textUpdate("/procesar"), deps);
   assert.equal(queue.length, 2);
+});
+
+test("sweep devuelve las notas que quedaron reservadas en un lote fallido", async () => {
+  const { deps, clock, queue } = makeDeps(new FakeAi({}));
+  await handleUpdate(textUpdate("Nota reservada"), deps);
+  await handleUpdate(textUpdate("/procesar"), deps);
+  await deps.repo.transitionBatch(queue[0]!, ["queued"], "failed", clock.now);
+  assert.deepEqual(await deps.repo.listInbox(CHAT), []);
+
+  await sweep(deps);
+
+  assert.deepEqual((await deps.repo.listInbox(CHAT)).map((note) => note.text), ["Nota reservada"]);
 });
 
 test("sweep borra pedidos de edición viejos", async () => {
