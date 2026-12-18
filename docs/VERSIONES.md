@@ -35,17 +35,17 @@ Volver de v0.4.1 a v0.4 sobre una base con 0005: funciona (las columnas nuevas s
 índice `reminders_once` ya no cuenta los avisos fallidos, así que la v0.4 podría reprogramar una
 vencida fallida al editar la tarea.
 
-## Etiquetas
+## Etiquetas y ramas
 
-Las etiquetas existen en el repositorio local de la sesión, pero el proxy de esta sesión no permite
-subirlas a GitHub. Para publicarlas desde otra máquina:
+Desde el 18-12-2026 las etiquetas están publicadas en GitHub:
 
-```sh
-git fetch origin claude/hopeful-einstein-it96su
-for t in "v0.2.1 8714c9f" "v0.2.2 59d8c1b" "v0.3 a679e45" "v0.3.1 b4fba21" "v0.4 f9b2f13" "v0.4.1 5e00585" "v0.4.2 933a3ec" "v0.4.3 2f8e973"; do
-  set -- $t; git tag -a "$1" "$2" -m "$1"; done
-git push origin v0.2.1 v0.2.2 v0.3 v0.3.1 v0.4 v0.4.1 v0.4.2 v0.4.3
-```
+- **Versiones desplegadas:** `v0.2.1`, `v0.2.2`, `v0.3`, `v0.3.1`, `v0.4`, `v0.4.1`, `v0.4.2`, `v0.4.3`, `v0.6.1`, `v0.6.2` (F0), `v0.7.0` (F1) y `v0.7.1`. Para volver a una: `git checkout v0.7.0`.
+- **Ramas archivadas:** cada rama de trabajo anterior quedó como `archivo/<rama>`, por ejemplo `archivo/codex/pase-oral`, y la rama se borró. Para recuperarla: `git switch -c <rama> archivo/<rama>`. Las únicas que no están en `main`:
+  - `archivo/feat/core-v0`: prototipo de octubre, PR #1 cerrado.
+  - `archivo/claude/determined-euler-o4b6sx`: historia v0.1–v0.2, cuyo contenido útil está en `docs/historico/`.
+  - `archivo/claude/zen-rubin-trda3v`: memoria inicial, reemplazada por el PR #6.
+  - `archivo/fix/v0.6.2-confiabilidad`: los mismos arreglos de v0.7.1 aplicados sobre v0.6.1, ya superados.
+- **Regla de trabajo:** `main` es siempre lo que corre en producción. Cada cambio va en una rama, se fusiona en `main` y se despliega desde `main`.
 
 ## Puntos de restauración de D1
 
