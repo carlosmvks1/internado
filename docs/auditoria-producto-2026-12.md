@@ -2,7 +2,7 @@
 
 Fecha: 17-12-2026. Faltan seis semanas para el 1 de febrero de 2027.
 Base: `main` en `dc0a71a`, la versión v0.6.1 desplegada (Cloudflare `bdf1dfed`) y el documento
-[Memoria del interno](https://claude.ai/artifact/RF4wTAfe9f88WVVkXo5G9R), con sus pestañas Guía, Plantillas y Autoevaluación.
+«Memoria del interno» (documento privado del propietario), con sus pestañas Guía, Plantillas y Autoevaluación.
 Estado técnico verificado en esta auditoría: `npm test` pasa 288 de 288 y `tsc --noEmit` está limpio.
 
 ## 1. Veredicto
