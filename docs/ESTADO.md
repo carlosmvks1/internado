@@ -2,6 +2,19 @@
 
 **Corte de producto del 14 de diciembre de 2026, hora de Honduras.** Esta página registra evidencias fechadas. Al retomar, volver a consultar las referencias remotas. [Inicio](../README.md) · [Decisiones](DECISIONES.md) · [Revisión de Claude](COLABORACION.md)
 
+## Corte del 18 de diciembre de 2026 · Honduras
+
+- **`main` contiene todo lo que corre en producción.** Se fusionaron, en este orden, F0 (PR #4), F1 (PR #5), el pase oral (PR #7), los arreglos de confiabilidad, el archivo histórico (PR #3) y esta memoria (PR #6). Las ramas de trabajo viejas quedaron como etiquetas `archivo/<rama>`, sin perder ningún commit.
+- **Producción:** v0.7.1, código `7458368`, versión de Cloudflare `aa121d4f-769b-47d1-bf50-06ea3fe8f295` (18 dic.). Para volver al pase oral sin los arreglos: `npx wrangler versions deploy 28efdf10-e4bf-461b-ac42-d37dd18fd9cf@100`.
+- **Qué agregó v0.7.1:**
+  - Consultas en lotes por el límite de 100 parámetros de D1 (`/ronda` fallaba con más de 100 tareas hechas).
+  - Una vencida en espera sigue contando como vencida, marcada con ⏸.
+  - Las notas «sin tareas» quedan visibles y se pueden devolver a `/bandeja`.
+  - El cron recupera las notas de lotes fallidos.
+  - `/rotacion` exporta en Markdown y JSON y después borra los datos del chat.
+- **Verificación:** 334 pruebas locales y `tsc` limpio. Falta el recorrido en Telegram.
+- **Auditoría de producto y plan:** [auditoria-producto-2026-12.md](auditoria-producto-2026-12.md). Los riesgos «En espera y vencida» y «Repositorio» de la tabla de abajo quedaron resueltos con este corte.
+
 ## Qué versión leer
 
 | Referencia | Evidencia | Uso |

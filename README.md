@@ -4,7 +4,7 @@ Ronda MD es una libreta de trabajo para el internado médico. Durante el pase se
 
 **La prueba de utilidad es superar a la hoja doblada en el bolsillo.** El interno debe poder capturar, consultar y retomar el trabajo con una mano, aunque el resto del servicio siga usando papel. El equipo tratante toma las decisiones clínicas. Ronda MD organiza información y propone borradores para revisión humana.
 
-> **Antes de trabajar** consultá [Estado y próxima decisión](docs/ESTADO.md). Al corte del 14 de diciembre de 2026 en Honduras, `main` contiene v0.6.1. El [PR #5](https://github.com/carlosmvks1/internado/pull/5) documenta v0.7.0 y una propuesta posterior de ficha. Elegí el commit según la tarea.
+> **Antes de trabajar** consultá [Estado y próxima decisión](docs/ESTADO.md). Desde el 18 de diciembre de 2026, `main` contiene la versión en producción (v0.7.1) y no quedan PR de producto abiertos.
 
 ## Recorrido de un pase
 
@@ -16,6 +16,7 @@ Ronda MD es una libreta de trabajo para el internado médico. Durante el pase se
 | Organizar la jornada | `/ronda`, `/pendientes` y `/espera` | Plazos, gestiones en espera, tareas arrastradas y sin vincular. |
 | Recuperar contexto | `/ronda 1`, `/ic 1`, `/redactar ABC ecocardiograma` | Ingreso, fuentes y motivo. La experiencia depende de la versión y de si la Mini App está habilitada. |
 | Cerrar el día | `/cerrar` y `/ayuda` | Revisar qué sigue abierto. Cerrar la jornada y dar de alta a un paciente son operaciones distintas. |
+| Cerrar la rotación | `/rotacion` | Exportar primero (Markdown y JSON); después borrar todo, con confirmación. |
 
 La Mini App amplía el chat con jornada, fichas y preparación de interconsultas. Ambas superficies leen y escriben en la misma base. La cronología de evolución ya permite registrar hechos. Generar una evolución diaria lista para revisar sigue siendo trabajo futuro.
 

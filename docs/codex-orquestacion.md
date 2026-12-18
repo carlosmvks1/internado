@@ -51,10 +51,10 @@ Agrega comandos como `/codex:review`, `/codex:adversarial-review` y `/codex:resc
 
 ## 2. Cómo llama Claude a Codex
 
-Receta probada en Windows (por eso `codex.cmd`; en macOS o Linux es `codex`):
+Receta probada en Windows (por eso `codex.cmd`; en macOS o Linux es `codex`). **La instrucción va en un archivo y entra por la entrada estándar (`-`)**: en Windows, `codex.cmd` corta un argumento de varias líneas en la primera.
 
 ```
-codex.cmd exec --sandbox read-only --skip-git-repo-check --ephemeral -o <archivo> "<instrucción>"
+codex.cmd exec -m <modelo> -c model_reasoning_effort=<nivel> --sandbox read-only --skip-git-repo-check --ephemeral -o <archivo> - < instruccion.md
 ```
 
 | Opción | Para qué sirve |
