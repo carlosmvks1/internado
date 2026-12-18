@@ -402,11 +402,18 @@ export async function sendDraft(batchId: number, deps: Deps, opts: { resume?: bo
 
 /** Vuelve a dibujar el mensaje del borrador (lista o modo edición). */
 export async function refreshHeader(batchId: number, deps: Deps, mode: DraftMode = "main"): Promise<void> {
-  const batch = await deps.repo.getBatch(batchId);
+  const { repo } = deps;
+  const batch = await repo.getBatch(batchId);
   if (!batch?.header_message_id) return;
-  const items = await deps.repo.listItems(batchId);
-  const inbox = batch.status === "finished" ? await deps.repo.countInbox(batch.chat_id) : 0;
-  const view = draftView(batch, items, mode, { inbox, now: deps.now(), timeZone: deps.config.timeZone });
+  const items = await repo.listItems(batchId);
+  const inbox = batch.status === "finished" ? await repo.countInbox(batch.chat_id) : 0;
+  let returned = 0;
+  if (batch.status === "finished" && batch.no_action.length) {
+    const attached = new Set((await repo.notesOfBatch(batchId)).map((note) => note.id));
+    const noActionIds = new Set(batch.no_action.map((note) => note.noteId));
+    for (const id of noActionIds) if (!attached.has(id)) returned++;
+  }
+  const view = draftView(batch, items, mode, { inbox, returned, now: deps.now(), timeZone: deps.config.timeZone });
   await deps.tg
     .editMessage(batch.chat_id, batch.header_message_id, view.text, view.keyboard)
     .catch((e) => console.warn("draft edit failed", e));
@@ -512,6 +519,7 @@ export async function sweep(deps: Deps): Promise<{ expired: number; prompts: num
       )
       .catch((e) => console.warn("sweep notify failed", e));
   }
+  await repo.releaseFailedBatchNotes();
   const prompts = await repo.deleteInputPromptsBefore(new Date(now.getTime() - INPUT_PROMPT_TTL_MS));
   return { expired, prompts };
 }

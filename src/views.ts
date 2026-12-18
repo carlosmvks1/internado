@@ -421,11 +421,12 @@ export function draftView(
   batch: Batch,
   items: DraftItem[],
   mode: DraftMode = "main",
-  footer: { inbox?: number } & Partial<TimeCtx> = {},
+  footer: { inbox?: number; returned?: number } & Partial<TimeCtx> = {},
 ): { text: string; keyboard: Keyboard } {
   const ctx = footer.now && footer.timeZone ? { now: footer.now, timeZone: footer.timeZone } : undefined;
   const list = numbered(items);
   const pending = list.filter(({ item }) => item.decision === "pending");
+  const noActionLines = batch.no_action.map((x) => `➖ Sin tareas: «${x.text}» (${x.reason})`);
 
   // Borrador cerrado: el mismo mensaje queda como resumen.
   const anyPiece = items.some(isPiece);
@@ -449,8 +450,16 @@ export function draftView(
       lines.push(...groupedLines(renumber(added), false, ctx));
     }
     if (skipped) lines.push("", anyPiece ? `🚫 ${skipped} no guardada(s).` : `🚫 ${skipped} no agregada(s).`);
+    const keyboard: Keyboard = added.length ? [[btn("📋 Ver pendientes", "l:p")]] : [];
+    if (noActionLines.length) {
+      lines.push("", ...noActionLines);
+      const returned = footer.returned ?? 0;
+      const remaining = new Set(batch.no_action.map((note) => note.noteId)).size - returned;
+      if (returned) lines.push("", `↩ ${returned} nota(s) devueltas a /bandeja`);
+      if (remaining) keyboard.push([btn(`↩ Devolver a /bandeja (${remaining})`, `d:r:${batch.id}`)]);
+    }
     if (footer.inbox) lines.push("", `📥 Tenés ${footer.inbox} nota(s) nueva(s) en /bandeja.`);
-    return { text: lines.join("\n"), keyboard: added.length ? [[btn("📋 Ver pendientes", "l:p")]] : [] };
+    return { text: lines.join("\n"), keyboard };
   }
 
   const nPieces = items.filter(isPiece).length;
@@ -466,7 +475,7 @@ export function draftView(
   ];
   const general = [
     ...batch.alerts.map((a) => `⚠️ ${a}`),
-    ...batch.no_action.map((x) => `➖ Sin tareas: «${x.text}» (${x.reason})`),
+    ...noActionLines,
   ];
   if (general.length) lines.push("", ...general);
 

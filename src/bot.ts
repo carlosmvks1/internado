@@ -379,6 +379,11 @@ async function handleCallback(cb: CallbackQuery, deps: Deps): Promise<void> {
     }
     const batch = await deps.repo.getBatch(id);
     if (!batch || batch.chat_id !== chatId) return answer("No encontrado.");
+    if (op === "r" && batch.status === "finished") {
+      await deps.repo.returnBatchNotes(chatId, id, batch.no_action.map((note) => note.noteId));
+      await refreshHeader(id, deps);
+      return answer();
+    }
     if (batch.status !== "draft") {
       await refreshHeader(id, deps);
       return answer("Este borrador ya está cerrado.");

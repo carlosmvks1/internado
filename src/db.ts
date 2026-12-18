@@ -327,6 +327,16 @@ export class Repo {
     });
   }
 
+  async returnBatchNotes(chatId: number, batchId: number, noteIds: readonly number[]): Promise<void> {
+    await this.queryIdChunks(noteIds, async (placeholders, chunk) => {
+      await this.db
+        .prepare(`UPDATE notes SET status = 'inbox', batch_id = NULL
+                  WHERE chat_id = ? AND batch_id = ? AND id IN (${placeholders})`)
+        .bind(chatId, batchId, ...chunk)
+        .run();
+    });
+  }
+
   // ───────────── Jornadas ─────────────
 
   async getOpenShift(chatId: number): Promise<Shift | null> {
@@ -406,6 +416,13 @@ export class Repo {
       .bind(before.toISOString())
       .all<RawBatch>();
     return r.results.map(parseBatch);
+  }
+
+  async releaseFailedBatchNotes(): Promise<void> {
+    await this.db
+      .prepare(`UPDATE notes SET batch_id = NULL WHERE status = 'inbox'
+                AND batch_id IN (SELECT id FROM batches WHERE status IN ('failed'))`)
+      .run();
   }
 
   async setBatchHeader(id: number, messageId: number): Promise<void> {
